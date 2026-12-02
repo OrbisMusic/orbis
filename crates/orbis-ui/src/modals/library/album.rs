@@ -117,7 +117,7 @@ pub fn render_album_detail_body(app: &OrbisApp, id: &str, p: Palette, cx: &mut C
                         .child(icon_svg("clock-check", 15.5 * p.m.zoom, if in_later { p.accent } else { p.subtle }))
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.toggle_listen_later_album(&cluster_key, &later_alb, &later_art);
-                            cx.notify();
+                            this.invalidate_each(Dirty::modal(), cx);
                         })),
                 )
                 .child(
@@ -136,7 +136,7 @@ pub fn render_album_detail_body(app: &OrbisApp, id: &str, p: Palette, cx: &mut C
                         .child(icon_svg("trash-2", 15.0 * p.m.zoom, p.subtle))
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.modal = Some(ModalKind::Confirm(ConfirmAction::RemoveTracks(rm_ids.clone())));
-                            cx.notify();
+                            this.invalidate(Dirty::Nav, cx);
                         })),
                 )
                 .child(
@@ -160,7 +160,7 @@ pub fn render_album_detail_body(app: &OrbisApp, id: &str, p: Palette, cx: &mut C
                             this.close_modal();
                             this.open_albums();
                             this.selected_album = Some(album_key.clone());
-                            cx.notify();
+                            this.invalidate_each(Dirty::modal(), cx);
                         })),
                 ),
         )

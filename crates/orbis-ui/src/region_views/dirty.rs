@@ -24,8 +24,8 @@ impl Region {
     pub const ALL: Self = Self(u64::MAX);
     /// Every mod block.
     pub const MOD_ALL: Self = Self(1 << MODS);
-    /// The player bar slot and its four parts.
-    pub const PLAYER: Self = Self((0b1_1111 << PLAYER_BAR) | (1 << NativeSlot::PlayerBar as u32));
+    /// The player bar's four parts (the bar itself is an uncached row of the root pass).
+    pub const PLAYER: Self = Self(0b1_1110 << PLAYER_BAR);
 
     #[must_use]
     pub fn of(k: &ViewKey) -> Self {
@@ -185,13 +185,12 @@ impl OrbisApp {
             // Track rows and album cards mark what plays; the sidebar logo pulses only while playing.
             Dirty::Transport => {
                 let logo = if self.session.slots.logo_pulse { slot(S::Sidebar) } else { Region::NONE };
-                Region::PLAYER | Region::stage() | now_playing | logo | layer(L::Modal)
+                key(ViewKey::PlayerTransport) | Region::stage() | now_playing | logo | layer(L::Modal)
             }
             Dirty::Track => Region::PLAYER | Region::stage() | now_playing | layer(L::Drawers) | layer(L::Modal),
-            // Before the core's ledger lands, the player meta derives the fidelity tier from the volume.
+            // Before the core's ledger lands, the player's fidelity pill derives the tier from the volume.
             Dirty::Volume => {
                 key(ViewKey::PlayerRight)
-                    | key(ViewKey::PlayerMeta)
                     | self.page_views(&[N::Home, N::Settings])
                     | layer(L::MiniPlayer)
                     | layer(L::Titlebar)
@@ -202,7 +201,7 @@ impl OrbisApp {
             // Every track row's hover bar shows the time left in the queue.
             Dirty::Queue => Region::stage() | slot(S::UpNext) | layer(L::MiniPlayer) | layer(L::Modal) | Region::MOD_ALL,
             Dirty::Fidelity => {
-                key(ViewKey::PlayerMeta)
+                key(ViewKey::PlayerRight)
                     | self.page_views(&[N::Home, N::Settings])
                     | slot(S::FidelityPill)
                     | slot(S::Peq)

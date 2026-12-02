@@ -1,7 +1,10 @@
 use crate::library_logic::DEFAULT_NEW_PLAYLIST_NAME;
+use crate::region_views::Dirty;
+use crate::render_counters::ViewKey;
 use crate::settings::ai_state::AiInputField;
 use crate::state::{ActiveNav, ModalKind, OrbisApp, SettingsTab};
 use gpui::{Context, KeyDownEvent};
+use orbis_deck::NativeSlot;
 
 impl OrbisApp {
     pub(super) fn handle_escape_key(&mut self) -> bool {
@@ -104,7 +107,7 @@ impl OrbisApp {
         if let Some(tv) = self.page_table_mut().filter(|tv| tv.active_search.is_some()) {
             if key == "enter" {
                 tv.active_search = None;
-                cx.notify();
+                self.invalidate(Dirty::Pages, cx);
             }
             return true;
         }
@@ -119,7 +122,7 @@ impl OrbisApp {
         if let Some(active) = simple_filter {
             if key == "enter" {
                 *active = false;
-                cx.notify();
+                self.invalidate(Dirty::Pages, cx);
             }
             return true;
         }
@@ -127,7 +130,8 @@ impl OrbisApp {
             if self.playlist_view.renaming {
                 if key == "enter" {
                     self.commit_playlist_rename(&pl_key);
-                    cx.notify();
+                    // The sidebar lists the name, the player shows it as the source.
+                    self.invalidate_each([Dirty::Pages, Dirty::Local(ViewKey::Slot(NativeSlot::Sidebar)), Dirty::Local(ViewKey::PlayerMeta), Dirty::Toast], cx);
                 }
                 return true;
             }
@@ -135,7 +139,7 @@ impl OrbisApp {
                 if key == "enter" {
                     self.playlist_view.add_drawer_open = false;
                     self.playlist_view.add_query.clear();
-                    cx.notify();
+                    self.invalidate(Dirty::Pages, cx);
                 }
                 return true;
             }

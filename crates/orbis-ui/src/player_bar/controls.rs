@@ -5,15 +5,36 @@ use crate::state::OrbisApp;
 use crate::theme::Palette;
 use crate::tooltip::IconTip;
 use crate::wave_canvas::render_waveform_seekbar;
-use gpui::{Context, Div, FontWeight, InteractiveElement, ParentElement, Rgba, StatefulInteractiveElement, Styled, div, prelude::*, transparent_black};
+use gpui::{
+    Context, Div, FontWeight, InteractiveElement, ParentElement, Rgba, StatefulInteractiveElement, StyleRefinement, Styled, div, prelude::*, transparent_black,
+};
 use orbis_types::{RepeatMode, format_clock};
 
-pub(super) fn render_transport(app: &OrbisApp, is_live: bool, compact: bool, p: Palette, cx: &mut Context<'_, OrbisApp>) -> Div {
+/// Button, play button and gap sizes of the transport row.
+fn transport_sizes(compact: bool) -> (f32, f32, f32) {
+    if compact { (29.0, 34.0, 8.0) } else { (31.0, 38.0, 10.0) }
+}
+
+/// The transport row's box: four buttons and the play button, the same size whatever their state.
+pub(super) fn transport_box(compact: bool, p: Palette) -> StyleRefinement {
+    let (btn, play, gap) = transport_sizes(compact);
+    StyleRefinement::default().flex_shrink_0().w(p.px(4.0 * btn + play + 4.0 * gap)).h(p.px(play))
+}
+
+/// The seek row's box: what the centre column leaves, one row high (`min_h` stands in for its content's height).
+pub(super) fn clock_box(p: Palette) -> StyleRefinement {
+    StyleRefinement::default().flex_1().min_w(p.px(0.0)).w_full().h(p.px(30.0)).min_h(p.px(30.0))
+}
+
+pub(super) fn render_transport(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>) -> Div {
     let loc = app.session.locale;
+    let is_live = app.is_playing();
+    let compact = app.layout.player_compact();
+    let (btn, play, gap) = transport_sizes(compact);
     let icon_btn = |id: &'static str, ico: &'static str, active: bool, on_press: fn(&mut OrbisApp), cx: &mut Context<'_, OrbisApp>| {
         div()
             .id(id)
-            .size(p.px(if compact { 29.0 } else { 31.0 }))
+            .size(p.px(btn))
             .rounded(p.r(999.0))
             .flex()
             .items_center()
@@ -34,7 +55,7 @@ pub(super) fn render_transport(app: &OrbisApp, is_live: bool, compact: bool, p: 
             div()
                 .id(id)
                 .relative()
-                .size(p.px(if compact { 29.0 } else { 31.0 }))
+                .size(p.px(btn))
                 .rounded(p.r(999.0))
                 .flex()
                 .items_center()
@@ -75,17 +96,17 @@ pub(super) fn render_transport(app: &OrbisApp, is_live: bool, compact: bool, p: 
 
     let repeat = app.session.repeat;
     div()
-        .flex_shrink_0()
+        .size_full()
         .flex()
         .items_center()
-        .gap(p.px(if compact { 8.0 } else { 10.0 }))
+        .gap(p.px(gap))
         .child(toggle_btn("btn-shuffle", app.session.shuffle, "shuffle", None, OrbisApp::toggle_shuffle, cx).icon_tip(t(loc, "genres.shuffle"), p))
         .child(icon_btn("btn-prev", "prev-fill", false, |a| a.move_track(-1, false), cx).icon_tip(t(loc, "tip.previous"), p))
         .child(
             div()
                 .id("btn-play-toggle")
                 .icon_tip(t(loc, if is_live { "hero.pause" } else { "track.play" }), p)
-                .size(p.px(if compact { 34.0 } else { 38.0 }))
+                .size(p.px(play))
                 .rounded(p.r(999.0))
                 .bg(p.play_btn_bg)
                 .flex()
@@ -118,15 +139,14 @@ pub(super) fn render_transport(app: &OrbisApp, is_live: bool, compact: bool, p: 
         )
 }
 
-pub(super) fn render_seek_row(app: &OrbisApp, duration: f64, progress: f32, p: Palette, cx: &mut Context<'_, OrbisApp>) -> Div {
+/// The seek row: elapsed clock, waveform seek bar, duration.
+pub(super) fn render_clock(app: &OrbisApp, duration: f64, p: Palette, cx: &mut Context<'_, OrbisApp>) -> Div {
     // Both clocks get a fixed width sized to the duration label, so the waveform never shifts as time ticks.
     let dur_label = format_clock(duration);
     let clock_w = dur_label.len().max(4) as f32 * 7.0;
+    let progress = (app.session.elapsed / duration.max(0.1)).clamp(0.0, 1.0) as f32;
     div()
-        .flex_1()
-        .min_w(p.px(0.0))
-        .w_full()
-        .h(p.px(30.0))
+        .size_full()
         .flex()
         .items_center()
         .gap(p.px(8.0))

@@ -1,6 +1,10 @@
 use crate::i18n::t;
 use crate::library_logic::fresh_shuffle_seed;
+use crate::region_views::Dirty;
+use crate::render_counters::ViewKey;
 use crate::state::OrbisApp;
+use gpui::Context;
+use orbis_deck::NativeSlot;
 use orbis_types::library_query::{LibraryQuery, QuerySort};
 use orbis_types::{OrbisCommand, Playlist, QueueEdit, QueueFill, RepeatMode};
 
@@ -209,6 +213,14 @@ impl OrbisApp {
 
     pub fn toggle_save_mix(&mut self, key: &str) {
         let loc = self.session.locale;
+    /// [`Self::toggle_like`] from a click: redraws the hearts (rows, widgets, modals, the lens drawer, and the player
+    /// while `id` plays) and the toast.
+    pub(crate) fn toggle_like_now(&mut self, id: &str, cx: &mut Context<'_, Self>) {
+        self.toggle_like(id);
+        let player = if self.queue.current.as_deref() == Some(id) { Dirty::Track } else { Dirty::Library };
+        self.invalidate_each([Dirty::Library, Dirty::Local(ViewKey::Slot(NativeSlot::LensDrawer)), Dirty::Toast, player], cx);
+    }
+
         if let Some(pos) = self.session.saved_mix_keys.iter().position(|k| k == key) {
             self.session.saved_mix_keys.remove(pos);
             self.notify_toast(t(loc, "toast.mix_removed"));

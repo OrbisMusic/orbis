@@ -50,6 +50,8 @@ pub mod lens_bookmarks;
 pub mod lens_drawer;
 pub mod library_logic;
 mod library_remove;
+#[cfg(test)]
+mod library_ram_tests;
 mod library_view;
 pub mod listen_later;
 pub mod made_for_you;
@@ -138,34 +140,38 @@ use gpui::{
     App, Context, Focusable, InteractiveElement, IntoElement, MouseButton, MouseMoveEvent, NavigationDirection, ParentElement, Render, Styled, Window,
     WindowBackgroundAppearance, div, prelude::*,
 };
-use region_views::Region;
+use orbis_deck::NativeSlot;
+use region_views::{Dirty, Region};
 use render_counters::{LayerKind, ViewKey};
 use responsive::{LayoutMetrics, SIDEBAR_COLLAPSE_W};
 use shell_host::render_shell_window;
 use state::{OrbisApp, SIDEBAR_MAX_WIDTH, SIDEBAR_MIN_WIDTH};
 use std::time::Instant;
+/// The Home carousels: the hero and shelf widgets, and the Home page when it draws them itself.
+const CAROUSELS: [Dirty; 3] = [Dirty::Local(ViewKey::Slot(NativeSlot::Hero)), Dirty::Local(ViewKey::Slot(NativeSlot::Shelf)), Dirty::Pages];
+
 
 /// Root pointer tracking for drags and shell `window_mouse_move`.
 fn root_mouse_move(this: &mut OrbisApp, ev: &MouseMoveEvent, zoom: f32, window: &mut Window, cx: &mut Context<'_, OrbisApp>) {
     if this.viz_pointer(f32::from(ev.position.y), f32::from(window.viewport_size().height)) {
-        cx.notify();
+        this.invalidate(Dirty::Layer(LayerKind::VizOverlay), cx);
     }
     if !this.shell.listeners.is_empty() {
         let pos = serde_json::json!({ "x": f32::from(ev.position.x), "y": f32::from(ev.position.y) });
         this.shell_window_event(None, "window_mouse_move", pos);
     }
     if this.shell.drag_divider_to(f32::from(ev.position.x), f32::from(ev.position.y)) {
-        cx.notify();
+        this.invalidate(Dirty::All, cx);
     } else if this.resizing_sidebar {
         let max_w = (this.layout.win_w * 0.34).clamp(SIDEBAR_MIN_WIDTH, SIDEBAR_MAX_WIDTH);
         this.sidebar_width = (f32::from(ev.position.x) / zoom).clamp(SIDEBAR_MIN_WIDTH, max_w);
-        cx.notify();
+        this.invalidate(Dirty::All, cx);
     } else if this.mini_player.knob_drag.is_some() {
         this.drag_mini_knob(f32::from(ev.position.x), f32::from(ev.position.y));
-        cx.notify();
+        this.invalidate_each([Dirty::Volume, Dirty::Toast], cx);
     } else if this.vol_ui.dragging {
         this.drag_volume_at(ev.position.x);
-        cx.notify();
+        this.invalidate_each([Dirty::Volume, Dirty::Toast], cx);
     } else if this.carousel_drag.is_some() {
         // A child can swallow the mouse-up (e.g. a button's stop_propagation); drop the drag then.
         if ev.pressed_button == Some(MouseButton::Left) {
@@ -173,13 +179,18 @@ fn root_mouse_move(this: &mut OrbisApp, ev: &MouseMoveEvent, zoom: f32, window: 
         } else {
             this.carousel_drag = None;
         }
-        cx.notify();
+        this.invalidate_each(CAROUSELS, cx);
+        // Seeking ends a search preview, which the search page shows.
+        let preview = this.search_view.preview.active_id().is_some();
     } else if this.wave_dragging {
         this.scrub_waveform_at(ev.position.x);
-        cx.notify();
+        this.invalidate_each([Dirty::ClockSecond, Dirty::BarColumn, Dirty::PlayedPercent], cx);
+        if preview {
+            this.invalidate(Dirty::Pages, cx);
+        }
     } else if this.engine_ui.peq_dragging_band.is_some() {
         this.drag_peq_band_at(ev.position);
-        cx.notify();
+        this.invalidate(Dirty::Fidelity, cx);
     } else if this.engine_ui.hs_drag.is_some() {
         // A child can swallow the mouse-up; never let a HeadSpace slider follow a released mouse.
         if ev.pressed_button == Some(MouseButton::Left) {
@@ -187,12 +198,12 @@ fn root_mouse_move(this: &mut OrbisApp, ev: &MouseMoveEvent, zoom: f32, window: 
         } else if this.engine_ui.hs_drag.take().is_some() {
             this.persist();
         }
-        cx.notify();
+        this.invalidate(Dirty::Fidelity, cx);
     } else if this.search_view.selecting {
         search::input_box::handle_search_mouse_drag(this, ev.position);
-        cx.notify();
+        this.invalidate(Dirty::Pages, cx);
     } else if text_field::drag_to(ev.position.x) {
-        cx.notify();
+        this.repaint_text_field(cx);
     }
 }
 
@@ -201,20 +212,20 @@ fn finish_drag(this: &mut OrbisApp, cx: &mut Context<'_, OrbisApp>) {
         this.shell_window_event(None, "window_mouse_up", serde_json::json!({}));
     }
     if this.shell.finish_divider() {
-        cx.notify();
+        this.invalidate(Dirty::All, cx);
     }
     if this.carousel_drag.is_some() {
         this.finish_carousel_drag();
-        cx.notify();
+        this.invalidate_each(CAROUSELS, cx);
     }
     if this.mini_player.knob_drag.is_some() {
         this.release_mini_knob();
-        cx.notify();
+        this.invalidate(Dirty::Volume, cx);
     }
     text_field::end_drag();
     if this.engine_ui.hs_drag.take().is_some() {
         this.persist();
-        cx.notify();
+        this.invalidate(Dirty::Fidelity, cx);
     }
     if this.resizing_sidebar || this.wave_dragging || this.vol_ui.dragging || this.engine_ui.peq_dragging_band.is_some() || this.search_view.selecting {
         this.resizing_sidebar = false;

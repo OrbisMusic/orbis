@@ -15,12 +15,14 @@ mod layer_tests;
 #[cfg(test)]
 mod page_tests;
 mod place;
+#[cfg(test)]
+mod player_tests;
 mod snapshot_dirty;
 #[cfg(test)]
 mod tests;
 
 pub use dirty::{Dirty, Region};
-pub(crate) use snapshot_dirty::elapsed_moved;
+pub(crate) use snapshot_dirty::marks;
 
 use crate::native_slots::render_native_slot;
 use crate::render_counters::ViewKey;
@@ -31,18 +33,15 @@ use gpui::{AnyElement, AnyView, App, AppContext, Context, Entity, IntoElement, P
 use orbis_deck::NativeSlot;
 use std::collections::{HashMap, HashSet};
 
-/// Whether `slot` renders as its own cached view wherever it is laid out (widgets do only in a sized block).
+/// Whether `slot` renders as its own cached view wherever it is laid out (widgets do only in a sized block; the
+/// player bar is a row of the root pass around four part views).
 fn is_view_slot(slot: NativeSlot) -> bool {
-    matches!(slot, NativeSlot::Sidebar | NativeSlot::PlayerBar) || Region::stage().contains(&ViewKey::Slot(slot))
+    slot == NativeSlot::Sidebar || Region::stage().contains(&ViewKey::Slot(slot))
 }
 
-/// What the placed view `k` draws: its own key, the player bar's four parts, or for a mod block every mod.
+/// What the placed view `k` draws: its own key, or for a mod block every mod.
 fn hosted_by(k: &ViewKey) -> Region {
-    match k {
-        ViewKey::Slot(NativeSlot::PlayerBar) => Region::PLAYER,
-        ViewKey::Mod(_) => Region::MOD_ALL,
-        k => Region::of(k),
-    }
+    if matches!(k, ViewKey::Mod(_)) { Region::MOD_ALL } else { Region::of(k) }
 }
 
 /// The part of `r` no placed view draws: the root pass draws it inline (a slot, widget or mod whose view is not
@@ -77,7 +76,10 @@ fn render_region(app: &OrbisApp, key: &ViewKey, cx: &mut Context<'_, OrbisApp>) 
             app.shell.trees.get(k.as_str()).map(|tree| materialize_ui_node(&mc, tree, "0", cx)).into_iter().collect()
         }
         ViewKey::Layer(l) => crate::layers::render_layer(app, *l, p, cx),
-        _ => Vec::new(),
+        ViewKey::PlayerMeta | ViewKey::PlayerTransport | ViewKey::PlayerClock | ViewKey::PlayerRight => {
+            crate::player_bar::render_part(app, key, p, cx).into_iter().collect()
+        }
+        ViewKey::Root | ViewKey::PlayerBar => Vec::new(),
     }
 }
 

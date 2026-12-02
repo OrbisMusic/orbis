@@ -13,7 +13,7 @@ use std::time::{Duration, Instant};
 
 /// One vsync frame: steps the animations as the root pass does, then redraws what they ask for; `true` while
 /// something still moves.
-fn frame(window: &WindowHandle<OrbisApp>, cx: &mut TestAppContext) -> bool {
+pub(super) fn frame(window: &WindowHandle<OrbisApp>, cx: &mut TestAppContext) -> bool {
     let moving = window
         .update(cx, |app, _, cx| {
             let r = app.animate(Instant::now());
@@ -26,7 +26,7 @@ fn frame(window: &WindowHandle<OrbisApp>, cx: &mut TestAppContext) -> bool {
 }
 
 /// Runs frames until nothing animates (a volume peek after boot, say), so a test measures only its own change.
-fn quiet(window: &WindowHandle<OrbisApp>, cx: &mut TestAppContext) {
+pub(super) fn quiet(window: &WindowHandle<OrbisApp>, cx: &mut TestAppContext) {
     for _ in 0..300 {
         if !frame(window, cx) {
             return;
@@ -35,7 +35,7 @@ fn quiet(window: &WindowHandle<OrbisApp>, cx: &mut TestAppContext) {
     }
 }
 
-fn only(grew: &BTreeMap<ViewKey, u32>, allowed: &[ViewKey]) {
+pub(super) fn only(grew: &BTreeMap<ViewKey, u32>, allowed: &[ViewKey]) {
     for k in grew.keys() {
         assert!(allowed.contains(k), "{k:?} redrew: {grew:?}");
     }

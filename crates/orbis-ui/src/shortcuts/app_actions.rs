@@ -1,9 +1,14 @@
 use super::{CATALOG, DISCOVER_PAGES, LIBRARY_PAGES, Shortcut, display, effective, find, reject_reason};
 use crate::i18n::{t, tf};
+use crate::region_views::Dirty;
+use crate::render_counters::{LayerKind, ViewKey};
 use crate::state::{ActiveNav, ModalKind, OrbisApp};
 use gpui::{Context, Keystroke};
-use orbis_deck::{normalize_chord, save_settings_atomic};
+use orbis_deck::{NativeSlot, normalize_chord, save_settings_atomic};
 use std::time::Instant;
+
+/// The sidebar: its ⌘ key hints.
+const SIDEBAR: Dirty = Dirty::Local(ViewKey::Slot(NativeSlot::Sidebar));
 
 impl OrbisApp {
     pub(crate) fn shortcut_label(&self, s: &Shortcut) -> String {
@@ -18,7 +23,7 @@ impl OrbisApp {
         effective(&self.shell.settings.shortcuts, id)
     }
 
-    /// Runs a catalog command (key binding or menu item).
+    /// Runs a catalog command (key binding or menu item) and redraws what it changed.
     pub(crate) fn run_shortcut(&mut self, id: &str, cx: &mut Context<'_, Self>) {
         match id {
             "nav.search" => self.open_search(None, cx),
@@ -50,7 +55,7 @@ impl OrbisApp {
             }
             "playback.like" => {
                 if let Some(id) = self.current_track().map(|t| t.id.clone()) {
-                    self.toggle_like(&id)
+                    self.toggle_like_now(&id, cx)
                 }
             }
             "app.command_palette" => self.open_command_palette(),
@@ -88,6 +93,7 @@ impl OrbisApp {
                 }
             }
         }
+        self.repaint_after_shortcut(id, cx);
     }
 
     /// What a sidebar click does: a page's root view, never a stale detail.
@@ -171,7 +177,7 @@ impl OrbisApp {
             return false;
         }
         if self.cmd_down_at.take().is_some() {
-            cx.notify();
+            self.invalidate(SIDEBAR, cx);
         }
         let Some(id) = self.shortcut_rec else { return false };
         let m = &ks.modifiers;
@@ -196,7 +202,9 @@ impl OrbisApp {
         if self.shortcut_rec.is_none() {
             self.shortcut_rec_error = None;
         }
-        cx.notify();
+        // The editor on the Settings page; a new chord also shows in the sidebar's hints, the cheat sheet and a toast.
+        self.invalidate_each(Dirty::settings(), cx);
+        self.invalidate_each([SIDEBAR, Dirty::Layer(LayerKind::Modal), Dirty::Toast], cx);
         true
     }
 
@@ -212,10 +220,11 @@ impl OrbisApp {
         let cmd_alone = mods.platform && !mods.alt && !mods.control && !mods.shift;
         if cmd_alone != self.cmd_down_at.is_some() {
             self.cmd_down_at = cmd_alone.then(Instant::now);
-            cx.notify();
+            self.invalidate(SIDEBAR, cx);
         }
+        // The recorder shows the held modifiers.
         if self.shortcut_rec.is_some() {
-            cx.notify();
+            self.invalidate_each(Dirty::settings(), cx);
         }
     }
 

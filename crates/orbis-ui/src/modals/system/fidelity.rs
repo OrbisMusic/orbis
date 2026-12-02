@@ -1,6 +1,7 @@
 use crate::assets::icon_svg;
 use crate::cover::render_track_cover;
 use crate::i18n::{localize_dsp_preset, t, tf, tier_badge, tier_subtitle};
+use crate::region_views::Dirty;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
 use gpui::{AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, Rgba, StatefulInteractiveElement, Styled, div, prelude::*};
@@ -166,7 +167,7 @@ pub fn render_fidelity_body(app: &OrbisApp, p: Palette, cx: &mut Context<'_, Orb
                                 if this.apply_dsp_silent(cfg) {
                                     this.toast_success(t(this.session.locale, "signal.toast_clip_fixed"));
                                 }
-                                cx.notify();
+                                this.invalidate_each([Dirty::Fidelity, Dirty::Toast], cx);
                             })),
                     )
                 })

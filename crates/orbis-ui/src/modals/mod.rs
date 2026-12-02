@@ -2,6 +2,7 @@ mod library;
 mod system;
 
 use crate::assets::icon_svg;
+use crate::region_views::Dirty;
 use crate::state::{ModalKind, OrbisApp};
 use crate::theme::Palette;
 use crate::tooltip::IconTip;
@@ -9,6 +10,13 @@ use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString, StatefulInteractiveElement, Styled, div,
     prelude::FluentBuilder,
 };
+
+impl OrbisApp {
+    pub(crate) fn close_modal_now(&mut self, cx: &mut Context<'_, Self>) {
+        self.close_modal();
+        self.invalidate_each(Dirty::modal(), cx);
+    }
+}
 
 pub(crate) fn choice_btn(
     id: impl Into<SharedString>,
@@ -84,10 +92,7 @@ pub fn render_modal(app: &OrbisApp, kind: &ModalKind, p: Palette, cx: &mut Conte
         .items_center()
         .justify_center()
         .on_scroll_wheel(|_, _, cx| cx.stop_propagation())
-        .on_click(cx.listener(|this, _, _, cx| {
-            this.close_modal();
-            cx.notify();
-        }))
+        .on_click(cx.listener(|this, _, _, cx| this.close_modal_now(cx)))
         .child(
             div()
                 .id("modal-card")
@@ -130,10 +135,7 @@ pub fn render_modal(app: &OrbisApp, kind: &ModalKind, p: Palette, cx: &mut Conte
                                 .cursor_pointer()
                                 .hover(|s| s.bg(p.active_bg))
                                 .child(icon_svg("x", 16.0 * p.m.zoom, p.subtle))
-                                .on_click(cx.listener(|this, _, _, cx| {
-                                    this.close_modal();
-                                    cx.notify();
-                                })),
+                                .on_click(cx.listener(|this, _, _, cx| this.close_modal_now(cx))),
                         ),
                 )
                 .child(

@@ -4,6 +4,7 @@ use crate::state::ActiveNav;
 
 mod app_actions;
 mod chords;
+mod repaint;
 #[cfg(test)]
 mod tests;
 

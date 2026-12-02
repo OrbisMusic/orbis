@@ -39,6 +39,9 @@ fn dirty_regions_table(cx: &mut TestAppContext) {
                 assert_eq!(has(app, Dirty::PlayedPercent, &stage), queue);
                 assert!(!has(app, Dirty::PlayedPercent, &K::PlayerClock));
                 assert!(has(app, Dirty::Transport, &K::PlayerTransport) && has(app, Dirty::Transport, &stage));
+                for k in [&K::PlayerMeta, &K::PlayerClock, &K::PlayerRight] {
+                    assert!(!has(app, Dirty::Transport, k), "Transport redraws {k:?}");
+                }
                 assert!(has(app, Dirty::Transport, &K::Layer(L::MiniPlayer)));
                 assert_eq!(has(app, Dirty::Transport, &sidebar), app.session.slots.logo_pulse);
                 assert!(has(app, Dirty::Track, &K::PlayerMeta) && has(app, Dirty::Track, &K::Slot(S::UpNext)) && has(app, Dirty::Track, &stage));
@@ -47,7 +50,9 @@ fn dirty_regions_table(cx: &mut TestAppContext) {
                 assert!(!has(app, Dirty::Volume, &stage) && !has(app, Dirty::Volume, &K::PlayerClock));
                 assert!(has(app, Dirty::Queue, &stage) && has(app, Dirty::Queue, &K::Slot(S::UpNext)));
                 assert!(!has(app, Dirty::Queue, &K::PlayerClock) && !has(app, Dirty::Queue, &sidebar));
-                assert!(has(app, Dirty::Fidelity, &K::PlayerMeta) && has(app, Dirty::Fidelity, &K::Slot(S::FidelityPill)));
+                // The fidelity pill sits in the player's right cluster.
+                assert!(has(app, Dirty::Fidelity, &K::PlayerRight) && has(app, Dirty::Fidelity, &K::Slot(S::FidelityPill)));
+                assert!(!has(app, Dirty::Fidelity, &K::PlayerMeta) && !has(app, Dirty::Volume, &K::PlayerMeta));
                 assert!(!has(app, Dirty::Fidelity, &stage));
                 assert!(has(app, Dirty::Library, &stage) && !has(app, Dirty::Library, &sidebar) && !has(app, Dirty::Library, &K::PlayerClock));
                 assert!(has(app, Dirty::Nav, &sidebar) && has(app, Dirty::Nav, &stage) && has(app, Dirty::Nav, &K::Layer(L::Titlebar)));

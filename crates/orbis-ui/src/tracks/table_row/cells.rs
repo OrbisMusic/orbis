@@ -63,8 +63,7 @@ pub(super) fn render_title_group(
             .child(icon_svg(if liked { "heart-fill" } else { "heart" }, 15.5 * p.m.zoom, if liked { p.accent } else { Rgba { a: 0.48, ..p.accent } }))
             .on_click(cx.listener(move |this, _, _, cx| {
                 cx.stop_propagation();
-                this.toggle_like(&tid_like);
-                cx.notify();
+                this.toggle_like_now(&tid_like, cx);
             })),
     );
 

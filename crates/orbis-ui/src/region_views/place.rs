@@ -39,7 +39,6 @@ impl OrbisApp {
                 }
                 StyleRefinement::default().w(p.px(self.layout.sidebar_w)).h_full().flex_shrink_0()
             }
-            NativeSlot::PlayerBar => StyleRefinement::default().h(p.px(self.layout.player_h)).w_full(),
             _ => fill(),
         };
         self.place(ViewKey::Slot(slot), style, cx)
@@ -61,6 +60,16 @@ impl OrbisApp {
         let style = if l == LayerKind::MiniPlayer { StyleRefinement::default().size_full() } else { StyleRefinement::default().absolute().inset_0() };
         // Layers are placed once per frame, so the inline branch only guards a second placement.
         self.place(ViewKey::Layer(l), style, cx).unwrap_or_else(|| div().children(crate::layers::render_layer(self, l, p, cx)).into_any_element())
+    }
+
+    /// A player bar part in a box of `style`: its cached view, or drawn inline when the bar shows twice.
+    pub(crate) fn player_part(&self, key: ViewKey, style: StyleRefinement, p: Palette, cx: &mut Context<'_, Self>) -> AnyElement {
+        if let Some(view) = self.place(key.clone(), style.clone(), cx) {
+            return view;
+        }
+        let mut outer = div();
+        *outer.style() = style;
+        outer.flex().flex_col().children(crate::player_bar::render_part(self, &key, p, cx)).into_any_element()
     }
 
     /// Places the view `key` this frame (`None` if it already is).

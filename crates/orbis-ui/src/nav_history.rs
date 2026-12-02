@@ -99,7 +99,7 @@ impl NavHistory {
     }
 
     pub fn record(&mut self, loc: NavLocation) {
-        if self.stack.get(self.idx) == Some(&loc) {
+        if self.is_current(&loc) {
             return;
         }
         if !self.stack.is_empty() {
@@ -110,6 +110,11 @@ impl NavHistory {
             self.stack.remove(0);
         }
         self.idx = self.stack.len() - 1;
+    }
+
+    /// Whether `loc` is the page the history cursor (and so the titlebar's arrows and star) last saw.
+    pub fn is_current(&self, loc: &NavLocation) -> bool {
+        self.stack.get(self.idx) == Some(loc)
     }
 
     pub fn can_back(&self) -> bool {

@@ -1,4 +1,5 @@
 use crate::radio::RadioAddField;
+use crate::region_views::Dirty;
 use crate::search::input_box::handle_search_key_down;
 use crate::state::{ActiveNav, OrbisApp};
 use gpui::{Context, KeyDownEvent};
@@ -66,7 +67,7 @@ impl OrbisApp {
                         RadioAddField::Url => RadioAddField::Genre,
                         RadioAddField::Genre => RadioAddField::Name,
                     });
-                    cx.notify();
+                    self.invalidate(Dirty::Pages, cx);
                     return true;
                 }
                 if key == "enter" {
@@ -78,7 +79,7 @@ impl OrbisApp {
             if self.radio_view.filter_active {
                 if key == "enter" {
                     self.radio_view.filter_active = false;
-                    cx.notify();
+                    self.invalidate(Dirty::Pages, cx);
                 }
                 return true;
             }
@@ -86,14 +87,14 @@ impl OrbisApp {
         if self.nav == ActiveNav::Composers && self.composers_view.filter_active {
             if key == "enter" {
                 self.composers_view.filter_active = false;
-                cx.notify();
+                self.invalidate(Dirty::Pages, cx);
             }
             return true;
         }
         if self.nav == ActiveNav::Compositions && self.compositions_view.filter_active {
             if key == "enter" {
                 self.compositions_view.filter_active = false;
-                cx.notify();
+                self.invalidate(Dirty::Pages, cx);
             }
             return true;
         }
@@ -102,14 +103,14 @@ impl OrbisApp {
                 if key == "enter" {
                     self.user_tags_view.adding_tracks = false;
                     self.user_tags_view.picker_query.clear();
-                    cx.notify();
+                    self.invalidate(Dirty::Pages, cx);
                 }
                 return true;
             }
             if self.user_tags_view.filter_active {
                 if key == "enter" {
                     self.user_tags_view.filter_active = false;
-                    cx.notify();
+                    self.invalidate(Dirty::Pages, cx);
                 }
                 return true;
             }

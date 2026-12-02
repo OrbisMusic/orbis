@@ -12,6 +12,7 @@ use clamped_text::{ClampedToastText, normalize_toast_text};
 use icon::{cubic_bezier, render_toast_icon};
 
 use crate::assets::icon_svg;
+use crate::region_views::Dirty;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
 use crate::tooltip::IconTip;
@@ -141,14 +142,14 @@ pub fn render_toaster(app: &OrbisApp, p: Palette, now: Instant, cx: &mut Context
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.toasts.dismiss(id);
                             cx.stop_propagation();
-                            cx.notify();
+                            this.invalidate(Dirty::Toast, cx);
                         })),
                 )
             })
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .on_click(cx.listener(move |this, _, _, cx| {
                 this.toasts.dismiss(id);
-                cx.notify();
+                this.invalidate(Dirty::Toast, cx);
             }))
     });
 
@@ -177,7 +178,7 @@ pub fn render_toaster(app: &OrbisApp, p: Palette, now: Instant, cx: &mut Context
         .when(app.toasts.expanded, |el| el.max_h(p.px((app.layout.win_h - 80.0).max(120.0))).overflow_y_scroll())
         .on_hover(cx.listener(|this, hovered: &bool, _, cx| {
             this.toasts.expanded = *hovered;
-            cx.notify();
+            this.invalidate(Dirty::Layer(crate::render_counters::LayerKind::Toast), cx);
         }));
     if stacked {
         toaster

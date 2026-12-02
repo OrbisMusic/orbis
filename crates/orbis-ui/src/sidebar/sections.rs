@@ -1,5 +1,6 @@
 use crate::assets::icon_svg;
 use crate::i18n::t;
+use crate::region_views::Dirty;
 use crate::sidebar_logo::render_logo;
 use crate::state::{ActiveNav, ModalKind, OrbisApp};
 use crate::theme::Palette;
@@ -27,7 +28,7 @@ pub(super) fn render_brand_header(app: &OrbisApp, p: Palette, cx: &mut Context<'
         .child(div().text_size(p.text(19.5)).font_weight(FontWeight::BOLD).text_color(crate::theme::lerp_rgba(p.ink, p.accent, 0.2)).child("O R B I S"))
         .on_click(cx.listener(|this, _, _, cx| {
             this.go_home();
-            cx.notify();
+            this.invalidate(Dirty::Nav, cx);
         }))
         .into_any_element()
 }
@@ -83,7 +84,7 @@ pub(super) fn render_sidebar_search(app: &OrbisApp, p: Palette, card_bg: Rgba, c
         })
         .on_click(cx.listener(|this, _, _, cx| {
             this.open_search(None, cx);
-            cx.notify();
+            this.invalidate(Dirty::Nav, cx);
         }))
         .into_any_element()
 }
@@ -129,7 +130,7 @@ pub(super) fn render_playlists_section(app: &OrbisApp, p: Palette, show_hints: b
                 .when_some((idx < crate::shortcuts::PLAYLIST_SLOTS).then(|| hint(&format!("nav.playlist.{}", idx + 1))).flatten(), |el, badge| el.child(badge))
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.open_playlist(key.clone());
-                    cx.notify();
+                    this.invalidate(Dirty::Nav, cx);
                 }))
                 .into_any_element(),
         );
@@ -161,7 +162,8 @@ pub(super) fn render_playlists_section(app: &OrbisApp, p: Palette, show_hints: b
                         .child(icon_svg("sparkles", 13.0 * p.m.zoom, p.muted))
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.open_smart_editor(None);
-                            cx.notify();
+                            this.invalidate(Dirty::Pages, cx);
+                            this.invalidate_each(Dirty::modal(), cx);
                         })),
                 )
                 .child(
@@ -179,7 +181,7 @@ pub(super) fn render_playlists_section(app: &OrbisApp, p: Palette, show_hints: b
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.input_text.clear();
                             this.modal = Some(ModalKind::NewPlaylist(None));
-                            cx.notify();
+                            this.invalidate_each(Dirty::modal(), cx);
                         })),
                 ),
         )

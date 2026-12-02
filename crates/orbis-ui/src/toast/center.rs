@@ -4,6 +4,7 @@ use super::ToastKind;
 use super::queue::RING_SECS;
 use crate::assets::icon_svg;
 use crate::i18n::{t, tf};
+use crate::region_views::Dirty;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
 use crate::tooltip::IconTip;
@@ -100,7 +101,7 @@ pub fn render_notif_bell(app: &OrbisApp, p: Palette, now: Instant, cx: &mut Cont
                 this.close_avatar_menu();
                 this.notif_open = true;
             }
-            cx.notify();
+            this.invalidate_each([Dirty::Toast, Dirty::Layer(crate::render_counters::LayerKind::Menus)], cx);
         }))
         .into_any_element()
 }

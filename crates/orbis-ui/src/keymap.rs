@@ -1,3 +1,5 @@
+use crate::region_views::Dirty;
+use crate::render_counters::LayerKind;
 use crate::settings::ai_state::AiInputField;
 pub use crate::shell_input::keystroke_chord;
 use crate::state::{ActiveNav, ModalKind, OrbisApp, SettingsTab};
@@ -12,7 +14,7 @@ impl OrbisApp {
 
         if orbis_deck::is_escape_hatch(&keystroke_chord(&ev.keystroke)) {
             self.reset_workspace_safe();
-            cx.notify();
+            self.invalidate(Dirty::All, cx);
             return;
         }
         if self.handle_mod_input_key(ev, cx) {
@@ -24,42 +26,24 @@ impl OrbisApp {
             }
             if !mods.platform && !mods.control && !mods.alt {
                 match key {
-                    "space" => {
-                        self.toggle_play();
-                        cx.notify();
-                    }
-                    "right" => {
-                        self.seek_to(self.session.elapsed + 5.0);
-                        cx.notify();
-                    }
-                    "left" => {
-                        self.seek_to(self.session.elapsed - 5.0);
-                        cx.notify();
-                    }
-                    "up" => {
-                        self.adjust_mini_volume(5);
-                        cx.notify();
-                    }
-                    "down" => {
-                        self.adjust_mini_volume(-5);
-                        cx.notify();
-                    }
-                    "m" | "M" => {
-                        self.toggle_mini_mute();
-                        cx.notify();
-                    }
-                    "p" | "P" => {
-                        self.toggle_mini_sticky();
-                        cx.notify();
-                    }
-                    _ => {}
+                    "space" => self.toggle_play(),
+                    "right" => self.seek_to(self.session.elapsed + 5.0),
+                    "left" => self.seek_to(self.session.elapsed - 5.0),
+                    "up" => self.adjust_mini_volume(5),
+                    "down" => self.adjust_mini_volume(-5),
+                    "m" | "M" => self.toggle_mini_mute(),
+                    "p" | "P" => self.toggle_mini_sticky(),
+                    _ => return,
                 }
+                // The mini player is the only view on screen; the core's events repaint the other windows.
+                self.invalidate(Dirty::Layer(LayerKind::MiniPlayer), cx);
             }
             return;
         }
         if key == "escape" && self.handle_escape_key() {
             cx.stop_propagation();
-            cx.notify();
+            // Closes an overlay or a page's state, or leaves the page; the avatar menu takes the notification panel along.
+            self.invalidate_each([Dirty::Nav, Dirty::Layer(LayerKind::Drawers), Dirty::Layer(LayerKind::VizOverlay), Dirty::Toast], cx);
             return;
         }
         // Every plain text field: editing keys here, typed text through the IME (see text_field). Enter/Tab stay per-field below.
@@ -71,7 +55,7 @@ impl OrbisApp {
                 if !crate::text_field::passes_to_ime(ev) {
                     cx.stop_propagation();
                 }
-                cx.notify();
+                self.repaint_text_field(cx);
                 return;
             }
             cx.stop_propagation(); // or the IME would also insert "\n" / "\t"
@@ -84,11 +68,11 @@ impl OrbisApp {
                 if key == "tab" {
                     if let Some(ref mut ed) = self.engine_ui.tag_editor {
                         ed.cycle_field();
-                        cx.notify();
+                        self.invalidate(Dirty::Layer(LayerKind::Modal), cx);
                     }
                 } else if key == "enter" {
                     self.preview_tag_edits();
-                    cx.notify();
+                    self.invalidate(Dirty::Layer(LayerKind::Modal), cx);
                 }
                 return;
             }
@@ -113,25 +97,27 @@ impl OrbisApp {
         match key {
             "]" | "[" if self.visualizer.open => {
                 self.viz_step(key == "]");
-                cx.notify();
+                self.invalidate(Dirty::Layer(LayerKind::VizOverlay), cx);
             }
             "]" | "[" if self.karaoke_open => {
                 if let Some(id) = self.current_track().map(|t| t.id.clone()) {
                     self.bump_karaoke_offset(&id, if key == "]" { 0.25 } else { -0.25 }, cx);
-                    cx.notify();
+                    self.invalidate_each([Dirty::Layer(LayerKind::Karaoke), Dirty::Layer(LayerKind::Titlebar)], cx);
                 }
             }
             "l" | "L" if self.visualizer.open => {
                 self.viz_toggle_lock();
-                cx.notify();
+                self.invalidate_each([Dirty::Layer(LayerKind::VizOverlay), Dirty::Toast], cx);
+                self.invalidate_each(Dirty::settings(), cx);
             }
             "f" | "F" if self.visualizer.open => {
                 self.viz_toggle_fullscreen();
-                cx.notify();
+                self.invalidate(Dirty::Layer(LayerKind::VizOverlay), cx);
             }
             "h" | "H" if self.visualizer.open => {
                 self.viz_favorite_current();
-                cx.notify();
+                self.invalidate_each([Dirty::Layer(LayerKind::VizOverlay), Dirty::Toast], cx);
+                self.invalidate_each(Dirty::settings(), cx);
             }
             "space" => {
                 self.toggle_play();
@@ -147,7 +133,7 @@ impl OrbisApp {
             }
             "m" | "M" => {
                 self.toggle_mute();
-                cx.notify();
+                self.invalidate_each([Dirty::Volume, Dirty::Toast], cx);
             }
             _ => {}
         }
@@ -194,6 +180,16 @@ impl OrbisApp {
             ActiveNav::Tags if self.user_tags_view.adding_tracks => Some(&mut self.user_tags_view.picker_query),
             ActiveNav::Tags if self.user_tags_view.filter_active => Some(&mut self.user_tags_view.filter),
             _ => None,
+        }
+    }
+
+    /// Redraws the view that shows the active field: the modal, or a page (Settings also in its modal); a Spotlight
+    /// field is in another window, which only a raw notify reaches.
+    pub(crate) fn repaint_text_field(&mut self, cx: &mut Context<'_, Self>) {
+        match (self.spotlight.window.is_some(), self.modal.is_some()) {
+            (true, _) => cx.notify(),
+            (false, true) => self.invalidate(Dirty::Layer(LayerKind::Modal), cx),
+            (false, false) => self.invalidate(Dirty::Pages, cx),
         }
     }
 

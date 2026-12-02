@@ -74,7 +74,7 @@ pub fn render_shortcuts_body(app: &OrbisApp, p: Palette, cx: &mut Context<'_, Or
         .child(t(loc, "shortcuts.customize"))
         .on_click(cx.listener(|this, _, _, cx| {
             this.open_settings_tab(crate::state::SettingsTab::Shortcuts);
-            cx.notify();
+            this.invalidate(crate::region_views::Dirty::Nav, cx);
         }));
     let body = div()
         .flex()

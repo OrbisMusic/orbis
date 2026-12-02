@@ -1,5 +1,7 @@
 use crate::assets::icon_svg;
 use crate::i18n::t;
+use crate::region_views::Dirty;
+use crate::render_counters::LayerKind;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
 use crate::tooltip::IconTip;
@@ -74,7 +76,10 @@ pub fn render_titlebar(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp
                                         if !this.compact_sidebar_open {
                                             this.close_output_picker();
                                         }
-                                        cx.notify();
+                                        this.invalidate_each(
+                                            [Dirty::Layer(LayerKind::Drawers), Dirty::Layer(LayerKind::Titlebar), Dirty::Layer(LayerKind::Menus)],
+                                            cx,
+                                        );
                                     })),
                             )
                         })
@@ -92,7 +97,7 @@ pub fn render_titlebar(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp
                                 .child(icon_svg(if is_light { "moon" } else { "sun" }, 13.5 * p.m.zoom, p.accent))
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     this.toggle_color_mode();
-                                    cx.notify();
+                                    this.invalidate(Dirty::All, cx);
                                 })),
                         )
                         .child(
@@ -111,7 +116,7 @@ pub fn render_titlebar(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     let next = this.session.locale.next();
                                     this.set_locale(next, cx);
-                                    cx.notify();
+                                    this.invalidate(Dirty::All, cx);
                                 })),
                         )
                         .child(
@@ -128,7 +133,7 @@ pub fn render_titlebar(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp
                                 .child(icon_svg("mini-player", 14.0 * p.m.zoom, p.accent))
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     this.enter_mini_player();
-                                    cx.notify();
+                                    this.invalidate(Dirty::All, cx);
                                 })),
                         ),
                 ),
@@ -198,7 +203,7 @@ pub fn render_titlebar(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp
                                     this.close_notif_panel();
                                     this.avatar_menu_open = !this.avatar_menu_open;
                                     this.avatar_submenu = None;
-                                    cx.notify();
+                                    this.invalidate_each([Dirty::Layer(LayerKind::Menus), Dirty::Toast], cx);
                                 })),
                         ),
                 ),

@@ -1,6 +1,6 @@
 //! The region bits, which views draw them, and the snapshot diff.
 
-use super::snapshot_dirty::{SnapView, elapsed_moved, snapshot_dirty};
+use super::snapshot_dirty::{SnapView, marks, snapshot_dirty};
 use super::{Dirty, Region, hosted_by, inline_part, is_view_slot};
 use crate::queue::view::QueueView;
 use crate::render_counters::{LayerKind, ViewKey};
@@ -78,24 +78,30 @@ fn snapshot_dirty_transport_output_and_position() {
     assert_eq!(diff(&snap(), &CoreSnapshot { playing: false, ..snap() }), [Dirty::Transport]);
     let dac = AudioTargetInfo { name: "DAC".into(), ..AudioTargetInfo::default() };
     assert_eq!(diff(&snap(), &CoreSnapshot { target: dac, ..snap() }), [Dirty::Fidelity]);
-    assert_eq!(diff(&snap(), &CoreSnapshot { elapsed: 30.0, ..snap() }), [Dirty::ClockSecond]);
+    // 10.2 s to 30 s of 600 s: a new second and a new whole percent (1 % to 5 %).
+    assert_eq!(diff(&snap(), &CoreSnapshot { elapsed: 30.0, ..snap() }), [Dirty::ClockSecond, Dirty::PlayedPercent]);
     // Same second, same seek-bar column: nothing to redraw.
     assert!(diff(&snap(), &CoreSnapshot { elapsed: 10.9, ..snap() }).is_empty());
 }
 
 #[test]
 fn repaints_only_on_visible_steps() {
-    assert!(!elapsed_moved(10.1, 10.9, 600.0)); // long track: same second, same bar
-    assert!(elapsed_moved(10.9, 11.0, 600.0)); // clock ticks
-    assert!(elapsed_moved(1.0, 1.12, 26.0)); // short track: head crosses a 0.1s bar
-    assert!(elapsed_moved(5.0, 2.0, 0.0)); // seek back, unknown duration
+    let moved = |old: f64, new: f64, dur: f64| marks(old, dur).changes(marks(new, dur)).collect::<Vec<_>>();
+    assert!(moved(10.1, 10.9, 600.0).is_empty()); // long track: same second, same bar, same percent
+    assert_eq!(moved(10.9, 11.0, 600.0), [Dirty::ClockSecond]); // clock ticks
+    assert_eq!(moved(1.05, 1.12, 26.0), [Dirty::BarColumn]); // short track: head crosses a 0.1s bar
+    assert_eq!(moved(5.0, 2.0, 0.0), [Dirty::ClockSecond]); // seek back, unknown duration
+    assert_eq!(moved(12.9, 13.1, 26.0), [Dirty::ClockSecond, Dirty::PlayedPercent]); // 49 % to 50 %
+    assert_eq!(moved(1.55, 1.57, 26.0), [Dirty::PlayedPercent]); // 5.96 % to 6.04 %, same bar
 }
 
 #[test]
 fn heavy_slots_are_views() {
-    for s in [NativeSlot::Sidebar, NativeSlot::PlayerBar, NativeSlot::Stage, NativeSlot::Albums, NativeSlot::Playlist] {
+    for s in [NativeSlot::Sidebar, NativeSlot::Stage, NativeSlot::Albums, NativeSlot::Playlist] {
         assert!(is_view_slot(s), "{s:?}");
     }
+    // The player bar is a row of the root pass; its four parts are the views.
+    assert!(!is_view_slot(NativeSlot::PlayerBar));
     assert!(!is_view_slot(NativeSlot::Titlebar));
     assert!(!is_view_slot(NativeSlot::VuRack));
 }
@@ -103,15 +109,17 @@ fn heavy_slots_are_views() {
 #[test]
 fn placed_views_draw_their_slots_and_the_root_draws_the_rest() {
     let slot = |s: NativeSlot| ViewKey::Slot(s);
-    let studio: HashSet<_> = [slot(NativeSlot::Sidebar), slot(NativeSlot::Stage), slot(NativeSlot::PlayerBar)].into();
-    assert!(hosted_by(&slot(NativeSlot::PlayerBar)).contains(&ViewKey::PlayerClock));
+    let parts = [ViewKey::PlayerMeta, ViewKey::PlayerTransport, ViewKey::PlayerClock, ViewKey::PlayerRight];
+    let studio: HashSet<_> = [slot(NativeSlot::Sidebar), slot(NativeSlot::Stage)].into_iter().chain(parts.clone()).collect();
+    assert_eq!(hosted_by(&ViewKey::PlayerClock), Region::of(&ViewKey::PlayerClock));
     assert!(inline_part(Region::PLAYER, &studio).is_empty());
+    assert_eq!(parts.iter().fold(Region::NONE, |r, k| r | Region::of(k)), Region::PLAYER);
     // Mini player / classic-amp: nothing placed, the player draws inline in the root pass.
     let clock = Region::of(&ViewKey::PlayerClock);
     assert_eq!(inline_part(clock, &HashSet::new()), clock);
     // Sidebar collapsed to the overlay drawer: the root pass draws it.
     let sidebar = Region::of(&slot(NativeSlot::Sidebar));
-    assert_eq!(inline_part(sidebar, &[slot(NativeSlot::Stage), slot(NativeSlot::PlayerBar)].into()), sidebar);
+    assert_eq!(inline_part(sidebar, &[slot(NativeSlot::Stage), ViewKey::PlayerClock].into()), sidebar);
     // A closed layer draws nothing yet; the root pass places it once it opens.
     let toast = Region::of(&ViewKey::Layer(LayerKind::Toast));
     assert_eq!(inline_part(toast | clock, &studio), toast);

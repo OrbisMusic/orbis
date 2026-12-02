@@ -1,6 +1,8 @@
 use super::device_icon;
 use crate::assets::icon_svg;
 use crate::i18n::t;
+use crate::region_views::Dirty;
+use crate::render_counters::LayerKind;
 use crate::state::OrbisApp;
 use crate::theme::{Palette, lerp_rgba};
 use gpui::{
@@ -70,7 +72,7 @@ fn render_device_row(idx: usize, dev: &AudioTargetInfo, active: bool, p: Palette
         .when(active, |el| el.child(icon_svg("check", 14.0 * p.m.zoom, p.accent)))
         .on_click(cx.listener(move |this, _, _, cx| {
             this.select_output_device(&dev_uid, &dev_name);
-            cx.notify();
+            this.invalidate_each([Dirty::Layer(LayerKind::Menus), Dirty::Toast], cx);
         }))
         .into_any_element()
 }
@@ -128,7 +130,7 @@ pub fn render_output_picker(app: &OrbisApp, p: Palette, cx: &mut Context<'_, Orb
         )
         .on_click(cx.listener(|this, _, _, cx| {
             this.toggle_output_picker();
-            cx.notify();
+            this.invalidate_each([Dirty::Layer(LayerKind::Menus), Dirty::Toast], cx);
         }));
 
     let mut card = div()
@@ -221,7 +223,7 @@ pub fn render_output_picker(app: &OrbisApp, p: Palette, cx: &mut Context<'_, Orb
                 MouseButton::Left,
                 cx.listener(|this, _, _, cx| {
                     this.close_output_picker();
-                    cx.notify();
+                    this.invalidate(Dirty::Layer(LayerKind::Menus), cx);
                 }),
             )
             .child(card)

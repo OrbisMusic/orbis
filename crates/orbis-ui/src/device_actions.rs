@@ -1,6 +1,6 @@
 use crate::i18n::{localize_dsp_preset, t, tf};
 use crate::region_views::Dirty;
-use crate::render_counters::LayerKind;
+use crate::render_counters::{LayerKind, ViewKey};
 use crate::state::OrbisApp;
 use crate::toast::ToastKind;
 use gpui::{Context, PathPromptOptions};
@@ -253,12 +253,16 @@ impl OrbisApp {
                 let loc = app.session.locale;
                 if !saved_ok && found.is_empty() {
                     app.resolve_toast(toast_id, ToastKind::Error, t(loc, "toast.save_tracks_failed"));
-                    cx.notify();
+                    // The scan button on the Settings page stops spinning.
+                    app.invalidate(Dirty::Toast, cx);
+                    app.invalidate_each(Dirty::settings(), cx);
                     return;
                 }
                 if found.is_empty() && !had_local {
                     app.resolve_toast(toast_id, ToastKind::Blank, t(loc, "toast.music_empty"));
-                    cx.notify();
+                    // The scan button on the Settings page stops spinning.
+                    app.invalidate(Dirty::Toast, cx);
+                    app.invalidate_each(Dirty::settings(), cx);
                     return;
                 }
                 let had_current = app.current_track().is_some();
@@ -290,7 +294,8 @@ impl OrbisApp {
                 } else {
                     app.resolve_toast(toast_id, ToastKind::Error, t(loc, "toast.save_tracks_failed"));
                 }
-                cx.notify();
+                app.invalidate_each([Dirty::Library, Dirty::Local(ViewKey::PlayerMeta), Dirty::Toast], cx);
+                app.invalidate_each(Dirty::settings(), cx);
             });
         })
         .detach();

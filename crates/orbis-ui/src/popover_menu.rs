@@ -1,5 +1,6 @@
 //! Shared "⋯" button + dropdown menu look, so every row/header menu renders the same.
 use crate::assets::icon_svg;
+use crate::region_views::Dirty;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
 use crate::tooltip::IconTip;
@@ -64,7 +65,7 @@ fn menu_hover(this: &mut OrbisApp, hovered: bool, cx: &mut Context<'_, OrbisApp>
         this.update(cx, |a, cx| {
             if a.menu_hot == Some(false) && a.has_popover_menu() {
                 a.close_popover_menus();
-                cx.notify();
+                a.invalidate(Dirty::Pages, cx);
             }
         })
         .ok();
@@ -89,7 +90,7 @@ pub(crate) fn menu_btn(
             if *h && !open {
                 on_hover(this);
                 this.menu_hot = Some(true);
-                cx.notify();
+                this.invalidate(Dirty::Pages, cx);
             } else {
                 menu_hover(this, *h, cx);
             }
@@ -98,7 +99,7 @@ pub(crate) fn menu_btn(
             cx.stop_propagation();
             on_open(this);
             this.menu_hot = Some(true);
-            cx.notify();
+            this.invalidate(Dirty::Pages, cx);
         }))
 }
 
@@ -126,7 +127,7 @@ pub(crate) fn plain_menu_card(id: impl Into<SharedString>, p: Palette, cx: &mut 
         .on_mouse_down_out(cx.listener(|this, _, _, cx| {
             if this.has_popover_menu() {
                 this.close_popover_menus();
-                cx.notify();
+                this.invalidate(Dirty::Pages, cx);
             }
         }))
 }
@@ -237,7 +238,7 @@ pub(crate) fn detail_menu(
                 let next = (!open).then_some(id);
                 this.close_popover_menus();
                 this.detail_menu = next;
-                cx.notify();
+                this.invalidate(Dirty::Pages, cx);
             },
         )))
         .when_some(popover, |el, pop| el.child(pop))

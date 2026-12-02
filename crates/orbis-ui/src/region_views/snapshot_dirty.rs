@@ -48,11 +48,7 @@ pub(crate) fn snapshot_dirty(old: &SnapView<'_>, new: &CoreSnapshot) -> Vec<Dirt
     if *old.dsp != new.dsp || old.ledger != new.ledger.as_ref() || *old.target != new.target {
         out.push(Dirty::Fidelity);
     }
-    if old.elapsed.floor() != new.elapsed.floor() {
-        out.push(Dirty::ClockSecond);
-    } else if elapsed_moved(old.elapsed, new.elapsed, old.duration) {
-        out.push(Dirty::BarColumn);
-    }
+    out.extend(marks(old.elapsed, old.duration).changes(marks(new.elapsed, old.duration)));
     out
 }
 
@@ -186,8 +182,35 @@ impl OrbisApp {
     }
 }
 
-/// True when the clock's second or the seek-bar head (one of up to `MAX_WAVE_COLS` bars) moved.
-pub(crate) fn elapsed_moved(old: f64, new: f64, duration: f64) -> bool {
+/// What a position shows: the clock's second, the seek-bar head's column (one of up to `MAX_WAVE_COLS` bars) and
+/// the whole percent played.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct PositionMarks {
+    second: u64,
+    column: u16,
+    percent: u8,
+}
+
+// Floored, non-negative and clamped first; a float-to-int `as` saturates past the range.
+#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+pub(crate) fn marks(elapsed: f64, duration: f64) -> PositionMarks {
+    let e = elapsed.max(0.0);
     let step = (duration / crate::wave_canvas::MAX_WAVE_COLS as f64).clamp(0.05, 1.0);
-    (old / step).floor() != (new / step).floor()
+    let percent = if duration > 0.0 { (e / duration * 100.0).floor().min(100.0) } else { 0.0 };
+    PositionMarks { second: e.floor() as u64, column: (e / step).floor() as u16, percent: percent as u8 }
+}
+
+impl PositionMarks {
+    /// What moving from `self` to `new` redraws: a new second (which redraws the bar too), else a new column; and a
+    /// new percent.
+    pub(crate) fn changes(self, new: Self) -> impl Iterator<Item = Dirty> {
+        let clock = if self.second != new.second {
+            Some(Dirty::ClockSecond)
+        } else if self.column != new.column {
+            Some(Dirty::BarColumn)
+        } else {
+            None
+        };
+        clock.into_iter().chain((self.percent != new.percent).then_some(Dirty::PlayedPercent))
+    }
 }

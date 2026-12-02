@@ -1,4 +1,5 @@
 use crate::assets::icon_svg;
+use crate::region_views::Dirty;
 use crate::state::{AvatarSubmenu, OrbisApp};
 use crate::theme::Palette;
 use crate::theme_metrics::parse_hex_rgba;
@@ -59,7 +60,7 @@ fn render_theme_submenu(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisAp
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.session.theme = th;
                     this.persist();
-                    cx.notify();
+                    this.invalidate(Dirty::All, cx);
                 }))
                 .into_any_element()
         })

@@ -1,5 +1,7 @@
 use crate::assets::icon_svg;
 use crate::i18n::{t, tf};
+use crate::region_views::Dirty;
+use crate::render_counters::LayerKind;
 use crate::state::{AvatarSubmenu, ModalKind, OrbisApp};
 use crate::theme::Palette;
 use gpui::{AnyElement, Context, FontWeight, InteractiveElement, IntoElement, MouseButton, ParentElement, StatefulInteractiveElement, Styled, div, prelude::*};
@@ -32,12 +34,12 @@ pub fn render_avatar_menu(app: &OrbisApp, p: Palette, cx: &mut Context<'_, Orbis
             .on_hover(cx.listener(move |this, hovered: &bool, _, cx| {
                 if *hovered && this.avatar_submenu != Some(target) {
                     this.avatar_submenu = Some(target);
-                    cx.notify();
+                    this.invalidate(Dirty::Layer(LayerKind::Menus), cx);
                 }
             }))
             .on_click(cx.listener(move |this, _, _, cx| {
                 this.avatar_submenu = Some(target);
-                cx.notify();
+                this.invalidate(Dirty::Layer(LayerKind::Menus), cx);
             }))
     };
 
@@ -59,7 +61,7 @@ pub fn render_avatar_menu(app: &OrbisApp, p: Palette, cx: &mut Context<'_, Orbis
                 .on_hover(cx.listener(|this, hovered: &bool, _, cx| {
                     if *hovered && this.avatar_submenu.is_some() {
                         this.avatar_submenu = None;
-                        cx.notify();
+                        this.invalidate(Dirty::Layer(LayerKind::Menus), cx);
                     }
                 }))
                 .on_click(cx.listener(move |this, _, _, cx| {
@@ -96,7 +98,7 @@ pub fn render_avatar_menu(app: &OrbisApp, p: Palette, cx: &mut Context<'_, Orbis
                 .on_hover(cx.listener(|this, hovered: &bool, _, cx| {
                     if *hovered && this.avatar_submenu.is_some() {
                         this.avatar_submenu = None;
-                        cx.notify();
+                        this.invalidate(Dirty::Layer(LayerKind::Menus), cx);
                     }
                 }))
                 .child(
@@ -144,7 +146,7 @@ pub fn render_avatar_menu(app: &OrbisApp, p: Palette, cx: &mut Context<'_, Orbis
             MouseButton::Left,
             cx.listener(|this, _, _, cx| {
                 this.close_avatar_menu();
-                cx.notify();
+                this.invalidate_each([Dirty::Layer(LayerKind::Menus), Dirty::Toast], cx);
             }),
         )
         .child(
@@ -158,7 +160,7 @@ pub fn render_avatar_menu(app: &OrbisApp, p: Palette, cx: &mut Context<'_, Orbis
                 .on_hover(cx.listener(|this, hovered: &bool, _, cx| {
                     if !*hovered && this.avatar_submenu.is_some() {
                         this.avatar_submenu = None;
-                        cx.notify();
+                        this.invalidate(Dirty::Layer(LayerKind::Menus), cx);
                     }
                 }))
                 .when_some(active_sub, |el, sub| el.child(render_submenu(app, sub, p, cx)))

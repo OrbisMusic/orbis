@@ -1,5 +1,7 @@
 use crate::assets::icon_svg;
 use crate::i18n::t;
+use crate::region_views::Dirty;
+use crate::render_counters::ViewKey;
 use crate::shortcuts::{DISCOVER_PAGES, LIBRARY_PAGES};
 use crate::state::{ActiveNav, OrbisApp};
 use crate::theme::Palette;
@@ -50,7 +52,7 @@ pub fn render_sidebar(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>
             .when_some(hint(shortcut_id), |el, badge| el.child(badge))
             .on_click(cx.listener(move |this, _, _, cx| {
                 this.open_sidebar_page(target_nav.clone());
-                cx.notify();
+                this.invalidate(Dirty::Nav, cx);
             }))
     };
 
@@ -122,7 +124,8 @@ pub fn render_sidebar(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>
                 cx.listener(|this, _, _, cx| {
                     this.resizing_sidebar = true;
                     cx.stop_propagation();
-                    cx.notify();
+                    // The root pass shows the resize cursor.
+                    this.invalidate(Dirty::Local(ViewKey::Root), cx);
                 }),
             ),
         )

@@ -1,6 +1,6 @@
 use crate::i18n::tf;
 use crate::metadata_actions::MetadataUiState;
-use crate::region_views::{Dirty, elapsed_moved};
+use crate::region_views::{Dirty, marks};
 use crate::render_counters::{LayerKind, ViewKey};
 use crate::state::OrbisApp;
 use crate::tag_editor_modal::TagEditorState;
@@ -177,10 +177,8 @@ impl OrbisApp {
             let (old, new) = (self.session.elapsed, self.audio.elapsed());
             self.session.elapsed = new;
             let dur = self.current_track().map_or(0.0, |t| t.duration);
-            if old.floor() != new.floor() {
-                self.invalidate(Dirty::ClockSecond, cx);
-            } else if elapsed_moved(old, new, dur) {
-                self.invalidate(Dirty::BarColumn, cx);
+            for d in marks(old, dur).changes(marks(new, dur)) {
+                self.invalidate(d, cx);
             }
             // Karaoke words and the live spectrogram move with the position.
             if self.karaoke_open {

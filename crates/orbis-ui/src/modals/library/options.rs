@@ -124,8 +124,7 @@ pub fn render_track_options_body(app: &OrbisApp, id: &str, p: Palette, cx: &mut 
             t(loc, if liked { "modal.remove_favorite" } else { "modal.add_favorite" }),
             p,
             move |this, cx| {
-                this.toggle_like(&id2);
-                cx.notify();
+                this.toggle_like_now(&id2, cx);
             },
             cx,
         ))
@@ -136,7 +135,7 @@ pub fn render_track_options_body(app: &OrbisApp, id: &str, p: Palette, cx: &mut 
             p,
             move |this, cx| {
                 this.modal = Some(ModalKind::AddToPlaylist(id3.clone()));
-                cx.notify();
+                this.invalidate_each(Dirty::modal(), cx);
             },
             cx,
         ))
@@ -147,7 +146,7 @@ pub fn render_track_options_body(app: &OrbisApp, id: &str, p: Palette, cx: &mut 
             p,
             move |this, cx| {
                 this.open_tag_editor(&id6);
-                cx.notify();
+                this.invalidate_each(Dirty::modal(), cx);
             },
             cx,
         ))
@@ -169,7 +168,7 @@ pub fn render_track_options_body(app: &OrbisApp, id: &str, p: Palette, cx: &mut 
             p,
             move |this, cx| {
                 this.modal = Some(ModalKind::AlbumDetail(id4.clone()));
-                cx.notify();
+                this.invalidate_each(Dirty::modal(), cx);
             },
             cx,
         ))
@@ -180,7 +179,7 @@ pub fn render_track_options_body(app: &OrbisApp, id: &str, p: Palette, cx: &mut 
             p,
             move |this, cx| {
                 this.modal = Some(ModalKind::Confirm(ConfirmAction::RemoveTracks(vec![id8.clone()])));
-                cx.notify();
+                this.invalidate_each(Dirty::modal(), cx);
             },
             cx,
         ))

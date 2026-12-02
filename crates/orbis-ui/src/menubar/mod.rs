@@ -89,6 +89,11 @@ impl MenuBarMarquee {
         }
     }
 
+    /// True while the shown title overflows and scrolls, the only time it needs ~30Hz syncs.
+    pub fn is_scrolling(&self) -> bool {
+        self.active && self.state.is_scrolling()
+    }
+
     pub fn hide(&mut self) {
         if !self.active {
             return;

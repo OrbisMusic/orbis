@@ -1,5 +1,7 @@
 use crate::assets::icon_svg;
 use crate::i18n::t;
+use crate::region_views::Dirty;
+use crate::render_counters::LayerKind;
 use crate::state::{ActiveNav, OrbisApp};
 use crate::theme::Palette;
 use crate::tooltip::IconTip;
@@ -35,7 +37,7 @@ pub(super) fn render_nav_cluster(app: &OrbisApp, p: Palette, cx: &mut Context<'_
                     } else {
                         this.go_forward(cx)
                     }
-                    cx.notify();
+                    this.invalidate(Dirty::Nav, cx);
                 }))
             })
     };
@@ -69,7 +71,7 @@ pub(super) fn render_nav_cluster(app: &OrbisApp, p: Palette, cx: &mut Context<'_
                     .child(div().max_w(p.px(180.0)).truncate().text_size(p.text(12.2)).font_weight(FontWeight::MEDIUM).text_color(p.ink).child(label))
                     .on_click(cx.listener(|this, _, _, cx| {
                         this.go_parent();
-                        cx.notify();
+                        this.invalidate(Dirty::Nav, cx);
                     })),
             )
         })
@@ -94,7 +96,8 @@ pub(super) fn render_karaoke_close_btn(p: Palette, loc: LocaleId, cx: &mut Conte
         .on_click(cx.listener(|this, _, _, cx| {
             this.karaoke_open = false;
             this.visualizer.open = false;
-            cx.notify();
+            // The page under karaoke, the titlebar and player buttons, and the spectrogram drawer karaoke hid.
+            this.invalidate_each([Dirty::Nav, Dirty::Layer(LayerKind::Drawers)], cx);
         }))
         .into_any_element()
 }
@@ -128,7 +131,7 @@ pub(super) fn render_bookmark_btn(app: &OrbisApp, p: Palette, cx: &mut Context<'
         .when(enabled, |el| {
             el.cursor_pointer().hover(|s| s.bg(p.active_glass)).active(|s| s.opacity(0.7)).on_click(cx.listener(|this, _, _, cx| {
                 this.toggle_bookmark_current();
-                cx.notify();
+                this.invalidate_each([Dirty::Layer(LayerKind::Titlebar), Dirty::Toast], cx);
             }))
         })
         .into_any_element()

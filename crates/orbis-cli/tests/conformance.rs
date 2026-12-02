@@ -62,7 +62,7 @@ fn oversize_files_only_shrink() {
 }
 
 /// Raw `cx.notify()` calls on the app root: each redraws every view (D6-R2). Only lowers; D6.9 ends at `allow_all.txt`.
-const MAX_RAW_APP_NOTIFY: usize = 565;
+const MAX_RAW_APP_NOTIFY: usize = 317;
 /// Code whose `cx.notify()` notifies another entity than the app root.
 const OTHER_ENTITIES: [&str; 4] =
     ["crates/orbis-ui/src/desktop_widgets/", "crates/orbis-ui/src/spotlight/view", "crates/orbis-ui/src/region_views/", "crates/orbis-ui/src/tooltip.rs"];

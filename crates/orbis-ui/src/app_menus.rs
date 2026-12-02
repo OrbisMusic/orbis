@@ -196,7 +196,6 @@ pub fn install_app_menus(cx: &mut App, handle: WindowHandle<OrbisApp>, loc: Loca
         cx.defer(move |cx| {
             let _ = handle.update(cx, |app, _w, cx| {
                 app.run_shortcut(&id, cx);
-                cx.notify();
             });
         });
     });

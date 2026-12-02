@@ -1,2 +1,8 @@
 crates/orbis-ui/src/core_sync.rs:on_tick
 crates/orbis-ui/src/region_views/snapshot_dirty.rs:apply_core_snapshot
+crates/orbis-ui/src/avatar_menu/submenu.rs:render_theme_submenu
+crates/orbis-ui/src/keymap.rs:handle_key_down
+crates/orbis-ui/src/lib.rs:finish_drag
+crates/orbis-ui/src/lib.rs:root_mouse_move
+crates/orbis-ui/src/shortcuts/repaint.rs:repaint_after_shortcut
+crates/orbis-ui/src/topbar.rs:render_titlebar

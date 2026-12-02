@@ -1,12 +1,18 @@
 //! 0–5 star ratings for tracks, albums and artists, persisted in `PersistedSession::ratings`.
 use crate::assets::icon_svg;
+use crate::region_views::Dirty;
+use crate::render_counters::{LayerKind, ViewKey};
 use crate::state::OrbisApp;
 use crate::theme::Palette;
 use gpui::{AnyElement, Context, InteractiveElement, IntoElement, ParentElement, SharedString, StatefulInteractiveElement, Styled, Svg, div, prelude::*};
+use orbis_deck::NativeSlot;
 use std::cmp::Ordering;
 use std::collections::BTreeMap;
 
 pub type Ratings = BTreeMap<String, u8>;
+
+/// Where star rows show: pages, track lists in modals (⌘K, album), and the lens drawer.
+const STARS_SHOWN: [Dirty; 3] = [Dirty::Pages, Dirty::Layer(LayerKind::Modal), Dirty::Local(ViewKey::Slot(NativeSlot::LensDrawer))];
 
 pub fn track_key(id: &str) -> String {
     format!("t:{id}")
@@ -83,12 +89,13 @@ pub fn render_rating(app: &OrbisApp, key: String, size: f32, p: Palette, cx: &mu
                 } else if this.rating_hover.as_ref().is_some_and(|(k, v)| *k == k_hover && *v == i) {
                     this.rating_hover = None;
                 }
-                cx.notify();
+                this.invalidate_each(STARS_SHOWN, cx);
             }))
             .on_click(cx.listener(move |this, _, _, cx| {
                 cx.stop_propagation();
                 this.rate(&k_click, i);
-                cx.notify();
+                // Rating sorts and smart playlists read it too.
+                this.invalidate_each([Dirty::Library, Dirty::Local(ViewKey::Slot(NativeSlot::LensDrawer))], cx);
             }))
     });
     div().flex().items_center().opacity(if preview.is_some() || value > 0 { 1.0 } else { 0.7 }).children(stars).into_any_element()

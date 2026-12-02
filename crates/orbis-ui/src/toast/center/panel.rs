@@ -1,6 +1,7 @@
 use super::row::render_row;
 use crate::assets::icon_svg;
 use crate::i18n::{t, tf};
+use crate::region_views::Dirty;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
 use crate::tooltip::IconTip;
@@ -30,7 +31,7 @@ fn icon_btn(
         .when(enabled, |el| {
             el.cursor_pointer().hover(|s| s.bg(p.active_glass)).active(|s| s.opacity(0.7)).on_click(cx.listener(move |this, _, _, cx| {
                 on_press(this);
-                cx.notify();
+                this.invalidate(Dirty::Toast, cx);
             }))
         })
         .into_any_element()
@@ -137,7 +138,7 @@ pub fn render_notif_panel(app: &OrbisApp, p: Palette, now: Instant, cx: &mut Con
             MouseButton::Left,
             cx.listener(|this, _, _, cx| {
                 this.close_notif_panel();
-                cx.notify();
+                this.invalidate(Dirty::Toast, cx);
             }),
         )
         .child(

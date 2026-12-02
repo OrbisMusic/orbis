@@ -1,5 +1,6 @@
 use crate::assets::icon_svg;
 use crate::i18n::t;
+use crate::region_views::Dirty;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
 use crate::tooltip::IconTip;
@@ -15,7 +16,7 @@ fn select_hover(this: &mut OrbisApp, hovered: bool, id: &'static str, cx: &mut C
     if hovered {
         if this.open_select != Some(id) {
             this.open_select = Some(id);
-            cx.notify();
+            this.invalidate(Dirty::Pages, cx);
         }
         return;
     }
@@ -25,7 +26,7 @@ fn select_hover(this: &mut OrbisApp, hovered: bool, id: &'static str, cx: &mut C
         this.update(cx, |a, cx| {
             if !a.select_hot && a.open_select == Some(id) {
                 a.open_select = None;
-                cx.notify();
+                a.invalidate(Dirty::Pages, cx);
             }
         })
         .ok();
@@ -79,7 +80,7 @@ pub fn render_sort_select<S: Copy + PartialEq + Default + 'static>(
         .on_hover(cx.listener(move |this, h: &bool, _, cx| select_hover(this, *h, id, cx)))
         .on_click(cx.listener(move |this, _, _, cx| {
             this.open_select = if this.open_select == Some(id) { None } else { Some(id) };
-            cx.notify();
+            this.invalidate(Dirty::Pages, cx);
         }));
     div()
         .relative()
@@ -116,7 +117,7 @@ pub fn render_sort_select<S: Copy + PartialEq + Default + 'static>(
                             cx.stop_propagation();
                             set(this, o);
                             this.open_select = None;
-                            cx.notify();
+                            this.invalidate(Dirty::Pages, cx);
                         }))
                 })
                 .collect::<Vec<_>>();
@@ -155,7 +156,7 @@ pub fn render_focus_chip(
         .child(label)
         .on_click(cx.listener(move |this, _, _, cx| {
             on_toggle(this);
-            cx.notify();
+            this.invalidate(Dirty::Pages, cx);
         }))
         .into_any_element()
 }
@@ -201,7 +202,7 @@ pub fn render_focus_fav_controls(
         .child(seg(format!("{id_prefix}-focus-btn"), "sliders", t(loc, "albums.focus"), focus_on).rounded_l(p.r(999.0)).on_click(cx.listener(
             move |this, _, _, cx| {
                 on_focus(this);
-                cx.notify();
+                this.invalidate(Dirty::Pages, cx);
             },
         )))
         .child(div().w(p.px(1.0)).h(p.px(14.0)).bg(p.edge))
@@ -210,7 +211,7 @@ pub fn render_focus_fav_controls(
                 .rounded_r(p.r(999.0))
                 .on_click(cx.listener(move |this, _, _, cx| {
                     on_fav(this);
-                    cx.notify();
+                    this.invalidate(Dirty::Pages, cx);
                 })),
         )
         .into_any_element()
@@ -420,7 +421,7 @@ pub fn render_hero_tab_pill(
             .child(labels[i])
             .on_click(cx.listener(move |this, _, _, cx| {
                 pick(this, second);
-                cx.notify();
+                this.invalidate(Dirty::Pages, cx);
             }))
     };
     div()

@@ -2,6 +2,7 @@ use super::ago;
 use super::kind_style;
 use crate::assets::icon_svg;
 use crate::i18n::t;
+use crate::region_views::Dirty;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
 use crate::toast::ToastKind;
@@ -127,14 +128,14 @@ pub(super) fn render_row(e: &InboxEntry, loc: LocaleId, p: Palette, now: Instant
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.toasts.remove_entry(id);
                     cx.stop_propagation();
-                    cx.notify();
+                    this.invalidate(Dirty::Toast, cx);
                 })),
         )
         .on_click(cx.listener(move |this, _, _, cx| {
             if let Some(e) = this.toasts.inbox.iter_mut().find(|e| e.id == id) {
                 e.unread = false;
             }
-            cx.notify();
+            this.invalidate(Dirty::Toast, cx);
         }))
         .into_any_element()
 }

@@ -108,10 +108,7 @@ pub fn render_confirm_body(app: &OrbisApp, action: &ConfirmAction, p: Palette, c
                         .text_color(p.ink)
                         .hover(|s| s.bg(p.active_bg))
                         .child(t(loc, "common.cancel"))
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.close_modal();
-                            cx.notify();
-                        })),
+                        .on_click(cx.listener(|this, _, _, cx| this.close_modal_now(cx))),
                 )
                 .when_some(forget_ids, |el, ids| {
                     el.child(
