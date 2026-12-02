@@ -110,14 +110,16 @@ impl CoreAudioFacade {
         );
     }
 
-    /// Runs `then` on the UI thread with what `fut` yields (dropped if the window is gone).
+    /// Runs `then` on the UI thread with what `fut` yields (dropped if the window is gone). `then` redraws what it
+    /// changes (`OrbisApp::invalidate`); transport, position, toast, modal, page and catalog changes redraw here.
     pub fn when<T: 'static>(&self, fut: impl Future<Output = T> + 'static, then: impl FnOnce(&mut OrbisApp, T, &mut Context<'_, OrbisApp>) + 'static) {
         let Some((this, ui)) = self.ui.clone() else { return };
         ui.spawn(async move |cx| {
             let value = fut.await;
             let _ = this.update(cx, |app, cx| {
+                let mark = app.reply_mark();
                 then(app, value, cx);
-                cx.notify();
+                app.invalidate_since(&mark, cx);
             });
         })
         .detach();

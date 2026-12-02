@@ -14,7 +14,7 @@ thread_local! {
     static TITLE_TEXT: RefCell<Option<TextLayout>> = const { RefCell::new(None) };
 }
 
-/// The Home stage as the app builds it: SlotView wrapper > scroll column > stack > hero > max-width content column.
+/// The Home stage as the app builds it: RegionView wrapper > scroll column > stack > hero > max-width content column.
 struct Stage {
     title_px: f32,
 }

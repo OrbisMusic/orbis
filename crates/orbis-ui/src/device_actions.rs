@@ -1,4 +1,6 @@
 use crate::i18n::{localize_dsp_preset, t, tf};
+use crate::region_views::Dirty;
+use crate::render_counters::LayerKind;
 use crate::state::OrbisApp;
 use crate::toast::ToastKind;
 use gpui::{Context, PathPromptOptions};
@@ -106,9 +108,10 @@ impl OrbisApp {
             self.close_avatar_menu();
             // Opens at once with the last list; the fresh one replaces it when the core answers.
             self.output_picker.set_open(true, None);
-            self.audio.list_targets(|app, list, _| {
+            self.audio.list_targets(|app, list, cx| {
                 if app.output_picker.open {
                     app.output_picker.set_open(true, Some(list));
+                    app.invalidate(Dirty::Layer(LayerKind::Menus), cx);
                 }
             });
         } else {
@@ -129,7 +132,7 @@ impl OrbisApp {
             self.close_output_picker();
             return;
         }
-        self.audio.switch_output(uid, move |app, res, _| match res {
+        self.audio.switch_output(uid, move |app, res, cx| match res {
             Ok(snap_opt) => {
                 // Sync UI state from the target DAC's restored profile without pushing old DAC DSP back to Core.
                 if let Some(snap) = snap_opt {
@@ -141,6 +144,8 @@ impl OrbisApp {
                     app.session.muted = snap.muted;
                     app.session.dsp = snap.dsp;
                     app.persist();
+                    // The target DAC's own volume and DSP profile.
+                    app.invalidate_each([Dirty::Volume, Dirty::Fidelity], cx);
                 }
                 let dev = app.audio.device_name.clone();
                 app.toast_success(tf(loc, "toast.output_switched", &[("device", &dev)]));

@@ -62,7 +62,7 @@ fn test_boot(core: CoreHandle) -> Boot {
     }
 }
 
-fn synthetic_track(i: usize) -> Track {
+pub(crate) fn synthetic_track(i: usize) -> Track {
     Track {
         id: format!("t{i:03}"),
         title: format!("Track {i:03}"),

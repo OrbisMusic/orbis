@@ -10,9 +10,9 @@ use std::ops::Range;
 /// What a page reply asks of the owner.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Landed {
-    /// Stale, unwanted or failed: nothing on screen changed.
+    /// Stale, unwanted, failed or off screen (a prefetched margin page): nothing on screen changed.
     Drop,
-    /// A wanted page landed: repaint.
+    /// A page with visible rows landed: repaint.
     Show,
     /// The reader no longer has the listing open: open it again.
     Reopen,
@@ -36,6 +36,8 @@ pub struct PageSource<T> {
     opening: bool,
     /// Reopened once after a failed page; cleared when a page lands (no reopen loop on a broken reader).
     retried: bool,
+    /// The rows the page draws now (the last `plan_pages`), without the prefetch margin.
+    visible: Range<u64>,
     pub(super) queries: QueryHandle,
     /// Where this source lives in `OrbisApp::pages`, for replies.
     pub(super) pick: fn(&mut LibraryPages) -> &mut Self,
@@ -53,6 +55,7 @@ impl<T> PageSource<T> {
             stale: true,
             opening: false,
             retried: false,
+            visible: 0..0,
             queries,
             pick,
         }
@@ -109,6 +112,7 @@ impl<T> PageSource<T> {
 
     /// Marks the pages around `rows` wanted and returns the reads to send (none while a reopen is pending).
     pub(super) fn plan_pages(&mut self, rows: Range<u64>) -> Option<(u64, ListingId, Vec<u64>)> {
+        self.visible = rows.clone();
         let info = self.info?;
         let rows = rows.start.saturating_sub(PAGE_ROWS)..rows.end.saturating_add(PAGE_ROWS).min(info.total);
         let pages = self.cache.request(rows);
@@ -145,7 +149,8 @@ impl<T> PageSource<T> {
         if let Some(rows) = rows {
             if self.cache.insert(seq, page, rows) {
                 self.retried = false;
-                return Landed::Show;
+                let on_screen = page * PAGE_ROWS < self.visible.end && self.visible.start < (page + 1) * PAGE_ROWS;
+                return if on_screen { Landed::Show } else { Landed::Drop };
             }
             return Landed::Drop;
         }

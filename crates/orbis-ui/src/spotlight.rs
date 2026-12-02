@@ -151,7 +151,7 @@ impl OrbisApp {
 
     fn refresh_spotlight(&mut self) {
         let query = self.spotlight.query.trim().to_string();
-        self.audio.request(OrbisCommand::Search { query, limit: MAX_HITS * 2 }, |app, r, _| {
+        self.audio.request(OrbisCommand::Search { query, limit: MAX_HITS * 2 }, |app, r, cx| {
             let OrbisResponse::Search(hits) = r else { return };
             let mut seen = std::collections::HashSet::new();
             app.spotlight.hits = hits
@@ -163,6 +163,8 @@ impl OrbisApp {
                 .collect();
             app.spotlight.sel = 0;
             app.spotlight.searched = true;
+            // The hits show in the Spotlight window.
+            app.notify_other_windows(cx);
         });
     }
 }

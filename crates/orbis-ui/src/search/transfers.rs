@@ -1,9 +1,12 @@
 use super::state::{DownloadState, PreviewStatus, ReleaseExpandState, SearchViewState};
 use crate::i18n::{t, tf};
+use crate::region_views::Dirty;
+use crate::render_counters::ViewKey;
 use crate::state::OrbisApp;
 use gpui::Context;
 use orbis_catalog::{DownloadRequest, OnlineItem, ReleaseTrack, TransferEvent, default_downloads_dir, fetch_preview_clip};
 use orbis_db::OrbisStore;
+use orbis_deck::NativeSlot;
 use orbis_types::OrbisCommand;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -63,7 +66,7 @@ impl OrbisApp {
                     return;
                 }
                 match outcome {
-                    Ok(Ok(path)) => app.audio.preview_file(&path, move |app, res, _| {
+                    Ok(Ok(path)) => app.audio.preview_file(&path, move |app, res, cx| {
                         // Stopped or replaced while the core loaded it.
                         if app.search_view.preview_gen != pv_gen {
                             return;
@@ -75,6 +78,8 @@ impl OrbisApp {
                                 app.toast_error(err);
                             }
                         }
+                        // The search page shows the preview.
+                        app.invalidate(Dirty::Local(ViewKey::Slot(NativeSlot::Stage)), cx);
                     }),
                     Ok(Err(err)) => {
                         app.search_view.preview = PreviewStatus::Idle;

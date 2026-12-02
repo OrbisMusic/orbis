@@ -1,0 +1,222 @@
+//! Why views redraw ([`Dirty`]) and which ones ([`Region`]); [`OrbisApp::dirty_regions`] is the one table between them.
+
+use crate::native_slots::{SlotSurface, classify_slot};
+use crate::render_counters::{LayerKind, ViewKey};
+use crate::state::{ActiveNav, OrbisApp};
+use gpui::SharedString;
+use orbis_deck::NativeSlot;
+use std::ops::{BitOr, BitOrAssign};
+
+// Bits 0..25 are the native slots in `NativeSlot` order, then the root, the player bar and its four parts, the ten
+// layers, and one bit for every mod block.
+const ROOT: u32 = 25;
+const PLAYER_BAR: u32 = 26;
+const LAYER0: u32 = 31;
+const MODS: u32 = 41;
+const _: () = assert!(NativeSlot::ALL.len() == ROOT as usize, "one region bit per native slot");
+
+/// A set of views ([`ViewKey`]s), one bit each.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Region(u64);
+
+impl Region {
+    pub const NONE: Self = Self(0);
+    pub const ALL: Self = Self(u64::MAX);
+    /// Every mod block.
+    pub const MOD_ALL: Self = Self(1 << MODS);
+    /// The player bar slot and its four parts.
+    pub const PLAYER: Self = Self((0b1_1111 << PLAYER_BAR) | (1 << NativeSlot::PlayerBar as u32));
+
+    #[must_use]
+    pub fn of(k: &ViewKey) -> Self {
+        Self(1 << bit(k))
+    }
+
+    #[must_use]
+    pub fn contains(self, k: &ViewKey) -> bool {
+        self.intersects(Self::of(k))
+    }
+
+    #[must_use]
+    pub fn is_empty(self) -> bool {
+        self.0 == 0
+    }
+
+    #[must_use]
+    pub fn intersects(self, other: Self) -> bool {
+        self.0 & other.0 != 0
+    }
+
+    #[must_use]
+    pub fn without(self, other: Self) -> Self {
+        Self(self.0 & !other.0)
+    }
+
+    /// Every slot that shows a page: the stage router, the fixed pages and the playlist.
+    #[must_use]
+    pub fn stage() -> Self {
+        let page = |s: &&NativeSlot| matches!(classify_slot(**s), SlotSurface::Stage | SlotSurface::Page(_) | SlotSurface::Playlist);
+        NativeSlot::ALL.iter().filter(page).fold(Self::NONE, |r, s| r | Self::of(&ViewKey::Slot(*s)))
+    }
+}
+
+impl BitOr for Region {
+    type Output = Self;
+    fn bitor(self, other: Self) -> Self {
+        Self(self.0 | other.0)
+    }
+}
+
+impl BitOrAssign for Region {
+    fn bitor_assign(&mut self, other: Self) {
+        self.0 |= other.0;
+    }
+}
+
+fn bit(k: &ViewKey) -> u32 {
+    match k {
+        ViewKey::Slot(s) => *s as u32,
+        ViewKey::Root => ROOT,
+        ViewKey::PlayerBar => PLAYER_BAR,
+        ViewKey::PlayerMeta => PLAYER_BAR + 1,
+        ViewKey::PlayerTransport => PLAYER_BAR + 2,
+        ViewKey::PlayerClock => PLAYER_BAR + 3,
+        ViewKey::PlayerRight => PLAYER_BAR + 4,
+        ViewKey::Layer(l) => LAYER0 + *l as u32,
+        ViewKey::Mod(_) => MODS,
+    }
+}
+
+/// What changed, so [`OrbisApp::invalidate`] redraws only the views that show it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Dirty {
+    /// The clock's whole second moved.
+    ClockSecond,
+    /// The seek-bar head moved to another column, or the playing track's waveform landed.
+    BarColumn,
+    /// The whole percent played moved.
+    PlayedPercent,
+    /// Playing, paused or previewing.
+    Transport,
+    /// Another current track.
+    Track,
+    /// Volume, mute or volume mode.
+    Volume,
+    /// The queue's content or position.
+    Queue,
+    /// DSP, fidelity ledger or output device.
+    Fidelity,
+    /// Catalog rows or a library listing.
+    Library,
+    /// Another page.
+    Nav,
+    /// A toast came, went or moved.
+    Toast,
+    /// An overlay layer opened, closed or changed.
+    Layer(LayerKind),
+    /// State only one view draws; a page slot means that page wherever it shows.
+    Local(ViewKey),
+    /// Live audio levels.
+    Meter,
+    /// One mod block's tree.
+    Mod(SharedString),
+    /// Theme, zoom, locale, layout: every view.
+    All,
+}
+
+impl Dirty {
+    /// The Settings page, shown as a page or as the settings modal.
+    pub(crate) fn settings() -> [Self; 2] {
+        [Self::Local(ViewKey::Slot(NativeSlot::Settings)), Self::Layer(LayerKind::SettingsModal)]
+    }
+
+    /// Core answers that pages and modals read while they draw (lens, tags, credits, editions).
+    pub(crate) fn lookups() -> [Self; 2] {
+        [Self::Library, Self::Layer(LayerKind::Modal)]
+    }
+}
+
+impl OrbisApp {
+    /// The one table from a reason to the views that draw what changed.
+    pub(crate) fn dirty_regions(&self, d: Dirty) -> Region {
+        use ActiveNav as N;
+        use LayerKind as L;
+        use NativeSlot as S;
+        let key = |k: ViewKey| Region::of(&k);
+        let layer = |l: LayerKind| key(ViewKey::Layer(l));
+        let slot = |s: NativeSlot| key(ViewKey::Slot(s));
+        // Widgets, overlays and mods that show the playing track and its transport.
+        let now_playing = slot(S::Hero)
+            | slot(S::Shelf)
+            | slot(S::UpNext)
+            | slot(S::Waveform)
+            | slot(S::FidelityPill)
+            | layer(L::MiniPlayer)
+            | layer(L::Karaoke)
+            | layer(L::Titlebar)
+            | Region::MOD_ALL;
+        match d {
+            Dirty::ClockSecond => {
+                key(ViewKey::PlayerClock)
+                    | self.page_views(&[N::Home, N::Queue, N::History])
+                    | slot(S::Waveform)
+                    | layer(L::MiniPlayer)
+                    | layer(L::Karaoke)
+                    | layer(L::Drawers)
+                    | Region::MOD_ALL
+            }
+            Dirty::BarColumn => key(ViewKey::PlayerClock) | slot(S::Waveform) | layer(L::MiniPlayer),
+            Dirty::PlayedPercent => self.page_views(&[N::Queue, N::History]),
+            // Track rows and album cards mark what plays; the sidebar logo pulses only while playing.
+            Dirty::Transport => {
+                let logo = if self.session.slots.logo_pulse { slot(S::Sidebar) } else { Region::NONE };
+                Region::PLAYER | Region::stage() | now_playing | logo
+            }
+            Dirty::Track => Region::PLAYER | Region::stage() | now_playing | layer(L::Drawers) | layer(L::Modal),
+            // Before the core's ledger lands, the player meta derives the fidelity tier from the volume.
+            Dirty::Volume => {
+                key(ViewKey::PlayerRight)
+                    | key(ViewKey::PlayerMeta)
+                    | self.page_views(&[N::Home, N::Settings])
+                    | layer(L::MiniPlayer)
+                    | layer(L::Titlebar)
+                    | layer(L::Modal)
+                    | layer(L::SettingsModal)
+                    | Region::MOD_ALL
+            }
+            // Every track row's hover bar shows the time left in the queue.
+            Dirty::Queue => Region::stage() | slot(S::UpNext) | layer(L::MiniPlayer) | Region::MOD_ALL,
+            Dirty::Fidelity => {
+                key(ViewKey::PlayerMeta)
+                    | self.page_views(&[N::Home, N::Settings])
+                    | slot(S::FidelityPill)
+                    | slot(S::Peq)
+                    | layer(L::Modal)
+                    | layer(L::SettingsModal)
+                    | layer(L::Menus)
+                    | layer(L::VizOverlay)
+                    | Region::MOD_ALL
+            }
+            Dirty::Library => Region::stage(),
+            // The player's queue button lights up on the queue page.
+            Dirty::Nav => slot(S::Sidebar) | Region::stage() | key(ViewKey::PlayerRight) | layer(L::Titlebar),
+            Dirty::Toast => layer(L::Toast) | layer(L::NotifPanel) | layer(L::Titlebar),
+            Dirty::Layer(l) => layer(l),
+            Dirty::Local(ViewKey::Slot(s)) => match classify_slot(s) {
+                SlotSurface::Page(nav) => self.page_views(&[nav]),
+                _ => slot(s),
+            },
+            Dirty::Local(k) => Region::of(&k),
+            Dirty::Meter => slot(S::VuRack) | slot(S::Spectrum) | slot(S::Waveform) | layer(L::MiniPlayer) | Region::MOD_ALL,
+            Dirty::Mod(_) => Region::MOD_ALL,
+            Dirty::All => Region::ALL,
+        }
+    }
+
+    /// The views that show any of `navs`: their fixed page slots, and the stage while it routes to one of them.
+    fn page_views(&self, navs: &[ActiveNav]) -> Region {
+        let stage = if navs.contains(&self.nav) { Region::of(&ViewKey::Slot(NativeSlot::Stage)) } else { Region::NONE };
+        let shows = |s: &&NativeSlot| matches!(classify_slot(**s), SlotSurface::Page(n) if navs.contains(&n));
+        NativeSlot::ALL.iter().filter(shows).fold(stage, |r, s| r | Region::of(&ViewKey::Slot(*s)))
+    }
+}

@@ -4,6 +4,7 @@ pub use cache::{QUICK_USER_TAGS, UiIpcCache, suggest_bookmark_name};
 
 use crate::assets::icon_svg;
 use crate::i18n::{t, tf};
+use crate::region_views::Dirty;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
 use crate::tooltip::IconTip;
@@ -66,8 +67,9 @@ pub fn render_bookmarks_and_tags_section(app: &OrbisApp, p: Palette, cx: &mut Co
                         .hover(|s| s.bg(p.active_glass))
                         .child(icon_svg("x", 10.0 * p.m.zoom, p.muted))
                         .on_click(cx.listener(move |this, _, _, _| {
-                            this.audio.request(OrbisCommand::DeleteLensBookmark { id: id_del.clone() }, |app, r, _| {
+                            this.audio.request(OrbisCommand::DeleteLensBookmark { id: id_del.clone() }, |app, r, cx| {
                                 app.engine_ui.ipc_cache.borrow_mut().bookmarks = if let OrbisResponse::Bookmarks(list) = r { Some(Some(list)) } else { None };
+                                app.invalidate_each(Dirty::lookups(), cx);
                             });
                         })),
                 )

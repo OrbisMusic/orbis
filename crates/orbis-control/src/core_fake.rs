@@ -79,7 +79,8 @@ impl CoreFake {
         self.req_rx.is_empty().then_some(st.answered)
     }
 
-    fn update(&self, change: impl FnOnce(&mut CoreSnapshot)) {
+    /// Changes the reported snapshot and emits `StateChanged`, as the core does after any edit.
+    pub fn update(&self, change: impl FnOnce(&mut CoreSnapshot)) {
         let snap = {
             let mut st = self.state.lock().unwrap_or_else(PoisonError::into_inner);
             change(&mut st.snapshot);

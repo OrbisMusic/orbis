@@ -1,4 +1,5 @@
 use crate::i18n::t;
+use crate::region_views::Dirty;
 use crate::state::{ModalKind, OrbisApp};
 use crate::toast::ToastKind;
 use orbis_types::{OrbisCommand, OrbisResponse, Track, VolumeMode};
@@ -57,10 +58,13 @@ impl OrbisApp {
         // Plugin parameters change inside their own editor windows; snapshot them on every save (quitting waits for
         // it, see `app_menus`).
         if !self.session.au_chain.slots.is_empty() && !self.remote_bridge.is_remote_client() {
-            self.audio.capture_au_chain(false, |app, cap, _| {
+            self.audio.capture_au_chain(false, |app, cap, cx| {
                 if let Some((chain, status)) = cap
                     && chain.slots.len() == app.session.au_chain.slots.len()
                 {
+                    if app.engine_ui.au_status != status || chain != app.session.au_chain {
+                        app.invalidate_each(Dirty::settings(), cx);
+                    }
                     app.engine_ui.au_status = status;
                     if chain != app.session.au_chain {
                         app.session.au_chain = chain;

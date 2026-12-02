@@ -86,7 +86,9 @@ fn lru_never_exceeds_64_pages() {
         let row = page * PAGE_ROWS;
         let Some((seq, id, pages)) = src.plan_pages(row..row + 1) else { continue };
         for p in pages {
-            assert_eq!(src.paged(seq, id, p, Some(vec![group(p)])), Landed::Show);
+            // Only the page on screen repaints; the prefetched margin pages land quietly.
+            let landed = if p == page { Landed::Show } else { Landed::Drop };
+            assert_eq!(src.paged(seq, id, p, Some(vec![group(p)])), landed);
         }
         assert!(src.page_count() <= MAX_PAGES);
     }
@@ -235,4 +237,14 @@ fn stale_pages_never_push_the_cache_past_its_cap() {
     }
     assert_eq!(cache.page_count(), MAX_PAGES);
     assert_eq!(cache.get(0), Some(&100));
+}
+
+#[test]
+fn prefetched_pages_off_screen_do_not_repaint() {
+    let mut src = source();
+    open(&mut src, 1, 600, 7);
+    let (seq, id, pages) = src.plan_pages(0..10).unwrap();
+    assert_eq!(pages, vec![0, 1]);
+    assert_eq!(src.paged(seq, id, 1, Some(vec![group(1)])), Landed::Drop, "margin page");
+    assert_eq!(src.paged(seq, id, 0, Some(vec![group(0)])), Landed::Show);
 }

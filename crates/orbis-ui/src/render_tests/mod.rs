@@ -12,12 +12,11 @@ fn headless_app_draws_every_placed_view_once(cx: &mut TestAppContext) {
     let (window, _core) = headless(cx);
     let counts = window.read_with(cx, |app, _| app.counters.snapshot()).expect("window open");
     let root = counts.get(&ViewKey::Root).copied().unwrap_or(0);
-    assert!(root >= 1, "{counts:?}");
+    assert_eq!(root, 1, "{counts:?}");
     for slot in PLACED {
-        // shortcut: the boot snapshot reply still notifies the whole app once after the first frame; D6.3 maps it
-        // to the regions it changes, then this becomes `== Some(1)`.
+        // The facade's boot snapshot fills the first frame; no reply redraws anything after it.
         let n = counts.get(&ViewKey::Slot(slot)).copied().unwrap_or(0);
-        assert!((1..=2).contains(&n) && n <= root, "{slot:?} drew {n} times: {counts:?}");
+        assert_eq!(n, 1, "{slot:?} drew {n} times: {counts:?}");
     }
 }
 

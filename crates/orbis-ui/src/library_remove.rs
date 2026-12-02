@@ -1,6 +1,7 @@
 // Moves files to the Trash through NSFileManager (objc).
 #![allow(unsafe_code)]
 use crate::i18n::{t, tf};
+use crate::region_views::Dirty;
 use crate::state::OrbisApp;
 use orbis_types::{ListenLaterKind, OrbisCommand, OrbisResponse};
 use std::collections::HashSet;
@@ -34,12 +35,14 @@ impl OrbisApp {
         if ids.is_empty() {
             return;
         }
-        self.audio.request(OrbisCommand::RemoveTracks { track_ids: ids.clone() }, move |app, resp, _| {
+        self.audio.request(OrbisCommand::RemoveTracks { track_ids: ids.clone() }, move |app, resp, cx| {
             if let OrbisResponse::Error { message, .. } = resp {
                 app.toast_error(message);
                 return;
             }
             app.forget_removed_tracks(&ids, delete_files);
+            // Library, likes, playlists and Listen Later all lose the tracks.
+            app.invalidate(Dirty::All, cx);
         });
     }
 

@@ -7,6 +7,7 @@ mod slot;
 use super::{section_card, toggle_switch};
 use crate::assets::icon_svg;
 use crate::i18n::{t, tf};
+use crate::region_views::Dirty;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
 use gpui::{AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement, Styled, div, prelude::*};
@@ -23,6 +24,7 @@ impl OrbisApp {
             Ok(status) => {
                 app.engine_ui.au_status = status;
                 app.persist();
+                app.invalidate_each(Dirty::settings(), cx);
                 Self::poll_au_status(cx);
             }
             Err(msg) => {
@@ -52,8 +54,10 @@ impl OrbisApp {
                     let Some((_, status)) = cap else { return };
                     let settled =
                         app.session.au_chain.slots.iter().all(|s| status.iter().any(|st| st.slot_id == s.slot_id && (st.loaded || st.error.is_some())));
-                    app.engine_ui.au_status = status;
-                    cx.notify();
+                    if app.engine_ui.au_status != status {
+                        app.engine_ui.au_status = status;
+                        app.invalidate_each(Dirty::settings(), cx);
+                    }
                     if !settled {
                         Self::poll_au_status_left(left - 1, cx);
                     }
@@ -132,7 +136,10 @@ pub(super) fn render_au_card(app: &OrbisApp, p: Palette, cx: &mut Context<'_, Or
                                 this.engine_ui.au_picker_open = !this.engine_ui.au_picker_open;
                                 // Rescan on every open so plugins installed while Orbis runs show up.
                                 if this.engine_ui.au_picker_open {
-                                    this.audio.au_plugins(|app, list, _| app.engine_ui.au_plugins = Some(list));
+                                    this.audio.au_plugins(|app, list, cx| {
+                                        app.engine_ui.au_plugins = Some(list);
+                                        app.invalidate_each(Dirty::settings(), cx);
+                                    });
                                 }
                                 cx.notify();
                             }))

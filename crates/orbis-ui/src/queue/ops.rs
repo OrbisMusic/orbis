@@ -2,7 +2,10 @@ use super::gate::{self, Gate};
 use super::logic::PlayedMeta;
 use crate::actions::next_playlist_key;
 use crate::i18n::{t, tf};
+use crate::region_views::Dirty;
+use crate::render_counters::ViewKey;
 use crate::state::OrbisApp;
+use orbis_deck::NativeSlot;
 use orbis_types::{OrbisCommand, OrbisResponse, Playlist, QueueEdit};
 use std::time::Instant;
 
@@ -23,11 +26,10 @@ impl OrbisApp {
             then(self);
         } else {
             self.queue.gate.start();
-            self.audio.request(cmd, |app, resp, _| {
+            self.audio.request(cmd, |app, resp, cx| {
                 app.queue.gate.finish();
                 if let OrbisResponse::Snapshot(s) = resp {
-                    app.audio.apply_snapshot(&s);
-                    app.queue.apply(&s);
+                    app.apply_queue_snapshot(&s, cx);
                 }
                 then(app);
                 gate::drain(app, queue_gate);
@@ -71,12 +73,17 @@ impl OrbisApp {
             then(self, ids);
             return;
         }
-        self.audio.request(OrbisCommand::QueueIdsFrom { start }, |app, resp, _| {
+        self.audio.request(OrbisCommand::QueueIdsFrom { start }, |app, resp, cx| {
             let ids = match resp {
                 OrbisResponse::QueueWindow { ids, .. } => ids,
                 _ => Vec::new(),
             };
+            // The one caller saves the queue as a playlist, which the sidebar lists.
+            let playlists = app.session.playlists.len();
             then(app, ids);
+            if app.session.playlists.len() != playlists {
+                app.invalidate(Dirty::Local(ViewKey::Slot(NativeSlot::Sidebar)), cx);
+            }
         });
     }
 

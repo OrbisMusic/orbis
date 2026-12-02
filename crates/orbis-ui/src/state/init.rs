@@ -55,10 +55,9 @@ impl OrbisApp {
             queue.apply(&s);
             let elapsed = session.elapsed;
             if s.queue_len > 0 {
-                audio.request(orbis_types::OrbisCommand::QueueJump { slot: s.slot as u64, autoplay: false }, move |app, resp, _| {
+                audio.request(orbis_types::OrbisCommand::QueueJump { slot: s.slot as u64, autoplay: false }, move |app, resp, cx| {
                     if let orbis_types::OrbisResponse::Snapshot(s) = resp {
-                        app.audio.apply_snapshot(&s);
-                        app.queue.apply(&s);
+                        app.apply_queue_snapshot(&s, cx);
                         if elapsed > 0.0 {
                             app.audio.seek(elapsed);
                         }

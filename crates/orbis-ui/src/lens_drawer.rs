@@ -2,6 +2,8 @@ mod actions;
 
 use crate::assets::icon_svg;
 use crate::i18n::{t, tf};
+use crate::region_views::Dirty;
+use crate::render_counters::LayerKind;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
 use crate::track_list::render_track_row;
@@ -19,12 +21,13 @@ pub fn render_lens_body(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisAp
         let mut cache = app.engine_ui.ipc_cache.borrow_mut();
         if !cache.lens_pending {
             cache.lens_pending = true;
-            app.audio.request(OrbisCommand::QueryLens { criteria: criteria.clone() }, |app, r, _| {
+            app.audio.request(OrbisCommand::QueryLens { criteria: criteria.clone() }, |app, r, cx| {
                 app.engine_ui.ipc_cache.borrow_mut().lens_pending = false;
                 app.engine_ui.lens_result = Some(match r {
                     OrbisResponse::Lens(r) => r,
                     _ => Default::default(),
                 });
+                app.invalidate(Dirty::Layer(LayerKind::Modal), cx);
             });
         }
         Default::default()

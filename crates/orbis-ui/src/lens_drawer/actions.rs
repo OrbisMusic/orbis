@@ -16,10 +16,9 @@ impl OrbisApp {
             self.notify_toast(t(loc, "lens.toast_remote"));
             return;
         }
-        self.audio.request(cmd, move |app, r, _| {
+        self.audio.request(cmd, move |app, r, cx| {
             if let OrbisResponse::Snapshot(snap) = r {
-                app.audio.apply_snapshot(&snap);
-                app.queue.apply(&snap);
+                app.apply_queue_snapshot(&snap, cx);
                 if policy == PlaybackPolicy::EnqueueNext {
                     app.notify_toast(t(loc, "lens.toast_queued"));
                 } else {

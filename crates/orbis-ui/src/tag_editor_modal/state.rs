@@ -1,4 +1,6 @@
 use crate::i18n::t;
+use crate::region_views::Dirty;
+use crate::render_counters::LayerKind;
 use crate::state::{ModalKind, OrbisApp};
 use orbis_types::{OrbisCommand, OrbisResponse, TagDiff, TagPatch, Track};
 
@@ -75,7 +77,7 @@ impl OrbisApp {
             }
             return;
         };
-        self.audio.request(OrbisCommand::StageTagEdits { patches: vec![patch], dry_run: true }, |app, resp, _| {
+        self.audio.request(OrbisCommand::StageTagEdits { patches: vec![patch], dry_run: true }, |app, resp, cx| {
             if let Some(ref mut e) = app.engine_ui.tag_editor {
                 match resp {
                     OrbisResponse::TagPreview { diffs, .. } => {
@@ -83,8 +85,9 @@ impl OrbisApp {
                         e.error = None;
                     }
                     OrbisResponse::Error { message, .. } => e.error = Some(message),
-                    _ => {}
+                    _ => return,
                 }
+                app.invalidate(Dirty::Layer(LayerKind::Modal), cx);
             }
         });
     }

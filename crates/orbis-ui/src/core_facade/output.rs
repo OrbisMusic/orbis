@@ -1,7 +1,8 @@
 //! Requests whose answer the caller needs: preview, Audio Unit chain, convolution IR and output devices.
-//! Each hands its answer to `then` on the UI thread (see `CoreAudioFacade::request`).
+//! Each hands its answer to `then` on the UI thread (see `CoreAudioFacade::request`) and redraws what it applied itself.
 
 use super::CoreAudioFacade;
+use crate::region_views::Dirty;
 use crate::state::OrbisApp;
 use gpui::Context;
 use orbis_types::{AuChainConfig, AuPluginInfo, AuSlotStatus, AudioTargetInfo, CoreSnapshot, OrbisCommand, OrbisResponse};
@@ -13,7 +14,7 @@ impl CoreAudioFacade {
         self.request(OrbisCommand::PreviewFile { path: path.display().to_string() }, |app, resp, cx| {
             let res = match resp {
                 OrbisResponse::Snapshot(s) => {
-                    app.audio.apply_snapshot(&s);
+                    app.apply_audio_snapshot(&s, cx);
                     Ok(())
                 }
                 OrbisResponse::Error { message, .. } => Err(message),
@@ -74,8 +75,9 @@ impl CoreAudioFacade {
         let path_str = path.map(|p| p.to_string_lossy().into_owned());
         self.request(OrbisCommand::LoadIr { path: path_str.clone() }, |app, resp, cx| {
             let ok = !matches!(resp, OrbisResponse::Error { .. });
-            if ok {
+            if ok && app.audio.active_ir != path_str {
                 app.audio.active_ir = path_str;
+                app.invalidate_each(Dirty::settings(), cx);
             }
             then(app, ok, cx);
         });
@@ -110,6 +112,7 @@ impl CoreAudioFacade {
         then: impl FnOnce(&mut OrbisApp, AudioTargetInfo, &mut Context<'_, OrbisApp>) + 'static,
     ) {
         self.request(OrbisCommand::SelectTarget { uid: uid.to_string(), exclusive, resync_delay_ms }, |app, resp, cx| {
+            let before = (app.audio.target.clone(), app.exclusive_mode);
             if let OrbisResponse::Targets(list) = resp
                 && let Some(info) = list.into_iter().next()
             {
@@ -117,6 +120,10 @@ impl CoreAudioFacade {
             }
             let info = app.audio.target.clone();
             then(app, info, cx);
+            if (&app.audio.target, app.exclusive_mode) != (&before.0, before.1) {
+                app.invalidate(Dirty::Fidelity, cx);
+                app.notify_other_windows(cx);
+            }
         });
     }
 
@@ -125,10 +132,12 @@ impl CoreAudioFacade {
         self.request(OrbisCommand::SwitchOutput { uid: uid.to_string() }, |app, resp, cx| match resp {
             OrbisResponse::Targets(list) => {
                 app.audio.set_target(list.into_iter().next().unwrap_or_default());
+                app.invalidate(Dirty::Fidelity, cx);
+                app.notify_other_windows(cx);
                 app.audio.request(OrbisCommand::GetSnapshot, |app, resp, cx| {
                     let snap = match resp {
                         OrbisResponse::Snapshot(snap) => {
-                            app.audio.apply_snapshot(&snap);
+                            app.apply_audio_snapshot(&snap, cx);
                             Some(snap)
                         }
                         _ => None,

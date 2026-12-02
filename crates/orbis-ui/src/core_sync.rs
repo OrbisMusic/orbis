@@ -1,12 +1,13 @@
 use crate::i18n::tf;
 use crate::metadata_actions::MetadataUiState;
-use crate::slot_view::region;
-use crate::state::{ActiveNav, OrbisApp};
+use crate::region_views::{Dirty, elapsed_moved};
+use crate::render_counters::{LayerKind, ViewKey};
+use crate::state::OrbisApp;
 use crate::tag_editor_modal::TagEditorState;
 use crate::theme_metrics::ThemeMetrics;
 use gpui::{Bounds, Context, Pixels};
 use orbis_db::OrbisStore;
-use orbis_deck::{DeckBundle, DeckHotWatcher, DeckStore, export_orbis_deck_dts, register_deck_font};
+use orbis_deck::{DeckBundle, DeckHotWatcher, DeckStore, NativeSlot, export_orbis_deck_dts, register_deck_font};
 use orbis_mcp::updater::UpdateStatus;
 use orbis_types::{AlbumEdition, LensCriteria, LensResult, OrbisCommand, OrbisResponse, SearchHit};
 use std::path::Path;
@@ -105,9 +106,16 @@ impl EngineUiState {
 
 impl OrbisApp {
     /// Host bookkeeping on every wake; returns the next timer deadline (`None` = sleep until event).
+    /// Each change redraws only the views that draw it (`dirty_regions`); with nothing changed nothing redraws.
     pub(crate) fn on_tick(&mut self, cx: &mut Context<'_, Self>) -> Option<Duration> {
-        let mut dirty = self.apply_media_remote();
-        dirty |= self.poll_sleep_timer(cx);
+        if self.apply_media_remote() {
+            self.invalidate_each([Dirty::Transport, Dirty::Track], cx);
+            self.notify_other_windows(cx);
+        }
+        if self.poll_sleep_timer(cx) {
+            self.invalidate_each([Dirty::Transport, Dirty::ClockSecond, Dirty::Toast], cx);
+            self.notify_other_windows(cx);
+        }
         if self.desktop_widgets.displays_changed(cx) {
             self.sync_desktop_widgets(cx);
         }
@@ -115,92 +123,74 @@ impl OrbisApp {
             if let Some(port) = port_opt {
                 self.remote_port = port;
             }
-            dirty = true;
+            self.invalidate_each([Dirty::Layer(LayerKind::Modal), Dirty::Local(ViewKey::Slot(NativeSlot::Settings))], cx);
         }
         let batch = self.remote_bridge.drain_events();
         if let Some(m) = batch.meter {
             self.audio.last_meter = m;
             if self.mini_player.active {
-                dirty = true;
+                self.invalidate(Dirty::Meter, cx);
             }
         }
         if let Some(l) = batch.ledger {
+            if self.audio.last_ledger.as_ref() != Some(&l) {
+                self.invalidate(Dirty::Fidelity, cx);
+                self.notify_other_windows(cx);
+            }
             self.audio.last_ledger = Some(l);
-            dirty = true;
         }
         if let Some(snap) = batch.snapshot {
-            self.audio.apply_snapshot(&snap);
-            if !snap.preview_active && matches!(self.search_view.preview, crate::search::PreviewStatus::Playing { .. }) {
-                self.search_view.preview = crate::search::PreviewStatus::Idle;
-            }
-            self.exclusive_mode = snap.target.exclusive_hog;
-            self.resync_delay_ms = snap.target.resync_delay_ms;
-            self.session.elapsed = snap.elapsed;
-            self.session.volume = snap.volume;
-            self.session.volume_mode = snap.volume_mode;
-            self.session.muted = snap.muted;
-            self.sync_radio_volume();
-            // The core owns the queue; every snapshot carries what the UI shows of it.
-            self.queue.apply(&snap);
-            self.session.dsp = snap.dsp;
-            if !snap.active_deck.is_empty() && snap.active_deck != self.active_deck_id {
-                self.load_deck_bundle(&snap.active_deck);
-            }
-            dirty = true;
+            self.apply_core_snapshot(snap, cx);
         }
         if let Some(deck_id) = batch.deck_changed {
             self.load_deck_bundle(&deck_id);
-            dirty = true;
+            self.invalidate(Dirty::All, cx);
         }
+        let toasts = batch.load_failed.is_some() || !batch.toasts.is_empty() || !batch.read_failed.is_empty();
         if let Some(msg) = batch.load_failed {
             self.toast_error(msg);
-            dirty = true;
         }
         if batch.track_ended && !self.remote_bridge.is_remote_client() {
             self.move_track(1, true);
-            dirty = true;
+            self.invalidate_each([Dirty::Transport, Dirty::Track, Dirty::Toast], cx);
+            self.notify_other_windows(cx);
         }
         if batch.preview_ended {
             self.search_view.preview = crate::search::PreviewStatus::Idle;
             self.audio.preview_active = false;
-            dirty = true;
+            self.invalidate(Dirty::Local(ViewKey::Slot(NativeSlot::Stage)), cx);
         }
         for msg in batch.toasts {
             self.notify_toast(msg);
-            dirty = true;
         }
         for (name, error) in batch.read_failed {
             self.toast_error(tf(self.session.locale, "toast.read_failed", &[("name", &name), ("error", &error)]));
-            dirty = true;
+        }
+        if toasts {
+            self.invalidate(Dirty::Toast, cx);
         }
         // Only a listing that was drawn asks for a repaint, and once per change: its page then reopens it.
         if batch.library_updated && self.pages.invalidate() {
-            self.repaint(region::STAGE, cx);
+            self.invalidate(Dirty::Library, cx);
         }
         if self.audio.is_playing() {
             let (old, new) = (self.session.elapsed, self.audio.elapsed());
             self.session.elapsed = new;
             let dur = self.current_track().map_or(0.0, |t| t.duration);
-            let mut regions = 0;
-            // Whole seconds repaint the clocks: player, inline slots, and only the pages that show progress
-            // (Home deck widgets, queue, history). A full notify here rebuilt every page once a second.
             if old.floor() != new.floor() {
-                regions |= region::PLAYER | region::ROOT;
-                if matches!(self.nav, ActiveNav::Home | ActiveNav::Queue | ActiveNav::History) {
-                    regions |= region::STAGE;
-                }
+                self.invalidate(Dirty::ClockSecond, cx);
+            } else if elapsed_moved(old, new, dur) {
+                self.invalidate(Dirty::BarColumn, cx);
             }
-            if elapsed_moved(old, new, dur) {
-                regions |= region::PLAYER;
+            // Karaoke words and the live spectrogram move with the position.
+            if self.karaoke_open {
+                self.invalidate(Dirty::Layer(LayerKind::Karaoke), cx);
             }
-            if self.karaoke_open || self.spectro_drawer.open {
-                regions |= region::ROOT;
+            if self.spectro_drawer.open {
+                self.invalidate(Dirty::Layer(LayerKind::Drawers), cx);
             }
             if self.session.slots.logo_pulse && self.layout.sidebar_shown() {
-                regions |= region::SIDEBAR;
-            }
-            if !dirty {
-                self.repaint(regions, cx);
+                self.invalidate(Dirty::Local(ViewKey::Slot(NativeSlot::Sidebar)), cx);
             }
         }
         if let Some(cur_id) = self.current_track().map(|t| t.id.clone())
@@ -208,36 +198,57 @@ impl OrbisApp {
         {
             self.probe_local_lyrics_async(cur_id, cx);
         }
-        dirty |= self.refresh_current_waveform();
+        if self.refresh_current_waveform() {
+            self.invalidate(Dirty::BarColumn, cx);
+            self.notify_other_windows(cx);
+        }
         // A table / list built on a worker landed: draw it.
-        dirty |= crate::bg_cache::take_landed();
+        if crate::bg_cache::take_landed() {
+            self.invalidate(Dirty::Library, cx);
+            self.notify_other_windows(cx);
+        }
         self.fetch_queue_window();
-        dirty |= self.queue.take_landed();
-        dirty |= self.viz_poll();
-        dirty |= self.spectro.poll(self.spectro_drawer.track_id.as_deref());
+        if self.queue.take_landed() {
+            self.invalidate(Dirty::Queue, cx);
+            self.notify_other_windows(cx);
+        }
+        // The preset name shows in the titlebar and in the Settings browser.
+        if self.viz_poll() {
+            let changed = [Dirty::Layer(LayerKind::VizOverlay), Dirty::Layer(LayerKind::Titlebar), Dirty::Local(ViewKey::Slot(NativeSlot::Settings))];
+            self.invalidate_each(changed, cx);
+        }
+        if self.spectro.poll(self.spectro_drawer.track_id.as_deref()) {
+            self.invalidate(Dirty::Layer(LayerKind::Drawers), cx);
+        }
         if let Some(ref watcher) = self.engine_ui.deck_watcher
             && !watcher.drain_changes().is_empty()
         {
             let cur = self.active_deck_id.clone();
             self.load_deck_bundle(&cur);
             self.notify_toast(tf(self.session.locale, "toast.deck_reloaded", &[("name", &cur)]));
-            dirty = true;
+            self.invalidate(Dirty::All, cx);
         }
         if self.poll_live_radio_health() {
-            dirty = true;
+            self.invalidate(Dirty::Toast, cx);
+            self.notify_other_windows(cx);
         }
         let now = Instant::now();
-        dirty |= self.poll_home_changes(now);
+        // A reloaded layout, theme or mod can change any view.
+        if self.poll_home_changes(now) {
+            self.invalidate(Dirty::All, cx);
+        }
         self.flush_persist_if_due(now, false);
-        if self.toasts.tick(now) || self.mini_player.tick_hud(now) || self.pump_shell(cx) {
-            dirty = true;
+        // Mod actions run any UI command, so they redraw everything.
+        if self.toasts.tick(now) {
+            self.invalidate(Dirty::Toast, cx);
+        } else if self.mini_player.tick_hud(now) {
+            self.invalidate(Dirty::Layer(LayerKind::MiniPlayer), cx);
+        } else if self.pump_shell(cx) {
+            self.invalidate(Dirty::All, cx);
         }
         // The menu bar item and dock icon are AppKit; headless tests (`render_tests`) leave them alone.
         if !cfg!(test) {
             self.sync_menubar();
-        }
-        if dirty {
-            cx.notify();
         }
         self.next_tick_delay()
     }
@@ -255,9 +266,12 @@ impl OrbisApp {
                     }
                 });
             } else {
-                self.audio.request(cmd, move |_, r, _| {
+                self.audio.request(cmd, move |app, r, cx| {
                     if let OrbisResponse::QueueWindow { start, ids } = r {
                         store_window(&sink, start, ids);
+                    }
+                    if app.queue.take_landed() {
+                        app.invalidate(Dirty::Queue, cx);
                     }
                 });
             }
@@ -314,9 +328,11 @@ impl OrbisApp {
 
     pub fn refresh_lens(&mut self) {
         let criteria = self.engine_ui.lens_criteria.clone();
-        self.audio.request(OrbisCommand::QueryLens { criteria }, |app, r, _| {
+        // The Facet Lens modal shows the result.
+        self.audio.request(OrbisCommand::QueryLens { criteria }, |app, r, cx| {
             if let OrbisResponse::Lens(res) = r {
                 app.engine_ui.lens_result = Some(res);
+                app.invalidate(Dirty::Layer(LayerKind::Modal), cx);
             }
         });
     }
@@ -348,37 +364,21 @@ impl OrbisApp {
             self.engine_ui.search_hits.clear();
             return;
         }
-        self.audio.request(OrbisCommand::Search { query: q, limit: 12 }, |app, r, _| {
+        // The Cmd+K modal shows the hits.
+        self.audio.request(OrbisCommand::Search { query: q, limit: 12 }, |app, r, cx| {
             if let OrbisResponse::Search(hits) = r {
                 app.engine_ui.search_hits = hits;
+                app.invalidate(Dirty::Layer(LayerKind::Modal), cx);
             }
         });
     }
 
+    /// Nothing draws `editions_cache`, so its answer redraws nothing.
     pub fn refresh_editions(&mut self, cluster_key: Option<String>) {
         self.audio.request(OrbisCommand::ListEditions { cluster_key }, |app, r, _| {
             if let OrbisResponse::Editions(eds) = r {
                 app.engine_ui.editions_cache = eds;
             }
         });
-    }
-}
-
-/// True when the clock's second or the seek-bar head (one of up to `MAX_WAVE_COLS` bars) moved.
-fn elapsed_moved(old: f64, new: f64, duration: f64) -> bool {
-    let step = (duration / crate::wave_canvas::MAX_WAVE_COLS as f64).clamp(0.05, 1.0);
-    (old / step).floor() != (new / step).floor()
-}
-
-#[cfg(test)]
-mod elapsed_moved_tests {
-    use super::elapsed_moved;
-
-    #[test]
-    fn repaints_only_on_visible_steps() {
-        assert!(!elapsed_moved(10.1, 10.9, 600.0)); // long track: same second, same bar
-        assert!(elapsed_moved(10.9, 11.0, 600.0)); // clock ticks
-        assert!(elapsed_moved(1.0, 1.12, 26.0)); // short track: head crosses a 0.1s bar
-        assert!(elapsed_moved(5.0, 2.0, 0.0)); // seek back, unknown duration
     }
 }

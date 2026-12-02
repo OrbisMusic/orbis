@@ -1,4 +1,5 @@
 use crate::i18n::t;
+use crate::region_views::Dirty;
 use crate::state::OrbisApp;
 use gpui::{ScrollDelta, px};
 use orbis_types::{OrbisCommand, OrbisResponse};
@@ -52,11 +53,16 @@ impl OrbisApp {
         if self.remote_bridge.is_remote_client() {
             self.remote_bridge.send_async(cmd);
         } else {
-            self.audio.request(cmd, |app, r, _| {
+            self.audio.request(cmd, |app, r, cx| {
                 if let OrbisResponse::Snapshot(snap) = r {
+                    let changed = app.session.volume != snap.volume;
                     app.session.volume = snap.volume;
                     app.sync_radio_volume();
                     app.mark_persist_dirty();
+                    if changed {
+                        app.invalidate(Dirty::Volume, cx);
+                        app.notify_other_windows(cx);
+                    }
                 }
             });
         }

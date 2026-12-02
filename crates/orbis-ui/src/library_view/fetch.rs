@@ -3,7 +3,7 @@
 
 use super::page_source::{Landed, PageSource};
 use super::track_cache::TrackCache;
-use crate::slot_view::region;
+use crate::region_views::Dirty;
 use crate::state::OrbisApp;
 use gpui::Context;
 use orbis_types::library_query::{GroupRow, ListingId};
@@ -54,7 +54,7 @@ impl<T: PageRow> PageSource<T> {
                     src.read(seq, id, pages, cx);
                 }
                 if repaint {
-                    app.repaint(region::STAGE, cx);
+                    app.invalidate(Dirty::Library, cx);
                 }
             });
         })
@@ -69,7 +69,7 @@ impl<T: PageRow> PageSource<T> {
                 let _ = this.update(cx, |app, cx| {
                     let landed = pick(&mut app.pages).paged(seq, id, page, rows);
                     match landed {
-                        Landed::Show => app.repaint(region::STAGE, cx),
+                        Landed::Show => app.invalidate(Dirty::Library, cx),
                         Landed::Reopen => pick(&mut app.pages).open(cx),
                         Landed::Drop => {}
                     }
@@ -100,7 +100,7 @@ impl TrackCache {
             let rows = queries.ask(|r| QueryRequest::Rows(ids.clone(), r)).await;
             let _ = this.update(cx, |app, cx| {
                 if app.pages.cache.landed(generation, &ids, rows) {
-                    app.repaint(region::STAGE, cx);
+                    app.invalidate(Dirty::Library, cx);
                 }
             });
         })

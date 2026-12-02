@@ -4,6 +4,7 @@ use crate::assets::icon_svg;
 use crate::graph_credits_panel::render_album_graph_details;
 use crate::i18n::{t, tf};
 use crate::metadata_modal::{MetaActionHost, render_empty_prompt, render_lyrics_preview, render_rich_details, render_track_meta_actions};
+use crate::region_views::Dirty;
 use crate::state::{ActiveNav, ModalKind, OrbisApp};
 use crate::theme::Palette;
 use crate::tooltip::IconTip;
@@ -238,9 +239,10 @@ pub fn render_credits_tab(app: &OrbisApp, tr: &Track, p: Palette, cx: &mut Conte
     // Empty until the core answers (a failed query stays empty).
     let graph = app.tracks_view.cached_track_graph(&tr.id, || {
         let id = tr.id.clone();
-        app.audio.request(OrbisCommand::GetAlbumGraph { track_ids: vec![id.clone()] }, move |app, r, _| {
+        app.audio.request(OrbisCommand::GetAlbumGraph { track_ids: vec![id.clone()] }, move |app, r, cx| {
             if let OrbisResponse::AlbumGraph(g) = r {
                 app.tracks_view.store_track_graph(&id, g);
+                app.invalidate_each(Dirty::lookups(), cx);
             }
         });
         AlbumGraphDetails::default()

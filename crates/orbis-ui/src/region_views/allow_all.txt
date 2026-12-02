@@ -1,0 +1,2 @@
+crates/orbis-ui/src/core_sync.rs:on_tick
+crates/orbis-ui/src/region_views/snapshot_dirty.rs:apply_core_snapshot

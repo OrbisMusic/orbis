@@ -72,6 +72,7 @@ pub mod popover_menu;
 pub mod queue;
 pub mod radio;
 pub mod rating;
+pub mod region_views;
 pub mod remote_bridge;
 pub mod remote_pair_modal;
 pub mod render_counters;
@@ -95,7 +96,6 @@ pub(crate) mod shortcuts;
 pub mod sidebar;
 pub mod sidebar_logo;
 pub mod sleep_timer;
-pub mod slot_view;
 pub mod smart_playlist;
 pub mod spectrogram_view;
 pub mod spotlight;
@@ -271,9 +271,9 @@ impl Render for OrbisApp {
             | self.step_karaoke_glide(now)
             | self.step_viz_bar(now);
         let regions = self.frame_regions(root_anim, vol_moving, self.ui_spinners_active());
-        if regions != 0 {
+        if !regions.is_empty() {
             let app = cx.entity();
-            window.on_next_frame(move |_, cx| app.update(cx, |app, cx| app.repaint(regions, cx)));
+            window.on_next_frame(move |_, cx| app.update(cx, |app, cx| app.notify_region(regions, cx)));
         }
         text_field::sync_field(self.active_text_buf().map(|b| &*b));
         let text_ime = self.active_text_buf().is_some().then(|| (self.focus_handle.clone(), cx.entity()));
@@ -372,7 +372,7 @@ impl Render for OrbisApp {
 
         let root = {
             // Every frame starts here (the mini player returns before the shell), so placements are always this frame's.
-            let mut views = self.slot_views.borrow_mut();
+            let mut views = self.region_views.borrow_mut();
             views.begin_frame();
             root.child(views.tick_view(cx))
         };
