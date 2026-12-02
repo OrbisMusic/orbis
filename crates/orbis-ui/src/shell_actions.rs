@@ -40,7 +40,7 @@ impl OrbisApp {
     }
 
     /// Syncs traffic lights, re-renders dirty mod trees, and keeps frames coming while animating.
-    pub(crate) fn prepare_shell_frame(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> ShellFrame {
+    pub(crate) fn prepare_shell_frame(&mut self, window: &mut Window, _cx: &mut Context<'_, Self>) -> ShellFrame {
         let tree = &self.shell.workspace.layout;
         let frame = ShellFrame {
             has_sidebar: tree_has_slot(&tree.root, NativeSlot::Sidebar),

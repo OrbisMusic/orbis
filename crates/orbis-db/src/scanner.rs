@@ -1,7 +1,6 @@
 mod metadata;
 
 pub use metadata::{capitalize_words, read_track_from_path};
-pub(crate) use metadata::{find_folder_cover, pseudo_waveform_from_file};
 
 use metadata::read_track_guarded;
 use orbis_types::{Track, track_id_for_path};

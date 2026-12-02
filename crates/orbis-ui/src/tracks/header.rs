@@ -124,8 +124,8 @@ pub fn render_tracks_header(app: &OrbisApp, visible_count: u64, total_count: u64
         .into_any_element()
 }
 
-/// Active-filter pills + Clear above any tracks table.
-pub fn render_tracks_toolbar(scope: TableScope, app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
+/// Active-filter pills + Clear, rendered as a sticky bottom bar.
+pub fn render_tracks_toolbar(scope: TableScope, app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>) -> Option<AnyElement> {
     let loc = app.session.locale;
     let st = app.table_view(scope);
     let mut pills: Vec<AnyElement> = Vec::new();
@@ -161,36 +161,46 @@ pub fn render_tracks_toolbar(scope: TableScope, app: &OrbisApp, p: Palette, cx: 
     }
 
     if pills.is_empty() {
-        return div().into_any_element();
+        return None;
     }
-    div()
-        .mb(p.px(14.0))
-        .flex()
-        .flex_wrap()
-        .items_center()
-        .gap(p.px(10.0))
-        .children(pills)
-        .when(st.has_active_filters(), move |el| {
-            el.child(
-                div()
-                    .id("tracks-clear-filters")
-                    .h(p.px(26.0))
-                    .px(p.px(10.0))
-                    .rounded(p.r(999.0))
-                    .flex()
-                    .items_center()
-                    .cursor_pointer()
-                    .text_size(p.text(11.8))
-                    .text_color(p.muted)
-                    .hover(|s| s.bg(p.active_glass).text_color(p.ink))
-                    .child(t(loc, "tracks.clear_filters"))
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.table_view_mut(scope).clear_filters();
-                        cx.notify();
-                    })),
-            )
-        })
-        .into_any_element()
+    Some(
+        div()
+            .px(p.px(12.0))
+            .py(p.px(6.0))
+            .rounded(p.r(999.0))
+            .bg(p.modal)
+            .border(p.bw())
+            .border_color(p.edge)
+            .shadow_lg()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .justify_center()
+            .gap(p.px(8.0))
+            .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
+            .children(pills)
+            .when(st.has_active_filters(), move |el| {
+                el.child(
+                    div()
+                        .id("tracks-clear-filters")
+                        .h(p.px(26.0))
+                        .px(p.px(10.0))
+                        .rounded(p.r(999.0))
+                        .flex()
+                        .items_center()
+                        .cursor_pointer()
+                        .text_size(p.text(11.8))
+                        .text_color(p.muted)
+                        .hover(|s| s.bg(p.active_glass).text_color(p.ink))
+                        .child(t(loc, "tracks.clear_filters"))
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.table_view_mut(scope).clear_filters();
+                            this.invalidate(crate::region_views::Dirty::Pages, cx);
+                        })),
+                )
+            })
+            .into_any_element(),
+    )
 }
 
 fn filter_pill(
@@ -218,7 +228,7 @@ fn filter_pill(
         .child(icon_svg("x", 11.5 * p.m.zoom, p.accent))
         .on_click(cx.listener(move |this, _, _, cx| {
             on_clear(this.table_view_mut(scope));
-            cx.notify();
+            this.invalidate(crate::region_views::Dirty::Pages, cx);
         }))
         .into_any_element()
 }

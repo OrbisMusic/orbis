@@ -3,13 +3,7 @@ mod hero;
 pub use hero::render_empty_hero;
 
 use super::state::RadioAddField;
-use crate::assets::icon_svg;
-use crate::cover::cover_palette;
-use crate::i18n::t;
-use crate::region_views::Dirty;
-use crate::state::OrbisApp;
-use crate::theme::Palette;
-use crate::tooltip::IconTip;
+use crate::{assets::icon_svg, cover::cover_palette, i18n::t, region_views::Dirty, state::OrbisApp, theme::Palette, tooltip::IconTip};
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString, StatefulInteractiveElement, Styled, div, linear_color_stop,
     linear_gradient, rgb, rgba,

@@ -1,12 +1,16 @@
-use crate::assets::icon_svg;
-use crate::cover::render_track_cover;
-use crate::i18n::t;
-use crate::rating::{render_rating, track_key};
-use crate::state::{ModalKind, OrbisApp};
-use crate::theme::Palette;
-use crate::tooltip::IconTip;
-use crate::tracks::hover_actions::{bind_row_hover, render_row_hover_actions};
-use crate::tracks::table_row::{FilterLinkStyle, render_filter_link_cell};
+use crate::tracks::{
+    hover_actions::{bind_row_hover, render_row_hover_actions},
+    table_row::{FilterLinkStyle, render_filter_link_cell},
+};
+use crate::{
+    assets::icon_svg,
+    cover::render_track_cover,
+    i18n::t,
+    rating::{render_rating, track_key},
+    state::{ModalKind, OrbisApp},
+    theme::Palette,
+    tooltip::IconTip,
+};
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, Rgba, SharedString, StatefulInteractiveElement, Styled, div, prelude::*,
 };

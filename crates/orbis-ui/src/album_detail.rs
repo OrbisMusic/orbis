@@ -10,7 +10,6 @@ use crate::theme::Palette;
 use crate::tooltip::IconTip;
 use crate::tracks::TableScope;
 use crate::tracks::page_rows::{TABLE_ROW_H, render_page_table_rows, row_range};
-use crate::tracks::render_tracks_toolbar;
 use crate::tracks::table_header::render_table_header;
 use crate::view_controls::render_play_shuffle_pill;
 use gpui::{AnyElement, Context, InteractiveElement, IntoElement, MouseButton, ParentElement, StatefulInteractiveElement, Styled, deferred, div, prelude::*};
@@ -189,16 +188,7 @@ fn render_album_page(app: &OrbisApp, grp: &AlbumGroup<'_>, table_n: usize, p: Pa
         .child(div().mt(p.px(48.0)).pt(p.px(6.0)).child(hero))
         .child(action_bar)
         // No w_full: a % width collapsed the table to its content width on tall pages; column stretch fills instead.
-        .when(!about_tab, |el| {
-            el.child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .child(render_tracks_toolbar(TableScope::Album, app, p, cx))
-                    .child(render_table_header(TableScope::Album, app, p, cx))
-                    .child(rows),
-            )
-        })
+        .when(!about_tab, |el| el.child(div().flex().flex_col().child(render_table_header(TableScope::Album, app, p, cx)).child(rows)))
         .when(about_tab, |el| el.when_some(ai_meta_section, |el, sec| el.child(sec)).when_some(graph_section, |el, sec| el.child(sec)).children(sources_footer))
         .when(app.album_table.popover.is_some(), |el| {
             el.child(

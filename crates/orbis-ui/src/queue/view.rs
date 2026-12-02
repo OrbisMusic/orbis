@@ -100,6 +100,11 @@ impl QueueView {
         None
     }
 
+    /// True when at least one missing page was queued during render.
+    pub fn has_wanted(&self) -> bool {
+        !self.wanted.borrow().is_empty()
+    }
+
     /// Pages to fetch now, `(start, limit)`, each marked as asked so a slow answer is not asked for again.
     pub fn take_wanted(&self) -> Vec<(u64, u64)> {
         let wanted = std::mem::take(&mut *self.wanted.borrow_mut());

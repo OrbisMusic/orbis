@@ -1,6 +1,7 @@
 use super::state::TableScope;
 use crate::assets::icon_svg;
 use crate::i18n::t;
+use crate::region_views::Dirty;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
 use gpui::{AnyElement, Context, InteractiveElement, IntoElement, MouseButton, ParentElement, StatefulInteractiveElement, Styled, deferred, div, prelude::*};
@@ -49,7 +50,7 @@ pub(super) fn render_format_select_popover(scope: TableScope, app: &OrbisApp, p:
                     .on_click(cx.listener(move |this, _, _, cx| {
                         cx.stop_propagation();
                         this.table_view_mut(scope).format_search.clear();
-                        cx.notify();
+                        this.invalidate(Dirty::Pages, cx);
                     })),
             )
         });
@@ -57,11 +58,10 @@ pub(super) fn render_format_select_popover(scope: TableScope, app: &OrbisApp, p:
     let mut rows: Vec<AnyElement> = opts
         .into_iter()
         .filter(|(k, lbl)| q.is_empty() || k.to_lowercase().contains(&q) || lbl.to_lowercase().contains(&q))
-        .enumerate()
-        .map(|(i, (key, lbl))| {
+        .map(|(key, lbl)| {
             let on = active.is_some_and(|v| v.eq_ignore_ascii_case(&key));
             div()
-                .id(("fmt-opt", i))
+                .id(("fmt-opt", orbis_types::fnv1a(key.as_bytes())))
                 .w_full()
                 .px(p.px(10.0))
                 .py(p.px(6.5))
@@ -87,7 +87,7 @@ pub(super) fn render_format_select_popover(scope: TableScope, app: &OrbisApp, p:
                     let tv = this.table_view_mut(scope);
                     tv.focus_format = if on { None } else { Some(key.clone()) };
                     tv.close_popovers();
-                    cx.notify();
+                    this.invalidate(Dirty::Pages, cx);
                 }))
                 .into_any_element()
         })
@@ -115,7 +115,7 @@ pub(super) fn render_format_select_popover(scope: TableScope, app: &OrbisApp, p:
                     let tv = this.table_view_mut(scope);
                     tv.focus_format = None;
                     tv.close_popovers();
-                    cx.notify();
+                    this.invalidate(Dirty::Pages, cx);
                 }))
                 .into_any_element(),
         );

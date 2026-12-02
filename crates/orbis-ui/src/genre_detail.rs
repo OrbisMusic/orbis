@@ -12,7 +12,6 @@ use crate::state::OrbisApp;
 use crate::theme::Palette;
 use crate::tracks::TableScope;
 use crate::tracks::page_rows::{TABLE_ROW_H, render_page_table_rows, row_range};
-use crate::tracks::render_tracks_toolbar;
 use crate::tracks::table_header::render_table_header;
 use crate::view_controls::render_play_shuffle_pill;
 use bio::genre_bio_block;
@@ -91,7 +90,6 @@ pub fn render_genre_detail(app: &OrbisApp, name: &str, p: Palette, cx: &mut Cont
                 div()
                     .flex()
                     .flex_col()
-                    .child(render_tracks_toolbar(TableScope::Genre, app, p, cx))
                     .child(render_table_header(TableScope::Genre, app, p, cx))
                     .when(src.is_empty(), |el| el.child(crate::tracks::table_row::render_filtered_empty(TableScope::Genre, app, p, cx)))
                     .child(track_rows),

@@ -10,7 +10,6 @@ use crate::theme::Palette;
 use crate::tooltip::IconTip;
 use crate::tracks::TableScope;
 use crate::tracks::page_rows::{TABLE_ROW_H, render_page_table_rows, row_range, windowed_rows};
-use crate::tracks::render_tracks_toolbar;
 use crate::tracks::table_header::render_table_header;
 use crate::view_controls::render_play_shuffle_pill;
 use gpui::{
@@ -187,14 +186,12 @@ pub(crate) fn render_artist_detail(app: &OrbisApp, key: &str, p: Palette, cx: &m
         .when(about_tab, |el| el.child(profile_section))
         .when(!about_tab, |el| {
             el.child(
-                div().flex().flex_col().gap(p.px(10.0)).child(heading(t(loc, "nav.tracks"))).child(
-                    div()
-                        .flex()
-                        .flex_col()
-                        .child(render_tracks_toolbar(TableScope::Artist, app, p, cx))
-                        .child(render_table_header(TableScope::Artist, app, p, cx))
-                        .child(track_rows),
-                ),
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(p.px(10.0))
+                    .child(heading(t(loc, "nav.tracks")))
+                    .child(div().flex().flex_col().child(render_table_header(TableScope::Artist, app, p, cx)).child(track_rows)),
             )
         })
         .when(!about_tab && !albums.is_empty(), |el| {

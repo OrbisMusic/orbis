@@ -37,6 +37,15 @@ pub(super) fn render_album_hero(
     let stacked = app.layout.album_detail_stacked();
     let cover_sz = if stacked { 148.0 } else { 220.0 };
     let white = rgb(0xffffff);
+    let backdrop = app
+        .engine_ui
+        .meta
+        .artist_meta
+        .get(&orbis_types::catalog_keys::artist_key(&lead.artist))
+        .and_then(|m| m.image_path.as_deref())
+        .map(std::path::PathBuf::from)
+        .filter(|p| p.is_file() && lead.cover_path.as_ref() != Some(p))
+        .or_else(|| grp.tracks.iter().filter_map(|t| t.cover_path.as_ref()).find(|p| lead.cover_path.as_ref() != Some(*p)).cloned());
 
     // Translucent pill that reads on the dark hero in both themes.
     let glass_pill = |id: &'static str| {
@@ -67,7 +76,7 @@ pub(super) fn render_album_hero(
         .rounded(p.r(18.0))
         .overflow_hidden()
         .bg(rgb(0x17151f))
-        .child(render_hero_backdrop(lead.cover_path.as_deref(), &crate::cover::track_cover_seed(lead), p.r(18.0)))
+        .child(render_hero_backdrop(backdrop.as_deref(), &crate::cover::track_cover_seed(lead), p.r(18.0)))
         .child(div().absolute().inset_0().rounded(p.r(18.0)).bg(linear_gradient(
             180.0,
             linear_color_stop(rgba(0x0b0a1459), 0.0),

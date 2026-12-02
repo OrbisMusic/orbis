@@ -57,19 +57,22 @@ impl OrbisApp {
         }
     }
 
+    /// The active table scope for the current page, if any.
+    pub fn active_table_scope(&self) -> Option<TableScope> {
+        resolve_table_scope(
+            &self.nav,
+            self.tracks_view.selected_track.is_some(),
+            self.artists_view.selected_artist.is_some(),
+            self.artists_view.about_tab,
+            self.selected_album.as_deref(),
+            self.album_about.as_deref(),
+            self.selected_genre.is_some(),
+        )
+    }
+
     /// The tracks table on the page being shown (column search typing, Esc), if it has one.
     pub fn page_table_mut(&mut self) -> Option<&mut TracksViewState> {
-        let scope = match self.nav {
-            ActiveNav::Tracks => TableScope::Library,
-            ActiveNav::Favorites => TableScope::Favorites,
-            ActiveNav::Artists if self.artists_view.selected_artist.is_some() => TableScope::Artist,
-            ActiveNav::Albums if self.selected_album.is_some() => TableScope::Album,
-            ActiveNav::Genres if self.selected_genre.is_some() => TableScope::Genre,
-            ActiveNav::Playlist(_) => TableScope::Playlist,
-            ActiveNav::Mix(_) => TableScope::Mix,
-            _ => return None,
-        };
-        Some(self.table_view_mut(scope))
+        self.active_table_scope().map(|scope| self.table_view_mut(scope))
     }
 
     /// Plays the whole table (Play, Shuffle all) from its listing; shuffle (when on) still starts on the first row.
@@ -160,10 +163,45 @@ pub fn render_tracks_page(app: &OrbisApp, p: Palette, cx: &mut Context<'_, Orbis
         .flex()
         .flex_col()
         .child(render_tracks_header(app, count, library, p, cx))
-        .child(render_tracks_toolbar(TableScope::Library, app, p, cx))
         .when(st.focus_open, |el| el.child(render_focus_panel(app, p, cx)))
         .child(render_table_header(TableScope::Library, app, p, cx))
         .child(body)
         .when(has_popover, |el| el.child(deferred(backdrop).with_priority(2)))
         .into_any_element()
+}
+
+fn resolve_table_scope(
+    nav: &ActiveNav,
+    selected_track: bool,
+    selected_artist: bool,
+    artist_about: bool,
+    selected_album: Option<&str>,
+    album_about: Option<&str>,
+    selected_genre: bool,
+) -> Option<TableScope> {
+    match nav {
+        ActiveNav::Tracks if !selected_track => Some(TableScope::Library),
+        ActiveNav::Favorites => Some(TableScope::Favorites),
+        ActiveNav::Artists if selected_artist && !artist_about => Some(TableScope::Artist),
+        ActiveNav::Albums if selected_album.is_some() && album_about != selected_album => Some(TableScope::Album),
+        ActiveNav::Genres if selected_genre => Some(TableScope::Genre),
+        ActiveNav::Playlist(_) => Some(TableScope::Playlist),
+        ActiveNav::Mix(_) => Some(TableScope::Mix),
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{ActiveNav, TableScope, resolve_table_scope};
+
+    #[test]
+    fn active_table_scope_hides_on_detail_and_about_tabs() {
+        assert_eq!(resolve_table_scope(&ActiveNav::Tracks, false, false, false, None, None, false), Some(TableScope::Library));
+        assert_eq!(resolve_table_scope(&ActiveNav::Tracks, true, false, false, None, None, false), None);
+        assert_eq!(resolve_table_scope(&ActiveNav::Artists, false, true, false, None, None, false), Some(TableScope::Artist));
+        assert_eq!(resolve_table_scope(&ActiveNav::Artists, false, true, true, None, None, false), None);
+        assert_eq!(resolve_table_scope(&ActiveNav::Albums, false, false, false, Some("a1"), None, false), Some(TableScope::Album));
+        assert_eq!(resolve_table_scope(&ActiveNav::Albums, false, false, false, Some("a1"), Some("a1"), false), None);
+    }
 }

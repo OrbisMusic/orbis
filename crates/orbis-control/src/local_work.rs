@@ -3,7 +3,8 @@
 
 use orbis_audio::LiveStream;
 use orbis_types::local_work::{LiveRadio, LiveRadioJob, SpectrogramJob};
-use orbis_types::{QueryHandle, QueryRequest};
+use orbis_types::{QueryHandle, QueryRequest, Reply};
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::RecvTimeoutError;
@@ -12,25 +13,39 @@ use std::time::Duration;
 
 /// How often a live stream's thread looks whether the stream stopped on its own.
 const LIVE_HEALTH_EVERY: Duration = Duration::from_millis(100);
+const LYRICS_WORKERS: usize = 4;
+const LYRICS_QUEUE: usize = 64;
 
 /// A handle that serves local work and hands every catalog read to `catalog`; `catalog` itself if no thread starts.
 /// The thread stops once every clone of the returned handle is dropped.
 pub fn serve_local_work(catalog: QueryHandle) -> QueryHandle {
     let (tx, rx) = async_channel::unbounded::<QueryRequest>();
+    let (fwd_tx, fwd_rx) = async_channel::unbounded::<QueryRequest>();
     let forward = catalog.clone();
+    let fwd_spawned = thread::Builder::new().name("orbis-catalog-forward".into()).spawn(move || {
+        while let Ok(req) = fwd_rx.recv_blocking() {
+            let _ = forward.0.send_blocking(req);
+        }
+    });
+    if let Err(e) = fwd_spawned {
+        eprintln!("orbis: the catalog forward thread could not start: {e}");
+        return catalog;
+    }
+
+    let lyrics_tx = start_lyrics_pool();
     let spawned = thread::Builder::new().name("orbis-local-work".into()).spawn(move || {
         while let Ok(request) = rx.recv_blocking() {
             match request {
-                QueryRequest::LocalLyrics(path, reply) => spawn("orbis-lyrics", move || {
-                    if !reply.is_closed() {
-                        let _ = reply.try_send(orbis_library::read_local_lyrics(&path));
+                QueryRequest::LocalLyrics(path, reply) => {
+                    if let Err(err) = lyrics_tx.try_send((path, reply)) {
+                        eprintln!("orbis: lyrics worker queue full, dropping request: {err}");
                     }
-                }),
+                }
                 QueryRequest::Spectrogram(job) => spawn("orbis-spectrogram", move || spectrogram(job)),
                 QueryRequest::LiveRadio(job) => spawn("orbis-live-radio", move || live_radio(job)),
                 // Readers that are gone drop the read: its reply closes, which the asker reads as `None`.
                 other => {
-                    let _ = forward.0.send_blocking(other);
+                    let _ = fwd_tx.try_send(other);
                 }
             }
         }
@@ -42,6 +57,23 @@ pub fn serve_local_work(catalog: QueryHandle) -> QueryHandle {
             catalog
         }
     }
+}
+
+fn start_lyrics_pool() -> async_channel::Sender<(PathBuf, Reply<(String, String)>)> {
+    let (tx, rx) = async_channel::bounded::<(PathBuf, Reply<(String, String)>)>(LYRICS_QUEUE);
+    for i in 0..LYRICS_WORKERS {
+        let rx = rx.clone();
+        if let Err(e) = thread::Builder::new().name(format!("orbis-lyrics-{i}")).spawn(move || {
+            while let Ok((path, reply)) = rx.recv_blocking() {
+                if !reply.is_closed() {
+                    let _ = reply.try_send(orbis_library::read_local_lyrics(&path));
+                }
+            }
+        }) {
+            eprintln!("orbis: lyrics worker {i} could not start: {e}");
+        }
+    }
+    tx
 }
 
 /// A job whose thread cannot start is dropped, so its reply closes unanswered.

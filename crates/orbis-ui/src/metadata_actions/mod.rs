@@ -6,7 +6,6 @@ mod renames;
 mod track_gen;
 
 pub use artist_gen::ArtistGenRequest;
-pub(crate) use renames::carry_renamed_keys;
 
 use orbis_mcp::metadata_online::ReleaseCandidate;
 use orbis_types::{AlbumMetadata, ArtistMetadata, ParsedLyrics, QueryHandle, QueryRequest, TrackMetadata, parse_lrc};

@@ -15,7 +15,6 @@ use crate::state::OrbisApp;
 use crate::theme::Palette;
 use crate::tracks::TableScope;
 use crate::tracks::page_rows::{self, render_page_table_rows};
-use crate::tracks::render_tracks_toolbar;
 use crate::tracks::table_header::render_table_header;
 use albums::render_albums_section;
 use empty::{render_empty_filtered, render_empty_tab, render_empty_vault};
@@ -141,7 +140,6 @@ pub fn render_favorites_page(app: &OrbisApp, p: Palette, cx: &mut Context<'_, Or
             .w_full()
             .flex()
             .flex_col()
-            .child(render_tracks_toolbar(TableScope::Favorites, app, p, cx))
             .child(render_table_header(TableScope::Favorites, app, p, cx))
             .when(src.is_empty(), |el| el.child(render_empty_filtered(app, p, cx)))
             .child(rows)

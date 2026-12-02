@@ -53,6 +53,9 @@ pub fn render_queue_page(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisA
                 history_rows.push(render_queue_row(app, tr, idx, QueueRowRole::History, liked_set.contains(tr.id.as_str()), p, cx));
             }
         }
+        if app.queue.has_wanted() {
+            let _ = app.wake_tx.try_send(());
+        }
     }
 
     let upcoming_cap = app.queue_ui.upcoming_cap();

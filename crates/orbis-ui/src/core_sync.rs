@@ -253,9 +253,11 @@ impl OrbisApp {
             let sink = self.queue.window_sink();
             let cmd = OrbisCommand::QueueWindow { start, limit };
             if self.remote_bridge.is_remote_client() {
+                let wake = self.wake_tx.clone();
                 self.remote_bridge.request(cmd, move |r| {
                     if let OrbisResponse::QueueWindow { start, ids } = r {
-                        store_window(&sink, start, ids)
+                        store_window(&sink, start, ids);
+                        let _ = wake.try_send(());
                     }
                 });
             } else {

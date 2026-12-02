@@ -16,7 +16,6 @@ use crate::state::OrbisApp;
 use crate::theme::Palette;
 use crate::tracks::TableScope;
 use crate::tracks::page_rows::{self, render_page_table_rows};
-use crate::tracks::render_tracks_toolbar;
 use crate::tracks::table_header::render_table_header;
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, MouseButton, ParentElement, StatefulInteractiveElement, Styled, deferred, div, prelude::*,
@@ -68,14 +67,7 @@ pub fn render_playlist_page(app: &OrbisApp, key: &str, p: Palette, cx: &mut Cont
         .flex_col()
         .child(render_playlist_hero(app, pl, summary, p, cx))
         .when(app.playlist_view.add_drawer_open, |el| el.child(render_add_tracks_panel(app, pl, p, cx)))
-        .when(has_songs, |el| {
-            el.child(div().mt(p.px(8.0)).child(render_tracks_toolbar(TableScope::Playlist, app, p, cx)).child(render_table_header(
-                TableScope::Playlist,
-                app,
-                p,
-                cx,
-            )))
-        })
+        .when(has_songs, |el| el.child(div().mt(p.px(8.0)).child(render_table_header(TableScope::Playlist, app, p, cx))))
         .when(src.is_empty(), |el| el.child(render_empty_state(has_songs, pl.smart.as_ref().map(|_| pl.key.clone()), p, app, cx)))
         .when_some(body, |el, rows| el.child(rows))
         .when(has_menu, |el| el.child(deferred(backdrop).with_priority(2)))
