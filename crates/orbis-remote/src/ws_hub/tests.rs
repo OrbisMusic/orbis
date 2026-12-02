@@ -17,7 +17,7 @@ fn remote_allowlist_rejects_db_writes_dsp_and_oversized_queues() {
         OrbisCommand::DeleteLensBookmark { id: "b".into() },
         OrbisCommand::SetTrackTag { track_id: "t".into(), tag: "x".into(), attached: true },
         OrbisCommand::SwitchEdition { cluster_key: "c".into(), edition_label: "e".into() },
-        OrbisCommand::SwitchOutput { name: "Built-in".into() },
+        OrbisCommand::SwitchOutput { uid: "BuiltInSpeakerDevice".into() },
         OrbisCommand::ApplyDsp { config: Default::default() },
     ];
     for cmd in &denied {
@@ -39,5 +39,5 @@ fn remote_allowlist_rejects_db_writes_dsp_and_oversized_queues() {
     assert!(!grows_queue(&OrbisCommand::QueueEdit { edit: orbis_types::QueueEdit::Dedupe }));
     // Allowed only because no gear profile can switch the output device.
     assert!(is_remote_command_allowed(&OrbisCommand::ApplyGearProfile { profile_id: "hd650-harman".into() }));
-    assert!(orbis_control::gear_profiles::GearProfileStore::new().list().iter().all(|g| g.output_device.is_none()));
+    assert!(orbis_control::gear_profiles::GearProfileStore::new().list().iter().all(|g| g.output_device_uid.is_none()));
 }

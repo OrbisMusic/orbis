@@ -111,19 +111,20 @@ impl OrbisApp {
         }
     }
 
-    pub fn select_output_device(&mut self, name: &str) {
-        if self.audio.device_name.eq_ignore_ascii_case(name) {
+    /// Switches output to the device with this CoreAudio UID; `name` is only shown in toasts.
+    pub fn select_output_device(&mut self, uid: &str, name: &str) {
+        if self.audio.current_target().uid == uid {
             self.close_output_picker();
             return;
         }
         let loc = self.session.locale;
         if self.remote_bridge.is_remote_client() {
-            self.remote_bridge.send_async(OrbisCommand::SwitchOutput { name: name.to_string() });
+            self.remote_bridge.send_async(OrbisCommand::SwitchOutput { uid: uid.to_string() });
             self.toast_success(tf(loc, "toast.output_switched", &[("device", name)]));
             self.close_output_picker();
             return;
         }
-        match self.audio.switch_output(name) {
+        match self.audio.switch_output(uid) {
             Ok(snap_opt) => {
                 // Sync UI state from the target DAC's restored profile without pushing old DAC DSP back to Core.
                 if let Some(snap) = snap_opt {

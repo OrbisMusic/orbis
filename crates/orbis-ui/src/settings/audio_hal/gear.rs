@@ -30,7 +30,7 @@ pub(super) fn render_gear_card(app: &OrbisApp, p: Palette, cx: &mut Context<'_, 
                     if a.remote_bridge.is_remote_client() {
                         a.remote_bridge.send_async(orbis_types::OrbisCommand::ApplyGearProfile { profile_id: pid_click.clone() });
                     } else {
-                        let dev = a.audio.device_name.clone();
+                        let dev = a.audio.current_target().uid;
                         let _ = a.audio.select_target(&dev, a.exclusive_mode, delay);
                         let merged = if cfg.is_identity() { cfg.clone() } else { a.session.dsp.with_eq_preset(cfg.clone()) };
                         a.apply_dsp(merged);
@@ -72,10 +72,10 @@ pub(super) fn set_sdm(app: &mut OrbisApp, mode: DsdModulatorMode) {
 
 pub(super) fn set_resync(app: &mut OrbisApp, ms: u16) {
     app.resync_delay_ms = ms;
-    let name = app.audio.device_name.clone();
+    let uid = app.audio.current_target().uid;
     if app.remote_bridge.is_remote_client() {
-        app.remote_bridge.send_async(orbis_types::OrbisCommand::SelectTarget { name, exclusive: app.exclusive_mode, resync_delay_ms: ms });
+        app.remote_bridge.send_async(orbis_types::OrbisCommand::SelectTarget { uid, exclusive: app.exclusive_mode, resync_delay_ms: ms });
     } else {
-        let _ = app.audio.select_target(&name, app.exclusive_mode, ms);
+        let _ = app.audio.select_target(&uid, app.exclusive_mode, ms);
     }
 }

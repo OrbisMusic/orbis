@@ -16,7 +16,7 @@ fn strict_ai_command_guard_blocks_dangerous_commands_and_caps_peq() {
         guard_ai_command_strict(OrbisCommand::ApplyGeneratedDeck { slug: "x".into(), layout_json: "{}".into(), theme_json: None, widget_js: None }).is_none()
     );
     assert!(guard_ai_command_strict(OrbisCommand::LoadIr { path: Some("/tmp/x.wav".into()) }).is_none());
-    assert!(guard_ai_command_strict(OrbisCommand::SwitchOutput { name: "Built-in".into() }).is_none());
+    assert!(guard_ai_command_strict(OrbisCommand::SwitchOutput { uid: "BuiltInSpeakerDevice".into() }).is_none());
     // AI volume goes through the capped, mute-preserving core path.
     assert_eq!(guard_ai_command_strict(OrbisCommand::SetVolume { volume: 200 }), Some(OrbisCommand::AiSetVolume { volume: 100 }));
 

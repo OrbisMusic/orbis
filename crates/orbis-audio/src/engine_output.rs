@@ -2,7 +2,7 @@ use crate::AudioEngine;
 use crate::worker::{AudioCmd, RingFrame, SharedTelemetry};
 use crate::worker_helpers::ring_frames_for;
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
-use orbis_audio_mac::list_output_devices;
+use orbis_audio_mac::{all_device_ids, find_output_by_uid, list_output_devices};
 use orbis_types::AudioTargetInfo;
 use rtrb::{Producer, RingBuffer};
 use std::sync::Arc;
@@ -89,7 +89,8 @@ impl AudioEngine {
         self.telemetry.hal_changed.swap(false, Ordering::AcqRel)
     }
 
-    pub fn select_target(&mut self, name: &str, exclusive: bool, resync_delay_ms: u16) -> AudioTargetInfo {
+    /// Re-targets the device with this CoreAudio UID (exclusive needs a UID).
+    pub fn select_target(&mut self, uid: &str, exclusive: bool, resync_delay_ms: u16) -> AudioTargetInfo {
         if exclusive
             && let Some(ref stream) = self._stream
             && !self.stream_paused
@@ -98,7 +99,7 @@ impl AudioEngine {
             let _ = stream.pause();
             self.stream_paused = true;
         }
-        let info = self.hal_state.write().map(|mut h| h.select_target(name, exclusive, resync_delay_ms)).unwrap_or_default();
+        let info = self.hal_state.write().map(|mut h| h.select_target(uid, exclusive, resync_delay_ms)).unwrap_or_default();
         if !info.exclusive_hog
             && let Some(ref stream) = self._stream
             && self.stream_paused
@@ -111,15 +112,16 @@ impl AudioEngine {
         info
     }
 
-    pub fn switch_output(&mut self, target_name: &str) -> Result<AudioTargetInfo, String> {
-        let host = cpal::default_host();
-        let devices: Vec<cpal::Device> = host.output_devices().map_err(|e| e.to_string())?.collect();
-        let dev = devices
-            .iter()
-            .find(|d| d.name().ok().as_deref() == Some(target_name))
-            .or_else(|| devices.iter().find(|d| d.name().ok().is_some_and(|n| n.eq_ignore_ascii_case(target_name))))
-            .ok_or_else(|| format!("Output device not found: {target_name}"))?;
-        let actual_name = dev.name().unwrap_or_else(|_| target_name.to_string());
+    /// Opens the device with this CoreAudio UID; never resolves by display name (names repeat).
+    pub fn switch_output(&mut self, uid: &str) -> Result<AudioTargetInfo, String> {
+        let target = find_output_by_uid(uid).ok_or_else(|| format!("Output device not found: {uid}"))?;
+        let before = all_device_ids();
+        let devices: Vec<cpal::Device> = cpal::default_host().devices().map_err(|e| e.to_string())?.collect();
+        let after = all_device_ids();
+        let dev = cpal_index(&before, &after, devices.len(), &target.id)
+            .map(|i| &devices[i])
+            .ok_or_else(|| format!("Output device list changed, retry: {}", target.name))?;
+        let actual_name = target.name.clone();
         let (stream, actual_rate, producer) =
             open_cpal_stream(dev, Arc::clone(&self.telemetry)).ok_or_else(|| format!("Could not open stream on {actual_name}"))?;
         let (exclusive, resync_delay_ms) = self.hal_state.read().map(|h| (h.target.exclusive_hog, h.target.resync_delay_ms)).unwrap_or((false, 50));
@@ -127,7 +129,7 @@ impl AudioEngine {
             // Pause shared cpal IOProc before acquiring Hog/Integer mode on the new DAC.
             let _ = stream.pause();
         }
-        let mut info = self.hal_state.write().map(|mut h| h.select_target(&actual_name, exclusive, resync_delay_ms)).unwrap_or_default();
+        let mut info = self.hal_state.write().map(|mut h| h.select_target(&target.uid, exclusive, resync_delay_ms)).unwrap_or_default();
         let paused = info.exclusive_hog;
         if exclusive && !paused {
             let _ = stream.play();
@@ -140,5 +142,32 @@ impl AudioEngine {
         self.device_name = actual_name;
         self.device_rate = actual_rate;
         Ok(info)
+    }
+}
+
+/// Index of the device with CoreAudio id `target_id` in cpal's list. cpal 0.15 hides the AudioObjectID
+/// but enumerates `kAudioHardwarePropertyDevices` in order, so `ids[i]` is cpal's `devices[i]` when the
+/// list read before and after cpal's own read is the same; otherwise nothing is opened.
+fn cpal_index(before: &[u32], after: &[u32], cpal_len: usize, target_id: &str) -> Option<usize> {
+    if before != after || before.len() != cpal_len {
+        return None;
+    }
+    before.iter().position(|id| id.to_string() == target_id)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::cpal_index;
+
+    #[test]
+    fn the_uid_target_maps_to_its_own_cpal_device_among_same_names() {
+        // Ids 40 and 41 are two "USB Audio DAC"s; the UID resolved to 41, so cpal device 2 opens.
+        let ids = [10, 40, 41];
+        assert_eq!(cpal_index(&ids, &ids, 3, "41"), Some(2));
+        assert_eq!(cpal_index(&ids, &ids, 3, "40"), Some(1));
+        // The list changed between the reads: refuse instead of guessing.
+        assert_eq!(cpal_index(&ids, &[10, 41], 3, "41"), None);
+        assert_eq!(cpal_index(&ids, &ids, 2, "41"), None);
+        assert_eq!(cpal_index(&ids, &ids, 3, "99"), None);
     }
 }

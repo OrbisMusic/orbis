@@ -47,7 +47,7 @@ pub fn is_remote_command_allowed(cmd: &OrbisCommand) -> bool {
         | OrbisCommand::GetLedger
         | OrbisCommand::GetMeter
         // Phone PWA gear buttons. Safe: DSP goes through enforce_safe_headroom and all gear profiles are
-        // built-in with output_device = None. shortcut: re-check this if user-defined profiles with outputs return.
+        // built-in with output_device_uid = None. shortcut: re-check this if user-defined profiles with outputs return.
         | OrbisCommand::ApplyGearProfile { .. }
         // Read-only browsing used by the Mac-to-Mac GPUI client.
         | OrbisCommand::Search { .. }

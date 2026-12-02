@@ -32,15 +32,16 @@ impl OrbisCore {
         self.db.get_device_profile(uid).ok().flatten()
     }
 
-    /// Restores the profile of the device the HAL now targets (looked up by its UID); `device_name` re-selects it.
-    pub(crate) fn restore_device_profile(&mut self, device_name: &str) -> bool {
-        let Some(prof) = self.device_profile(&self.audio.current_target().uid) else {
+    /// Restores the saved profile of the device the HAL now targets, looked up and re-selected by its UID.
+    pub(crate) fn restore_device_profile(&mut self) -> bool {
+        let uid = self.audio.current_target().uid;
+        let Some(prof) = self.device_profile(&uid) else {
             self.adopt_device_volume(None);
             self.sync_dsp();
             return false;
         };
         self.adopt_device_volume(Some(&prof));
-        let _ = self.audio.select_target(device_name, prof.exclusive_hog, prof.resync_delay_ms);
+        let _ = self.audio.select_target(&uid, prof.exclusive_hog, prof.resync_delay_ms);
         self.volume_mode = prof.volume_mode;
         if let Some(mut cfg) = prof.dsp {
             enforce_safe_headroom(&mut cfg);
@@ -60,8 +61,8 @@ impl OrbisCore {
 
     /// Follows the macOS default output (Bluetooth / Sound menu) like Music.app does.
     pub(crate) fn follow_system_default_output(&mut self) {
-        let name = orbis_audio::default_output_target().name;
-        if self.output_pinned || name.trim().is_empty() || name.eq_ignore_ascii_case(&self.audio.device_name) {
+        let uid = orbis_audio::default_output_target().uid;
+        if self.output_pinned || uid.trim().is_empty() || uid == self.audio.current_target().uid {
             return;
         }
         // Pause like the disconnect path: the new device may have no saved profile, so the old volume would carry over.
@@ -69,8 +70,8 @@ impl OrbisCore {
         self.playing = false;
         self.audio.set_playing(false);
         self.save_active_device_profile();
-        if let Ok(info) = self.audio.switch_output(&name) {
-            let _ = self.restore_device_profile(&info.name);
+        if let Ok(info) = self.audio.switch_output(&uid) {
+            let _ = self.restore_device_profile();
             self.reload_active_audio();
             self.sync_dsp();
             let suffix = if was_playing { " — playback paused" } else { "" };
@@ -85,43 +86,42 @@ impl OrbisCore {
 
     pub(crate) fn handle_audio_device_hotplug(&mut self) {
         let targets = self.audio.list_targets();
-        let live_names: HashSet<String> = targets.iter().map(|t| t.name.to_ascii_lowercase()).collect();
-        let active_key = self.audio.device_name.to_ascii_lowercase();
+        let live_uids: HashSet<String> = targets.iter().map(|t| t.uid.clone()).collect();
+        let active_uid = self.audio.current_target().uid;
 
-        if !targets.is_empty() && !live_names.contains(&active_key) {
+        if !targets.is_empty() && !live_uids.contains(&active_uid) {
             let was_playing = self.playing;
             self.playing = false;
             self.audio.set_playing(false);
             let fallback = targets[0].name.clone();
             // The pinned device is gone, so following the system default is fine again.
             self.output_pinned = false;
-            if self.audio.switch_output(&fallback).is_ok() {
-                let _ = self.restore_device_profile(&fallback);
+            if self.audio.switch_output(&targets[0].uid).is_ok() {
+                let _ = self.restore_device_profile();
                 if let Some(tr) = self.current_track().cloned() {
                     self.audio.load(tr.audio_path, self.audio.elapsed(), tr.duration, false);
                 }
             }
             let suffix = if was_playing { " — playback paused safely" } else { "" };
             self.emit(CoreEvent::Toast { message: format!("Audio output disconnected; switched to {fallback}{suffix}") });
-            self.known_device_names = live_names;
+            self.known_device_uids = live_uids;
             self.emit_state_and_ledger();
             return;
         }
 
-        let newly_plugged: Vec<&AudioTargetInfo> = targets.iter().filter(|t| !self.known_device_names.contains(&t.name.to_ascii_lowercase())).collect();
-        self.known_device_names = live_names;
+        let newly_plugged: Vec<&AudioTargetInfo> = targets.iter().filter(|t| !self.known_device_uids.contains(&t.uid)).collect();
+        self.known_device_uids = live_uids;
 
         // A DAC we already have a profile for was plugged in: move to it and bring back its EQ/volume,
         // the way the user left it. Unknown devices only get a toast.
-        let active_uid = self.audio.current_target().uid;
-        if let Some(name) = pick_known_plugged(&newly_plugged, &targets, |uid| self.device_profile(uid).is_some(), &active_uid) {
+        if let Some(uid) = pick_known_plugged(&newly_plugged, |uid| self.device_profile(uid).is_some(), &active_uid) {
             let was_playing = self.playing;
             self.playing = false;
             self.audio.set_playing(false);
             self.save_active_device_profile();
-            if let Ok(info) = self.audio.switch_output(&name) {
+            if let Ok(info) = self.audio.switch_output(&uid) {
                 self.output_pinned = true;
-                let _ = self.restore_device_profile(&info.name);
+                let _ = self.restore_device_profile();
                 self.reload_active_audio();
                 self.sync_dsp();
                 let suffix = if was_playing { " — playback paused" } else { "" };
@@ -154,11 +154,9 @@ fn device_volume(prof: Option<&DeviceAudioProfile>, current: u8) -> u8 {
     }
 }
 
-/// Name of the first newly plugged device whose UID has a saved profile and is not the active output.
-/// Skipped when another live device shares its name: switching is by name and could open the wrong one.
-fn pick_known_plugged(newly: &[&AudioTargetInfo], live: &[AudioTargetInfo], has_profile: impl Fn(&str) -> bool, active_uid: &str) -> Option<String> {
-    let unique_name = |t: &AudioTargetInfo| live.iter().filter(|o| o.name.eq_ignore_ascii_case(&t.name)).count() == 1;
-    newly.iter().find(|t| !t.uid.is_empty() && t.uid != active_uid && has_profile(&t.uid) && unique_name(t)).map(|t| t.name.clone())
+/// UID of the first newly plugged device that has a saved profile and is not the active output.
+fn pick_known_plugged(newly: &[&AudioTargetInfo], has_profile: impl Fn(&str) -> bool, active_uid: &str) -> Option<String> {
+    newly.iter().find(|t| !t.uid.is_empty() && t.uid != active_uid && has_profile(&t.uid)).map(|t| t.uid.clone())
 }
 
 #[cfg(test)]
@@ -177,25 +175,23 @@ mod tests {
 
     #[test]
     fn only_a_known_inactive_device_is_picked() {
-        let live = vec![dev("hugo-uid", "Hugo 2"), dev("pods-uid", "AirPods"), dev("mac-uid", "MacBook Speakers")];
-        let newly: Vec<&AudioTargetInfo> = live[..2].iter().collect();
+        let live = [dev("hugo-uid", "Hugo 2"), dev("pods-uid", "AirPods")];
+        let newly: Vec<&AudioTargetInfo> = live.iter().collect();
         let known = |u: &str| u == "hugo-uid";
-        assert_eq!(pick_known_plugged(&newly, &live, known, "mac-uid").as_deref(), Some("Hugo 2"));
-        assert_eq!(pick_known_plugged(&newly, &live, |_| false, "mac-uid"), None);
-        assert_eq!(pick_known_plugged(&newly, &live, known, "hugo-uid"), None);
+        assert_eq!(pick_known_plugged(&newly, known, "mac-uid").as_deref(), Some("hugo-uid"));
+        assert_eq!(pick_known_plugged(&newly, |_| false, "mac-uid"), None);
+        assert_eq!(pick_known_plugged(&newly, known, "hugo-uid"), None);
     }
 
     #[test]
     fn uid_key_wins_two_devices_with_the_same_name_are_distinct() {
-        let live = vec![dev("dac-a", "USB Audio DAC"), dev("dac-b", "USB Audio DAC"), dev("mac-uid", "MacBook Speakers")];
-        let newly: Vec<&AudioTargetInfo> = live[1..2].iter().collect();
-        // dac-a's profile never answers for dac-b, and the name lookup is never consulted.
-        assert_eq!(pick_known_plugged(&newly, &live, |u| u == "dac-a" || u == "USB Audio DAC", "mac-uid"), None);
-        // Even dac-b's own profile does not auto-switch while its name is ambiguous.
-        assert_eq!(pick_known_plugged(&newly, &live, |u| u == "dac-b", "mac-uid"), None);
+        let b = dev("dac-b", "USB Audio DAC");
+        // dac-a's profile never answers for dac-b, and the name is never a key.
+        assert_eq!(pick_known_plugged(&[&b], |u| u == "dac-a" || u == "USB Audio DAC", "mac-uid"), None);
+        // dac-b's own profile picks dac-b by UID, even while dac-a with the same name is active.
+        assert_eq!(pick_known_plugged(&[&b], |u| u == "dac-b", "dac-a").as_deref(), Some("dac-b"));
         // A device without a UID never has a profile.
-        let no_uid = [dev("", "Cpal Device")];
-        assert_eq!(pick_known_plugged(&[&no_uid[0]], &no_uid, |_| true, "mac-uid"), None);
+        assert_eq!(pick_known_plugged(&[&dev("", "Cpal Device")], |_| true, "mac-uid"), None);
     }
 
     #[test]

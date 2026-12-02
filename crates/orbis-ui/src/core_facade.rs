@@ -181,8 +181,8 @@ impl CoreAudioFacade {
         self.target.clone()
     }
 
-    pub fn select_target(&mut self, name: &str, exclusive: bool, resync_delay_ms: u16) -> AudioTargetInfo {
-        if let OrbisResponse::Targets(list) = self.send(OrbisCommand::SelectTarget { name: name.to_string(), exclusive, resync_delay_ms })
+    pub fn select_target(&mut self, uid: &str, exclusive: bool, resync_delay_ms: u16) -> AudioTargetInfo {
+        if let OrbisResponse::Targets(list) = self.send(OrbisCommand::SelectTarget { uid: uid.to_string(), exclusive, resync_delay_ms })
             && let Some(info) = list.into_iter().next()
         {
             self.target = info.clone();
@@ -193,8 +193,8 @@ impl CoreAudioFacade {
         self.target.clone()
     }
 
-    pub fn switch_output(&mut self, target_name: &str) -> Result<Option<CoreSnapshot>, String> {
-        match self.send(OrbisCommand::SwitchOutput { name: target_name.to_string() }) {
+    pub fn switch_output(&mut self, uid: &str) -> Result<Option<CoreSnapshot>, String> {
+        match self.send(OrbisCommand::SwitchOutput { uid: uid.to_string() }) {
             OrbisResponse::Targets(list) => {
                 let info = list.into_iter().next().unwrap_or_default();
                 self.target = info.clone();

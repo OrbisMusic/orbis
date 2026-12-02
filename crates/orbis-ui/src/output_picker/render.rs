@@ -28,7 +28,7 @@ fn device_meta(dev: &AudioTargetInfo) -> String {
 }
 
 fn render_device_row(idx: usize, dev: &AudioTargetInfo, active: bool, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
-    let dev_name = dev.name.clone();
+    let (dev_uid, dev_name) = (dev.uid.clone(), dev.name.clone());
     let active_border = Rgba { a: 0.42, ..p.accent };
     let icon_bg = if active { Rgba { a: 0.24, ..p.accent } } else { p.card_glass };
     div()
@@ -69,7 +69,7 @@ fn render_device_row(idx: usize, dev: &AudioTargetInfo, active: bool, p: Palette
         )
         .when(active, |el| el.child(icon_svg("check", 14.0 * p.m.zoom, p.accent)))
         .on_click(cx.listener(move |this, _, _, cx| {
-            this.select_output_device(&dev_name);
+            this.select_output_device(&dev_uid, &dev_name);
             cx.notify();
         }))
         .into_any_element()
@@ -148,8 +148,7 @@ pub fn render_output_picker(app: &OrbisApp, p: Palette, cx: &mut Context<'_, Orb
         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation());
 
     if expanded {
-        let rows: Vec<_> =
-            devices.iter().enumerate().map(|(i, d)| render_device_row(i, d, d.name.eq_ignore_ascii_case(&app.audio.device_name), p, cx)).collect();
+        let rows: Vec<_> = devices.iter().enumerate().map(|(i, d)| render_device_row(i, d, d.uid == app.audio.current_target().uid, p, cx)).collect();
         let tray = div().w_full().h(p.px(tray_h * t_anim)).overflow_hidden().flex().flex_col().justify_end().child(
             div()
                 .w_full()

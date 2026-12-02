@@ -13,7 +13,7 @@ pub mod system_hooks;
 pub use au_editor::open_editor as open_au_editor;
 pub use au_host::{AU_MAX_FRAMES, AuInstance, AuRender, list_effects as list_au_effects};
 pub use device_watcher::AudioDeviceWatcher;
-pub use devices::{default_output_target, list_output_devices};
+pub use devices::{all_device_ids, default_output_target, find_output_by_uid, list_output_devices};
 pub use disk_arb::DiskVolumeWatcher;
 pub use drain_barrier::DrainBarrier;
 pub use error::{Error, Result};
@@ -71,11 +71,12 @@ impl MacAudioHal {
         }
     }
 
-    pub fn select_target(&mut self, name_or_id: &str, exclusive: bool, resync_delay_ms: u16) -> AudioTargetInfo {
-        let devices = list_output_devices();
-        if let Some(found) = devices.into_iter().find(|d| d.id == name_or_id || d.name.eq_ignore_ascii_case(name_or_id)) {
+    /// Targets the device with this CoreAudio UID; a device without a UID is never taken exclusive (so never DoP).
+    pub fn select_target(&mut self, uid: &str, exclusive: bool, resync_delay_ms: u16) -> AudioTargetInfo {
+        if let Some(found) = devices::pick_by_uid(list_output_devices(), uid) {
             self.target = found;
         }
+        let exclusive = exclusive && !self.target.uid.is_empty();
         self.exclusive_requested = exclusive;
         self.direct_error = None;
         (self.transport, self.data_source) = transport_of(&self.target);

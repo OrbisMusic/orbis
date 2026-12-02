@@ -88,7 +88,8 @@ pub struct OrbisCore {
     pub analyzer: AnalysisCoordinator,
     pub watcher: Option<MacLibraryWatcher>,
     pub device_watcher: AudioDeviceWatcher,
-    pub known_device_names: HashSet<String>,
+    /// CoreAudio UIDs of the outputs seen last time (hotplug diff).
+    pub known_device_uids: HashSet<String>,
     /// True once the user picks an output in Orbis; the macOS default is then no longer followed.
     pub output_pinned: bool,
     pub tracks: Vec<Track>,
@@ -144,7 +145,7 @@ impl OrbisCore {
             let initial_tracks = Arc::unwrap_or_clone(initial_tracks);
             let track_index: HashMap<String, usize> = initial_tracks.iter().enumerate().map(|(i, t)| (t.id.clone(), i)).collect();
             let (queue, slot, queue_saver) = restore_queue(&db_path, &initial_tracks, &track_index);
-            let known_device_names = audio.list_targets().into_iter().map(|d| d.name.to_ascii_lowercase()).collect();
+            let known_device_uids = audio.list_targets().into_iter().map(|d| d.uid).collect();
             let device_watcher = AudioDeviceWatcher::start();
             let mut core = Self {
                 db,
@@ -155,7 +156,7 @@ impl OrbisCore {
                 analyzer,
                 watcher,
                 device_watcher,
-                known_device_names,
+                known_device_uids,
                 output_pinned: false,
                 tracks: initial_tracks,
                 track_index,
@@ -177,8 +178,7 @@ impl OrbisCore {
                 event_subs: subs_bg,
                 last_reconcile: Instant::now(),
             };
-            let init_dev = core.audio.device_name.clone();
-            let _ = core.restore_device_profile(&init_dev);
+            let _ = core.restore_device_profile();
             core.bootstrap_graph_and_analysis();
             if let Some(first) = core.current_track().cloned() {
                 core.audio.load(first.audio_path, 0.0, first.duration, false);

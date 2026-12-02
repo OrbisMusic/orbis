@@ -172,13 +172,14 @@ pub enum OrbisCommand {
         #[serde(default = "default_dry_run")]
         dry_run: bool,
     },
+    /// Devices are addressed by CoreAudio UID (`AudioTargetInfo::uid`), never by display name.
     SelectTarget {
-        name: String,
+        uid: String,
         exclusive: bool,
         resync_delay_ms: u16,
     },
     SwitchOutput {
-        name: String,
+        uid: String,
     },
     ListTargets,
     GetSnapshot,
