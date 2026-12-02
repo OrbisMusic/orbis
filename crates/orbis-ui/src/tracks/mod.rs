@@ -4,6 +4,8 @@ mod filter_sort;
 mod focus;
 mod header;
 pub(crate) mod hover_actions;
+#[cfg(test)]
+mod oracle_tests;
 pub(crate) mod page_rows;
 mod popover;
 #[cfg(test)]

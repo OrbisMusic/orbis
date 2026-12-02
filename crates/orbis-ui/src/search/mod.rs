@@ -6,6 +6,8 @@ pub(crate) mod input_box;
 mod offline_section;
 mod online_section;
 mod ops;
+#[cfg(test)]
+mod oracle_tests;
 mod release_drawer;
 mod row;
 pub mod state;
