@@ -118,15 +118,16 @@ pub(super) fn render_output_and_gear_cards(app: &OrbisApp, p: Palette, cx: &mut 
                 a.remote_bridge.send_async(orbis_types::OrbisCommand::SelectTarget { uid, exclusive: want, resync_delay_ms: delay });
                 a.notify_toast(t(loc, if want { "settings.toast_remote_exclusive" } else { "settings.toast_remote_shared" }));
             } else {
-                let info = a.audio.select_target(&uid, want, delay);
-                a.exclusive_mode = info.exclusive_hog;
-                if want && !info.exclusive_hog {
-                    a.toast_error(t(loc, "settings.toast_hog_denied"));
-                } else if info.exclusive_hog {
-                    a.toast_success(t(loc, "settings.toast_hog_active"));
-                } else {
-                    a.notify_toast(t(loc, "settings.toast_shared_bus"));
-                }
+                a.audio.select_target(&uid, want, delay, move |a, info, _| {
+                    a.exclusive_mode = info.exclusive_hog;
+                    if want && !info.exclusive_hog {
+                        a.toast_error(t(loc, "settings.toast_hog_denied"));
+                    } else if info.exclusive_hog {
+                        a.toast_success(t(loc, "settings.toast_hog_active"));
+                    } else {
+                        a.notify_toast(t(loc, "settings.toast_shared_bus"));
+                    }
+                });
             }
         },
         cx,
@@ -145,12 +146,13 @@ pub(super) fn render_output_and_gear_cards(app: &OrbisApp, p: Palette, cx: &mut 
                 return;
             }
             // Re-selecting re-reads the confirmation, stops a running DoP stream and reloads at the same position.
-            let info = a.audio.select_target(&dev, a.exclusive_mode, a.resync_delay_ms);
-            if info.dop_capable {
-                a.toast_success(t(loc, "settings.toast_dop_on"));
-            } else {
-                a.notify_toast(t(loc, if want { "settings.toast_dop_unsupported" } else { "settings.toast_dop_off" }));
-            }
+            a.audio.select_target(&dev, a.exclusive_mode, a.resync_delay_ms, move |a, info, _| {
+                if info.dop_capable {
+                    a.toast_success(t(loc, "settings.toast_dop_on"));
+                } else {
+                    a.notify_toast(t(loc, if want { "settings.toast_dop_unsupported" } else { "settings.toast_dop_off" }));
+                }
+            });
         },
         cx,
     );

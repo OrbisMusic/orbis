@@ -124,7 +124,7 @@ pub fn render_versions_lab_body(app: &OrbisApp, cluster_key: &str, p: Palette, c
                                 .text_color(if ed.preferred { p.accent } else { p.ink })
                                 .child(t(loc, if ed.preferred { "versions.preferred" } else { "versions.set_preferred" }))
                                 .on_click(cx.listener(move |this, _, _, cx| {
-                                    let _ = this.audio.send(OrbisCommand::SwitchEdition { cluster_key: ck.clone(), edition_label: lbl.clone() });
+                                    this.audio.dispatch(OrbisCommand::SwitchEdition { cluster_key: ck.clone(), edition_label: lbl.clone() });
                                     this.engine_ui.ipc_cache.borrow_mut().album_editions = None;
                                     cx.notify();
                                 })),

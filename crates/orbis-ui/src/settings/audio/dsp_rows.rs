@@ -139,7 +139,7 @@ pub(super) fn render_ir_control(app: &OrbisApp, p: Palette, cx: &mut Context<'_,
                 .on_click(cx.listener(move |this, _, _, cx| {
                     let loc = this.session.locale;
                     if this.audio.active_ir.is_some() {
-                        this.audio.load_ir(None);
+                        this.audio.load_ir(None, |_, _, _| {});
                         this.notify_toast(t(loc, "settings.toast_ir_cleared"));
                         cx.notify();
                     } else {
@@ -153,14 +153,15 @@ pub(super) fn render_ir_control(app: &OrbisApp, p: Palette, cx: &mut Context<'_,
                             if let Ok(Ok(Some(paths))) = rx.await
                                 && let Some(path) = paths.into_iter().next()
                             {
-                                let _ = entity.update(cx, |app, cx| {
-                                    let loc = app.session.locale;
-                                    if app.audio.load_ir(Some(path)) {
-                                        app.toast_success(t(loc, "settings.toast_ir_loaded"));
-                                    } else {
-                                        app.toast_error(t(loc, "settings.toast_ir_missing"));
-                                    }
-                                    cx.notify();
+                                let _ = entity.update(cx, |app, _| {
+                                    app.audio.load_ir(Some(path), |app, ok, _| {
+                                        let loc = app.session.locale;
+                                        if ok {
+                                            app.toast_success(t(loc, "settings.toast_ir_loaded"));
+                                        } else {
+                                            app.toast_error(t(loc, "settings.toast_ir_missing"));
+                                        }
+                                    });
                                 });
                             }
                         })

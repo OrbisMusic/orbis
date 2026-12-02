@@ -86,7 +86,7 @@ impl OrbisApp {
         if self.remote_bridge.is_remote_client() {
             self.remote_bridge.send_async(OrbisCommand::ResetDeckSafe);
         } else {
-            let _ = self.audio.send(OrbisCommand::ResetDeckSafe);
+            self.audio.dispatch(OrbisCommand::ResetDeckSafe);
         }
         self.persist();
         self.toast_success(t(self.session.locale, "toast.deck_reset"));
@@ -104,8 +104,13 @@ impl OrbisApp {
         let next = !self.output_picker.open;
         if next {
             self.close_avatar_menu();
-            let list = self.audio.list_targets();
-            self.output_picker.set_open(true, Some(list));
+            // Opens at once with the last list; the fresh one replaces it when the core answers.
+            self.output_picker.set_open(true, None);
+            self.audio.list_targets(|app, list, _| {
+                if app.output_picker.open {
+                    app.output_picker.set_open(true, Some(list));
+                }
+            });
         } else {
             self.output_picker.set_open(false, None);
         }
@@ -124,24 +129,24 @@ impl OrbisApp {
             self.close_output_picker();
             return;
         }
-        match self.audio.switch_output(uid) {
+        self.audio.switch_output(uid, move |app, res, _| match res {
             Ok(snap_opt) => {
                 // Sync UI state from the target DAC's restored profile without pushing old DAC DSP back to Core.
                 if let Some(snap) = snap_opt {
-                    self.exclusive_mode = snap.target.exclusive_hog;
-                    self.resync_delay_ms = snap.target.resync_delay_ms;
-                    self.session.elapsed = snap.elapsed;
-                    self.session.volume = snap.volume;
-                    self.session.volume_mode = snap.volume_mode;
-                    self.session.muted = snap.muted;
-                    self.session.dsp = snap.dsp;
-                    self.persist();
+                    app.exclusive_mode = snap.target.exclusive_hog;
+                    app.resync_delay_ms = snap.target.resync_delay_ms;
+                    app.session.elapsed = snap.elapsed;
+                    app.session.volume = snap.volume;
+                    app.session.volume_mode = snap.volume_mode;
+                    app.session.muted = snap.muted;
+                    app.session.dsp = snap.dsp;
+                    app.persist();
                 }
-                let dev = self.audio.device_name.clone();
-                self.toast_success(tf(loc, "toast.output_switched", &[("device", &dev)]));
+                let dev = app.audio.device_name.clone();
+                app.toast_success(tf(loc, "toast.output_switched", &[("device", &dev)]));
             }
-            Err(_) => self.toast_error(t(loc, "toast.output_failed")),
-        }
+            Err(_) => app.toast_error(t(loc, "toast.output_failed")),
+        });
         self.close_output_picker();
     }
 
@@ -192,7 +197,7 @@ impl OrbisApp {
             return;
         }
         let paths = self.session.library_folders.iter().map(|p| p.display().to_string()).collect();
-        let _ = self.audio.send(OrbisCommand::WatchFolders { paths });
+        self.audio.dispatch(OrbisCommand::WatchFolders { paths });
     }
 
     pub fn import_library_folders(&mut self, cx: &mut Context<'_, Self>) {
@@ -266,13 +271,13 @@ impl OrbisApp {
                     app.engine_ui.ipc_cache.borrow_mut().clear();
                 }
                 // The core appended the new tracks as it found them; start at the first when nothing was current.
-                app.queue_cmd(OrbisCommand::GetSnapshot);
-                if !had_current && !app.queue.is_empty() {
-                    app.queue_cmd(OrbisCommand::QueueJump { slot: 0, autoplay: false });
-                    app.load_current(false, 0.0);
-                } else {
-                    app.persist();
-                }
+                app.queue_cmd(OrbisCommand::GetSnapshot, move |app| {
+                    if !had_current && !app.queue.is_empty() {
+                        app.queue_cmd(OrbisCommand::QueueJump { slot: 0, autoplay: false }, |app| app.load_current(false, 0.0));
+                    } else {
+                        app.persist();
+                    }
+                });
                 // Batches saved before a failed one stay imported (and shown); the failure is still reported.
                 if saved_ok {
                     let n = added.to_string();

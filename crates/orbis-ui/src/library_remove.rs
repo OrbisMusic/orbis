@@ -34,10 +34,18 @@ impl OrbisApp {
         if ids.is_empty() {
             return;
         }
-        if let OrbisResponse::Error { message, .. } = self.audio.send(OrbisCommand::RemoveTracks { track_ids: ids.clone() }) {
-            self.toast_error(message);
-            return;
-        }
+        self.audio.request(OrbisCommand::RemoveTracks { track_ids: ids.clone() }, move |app, resp, _| {
+            if let OrbisResponse::Error { message, .. } = resp {
+                app.toast_error(message);
+                return;
+            }
+            app.forget_removed_tracks(&ids, delete_files);
+        });
+    }
+
+    /// The UI side of a removal the core accepted: library, queue, likes, playlists, Listen Later.
+    fn forget_removed_tracks(&mut self, ids: &[String], delete_files: bool) {
+        let loc = self.session.locale;
         let gone: HashSet<&str> = ids.iter().map(String::as_str).collect();
         let is_gone = |id: &String| gone.contains(id.as_str());
 
@@ -49,7 +57,14 @@ impl OrbisApp {
 
         let cur_gone = self.queue.current.as_ref().is_some_and(is_gone);
         let was_playing = self.is_playing();
-        self.queue_cmd(orbis_types::OrbisCommand::QueueEdit { edit: orbis_types::QueueEdit::RemoveIds { ids: ids.to_vec() } });
+        self.queue_cmd(OrbisCommand::QueueEdit { edit: orbis_types::QueueEdit::RemoveIds { ids: ids.to_vec() } }, move |app| {
+            if cur_gone && !app.queue.is_empty() {
+                app.load_current(was_playing, 0.0);
+            } else if app.queue.is_empty() {
+                app.session.elapsed = 0.0;
+                app.mark_persist_dirty();
+            }
+        });
         let s = &mut self.session;
         s.liked.retain(|id| !is_gone(id));
         self.liked_rev = self.liked_rev.wrapping_add(1);
@@ -63,11 +78,6 @@ impl OrbisApp {
 
         if self.selected_album.as_ref().is_some_and(|k| !self.tracks.iter().any(|tr| &tr.cluster_key() == k)) {
             self.selected_album = None;
-        }
-        if cur_gone && !self.queue.is_empty() {
-            self.load_current(was_playing, 0.0);
-        } else if self.queue.is_empty() {
-            self.session.elapsed = 0.0;
         }
         self.persist();
         self.toast_success(tf(loc, "library.toast_removed", &[("n", &ids.len().to_string())]));

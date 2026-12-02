@@ -1,7 +1,7 @@
 use crate::i18n::t;
 use crate::state::{ModalKind, OrbisApp};
 use crate::toast::ToastKind;
-use orbis_types::{Track, VolumeMode};
+use orbis_types::{OrbisCommand, OrbisResponse, Track, VolumeMode};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -52,16 +52,48 @@ impl OrbisApp {
 
     pub fn persist(&mut self) {
         self.persist_dirty = false;
-        // Plugin parameters change inside their own editor windows; snapshot them on every save.
-        if !self.session.au_chain.slots.is_empty()
-            && !self.remote_bridge.is_remote_client()
-            && let Some((chain, status)) = self.audio.capture_au_chain(false)
+        self.last_persist = Instant::now();
+        self.write_session();
+        // Plugin parameters change inside their own editor windows; snapshot them on every save (quitting waits for
+        // it, see `app_menus`).
+        if !self.session.au_chain.slots.is_empty() && !self.remote_bridge.is_remote_client() {
+            self.audio.capture_au_chain(false, |app, cap, _| {
+                if let Some((chain, status)) = cap
+                    && chain.slots.len() == app.session.au_chain.slots.len()
+                {
+                    app.engine_ui.au_status = status;
+                    if chain != app.session.au_chain {
+                        app.session.au_chain = chain;
+                        app.write_session();
+                    }
+                }
+            });
+        }
+    }
+
+    /// Quitting is the one place the UI waits on the core: what is not on disk now is lost.
+    pub(crate) fn save_before_quit(&mut self) {
+        let core = (!self.remote_bridge.is_remote_client()).then(|| self.audio.handle());
+        // Plugin parameters edited in AU windows since the last save (`persist` captures them without waiting).
+        if let Some(core) = &core
+            && !self.session.au_chain.slots.is_empty()
+            && let OrbisResponse::AuChain { chain, slots } = core.send_blocking(OrbisCommand::CaptureAuChain { status_only: false })
             && chain.slots.len() == self.session.au_chain.slots.len()
         {
-            self.session.au_chain = chain;
-            self.engine_ui.au_status = status;
+            self.engine_ui.au_status = slots;
+            if chain != self.session.au_chain {
+                self.session.au_chain = chain;
+                self.mark_persist_dirty();
+            }
         }
-        self.last_persist = Instant::now();
+        self.flush_persist_if_due(Instant::now(), true);
+        // The core saves the queue a second after a change; quitting must not lose that second.
+        if let Some(core) = core {
+            let _ = core.send_blocking(OrbisCommand::FlushQueue);
+        }
+    }
+
+    fn write_session(&mut self) {
         if self.writes.write(orbis_types::StoreWrite::Session(Box::new(self.session.clone()))).is_err() {
             self.toast_error(t(self.session.locale, "toast.save_session_failed"));
         }

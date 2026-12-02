@@ -71,6 +71,14 @@ impl CoreHandle {
         rx.recv().await.unwrap_or_else(|_| OrbisResponse::Error { code: "dropped".into(), message: "OrbisCore dropped reply".into() })
     }
 
+    /// Queues `cmd` without waiting. The reply lands on the returned receiver, which closes without one when the core
+    /// is gone or its queue is full (the local core's queue is unbounded).
+    pub fn post(&self, cmd: OrbisCommand) -> Receiver<OrbisResponse> {
+        let (tx, rx) = async_channel::bounded(1);
+        let _ = self.req_tx.try_send((cmd, tx));
+        rx
+    }
+
     pub fn send_blocking(&self, cmd: OrbisCommand) -> OrbisResponse {
         let (tx, rx) = async_channel::bounded(1);
         if self.req_tx.send_blocking((cmd, tx)).is_err() {
@@ -134,7 +142,8 @@ impl OrbisCore {
         let decks = DeckStore::open(&app_dir.join("decks"))?;
         let gear = GearProfileStore::new();
         let preview_cache_dir = app_dir.join("preview-cache");
-        let (req_tx, req_rx) = async_channel::bounded::<RpcRequest>(256);
+        // Unbounded: the UI posts without waiting (`CoreHandle::post`), so a full queue must not drop its commands.
+        let (req_tx, req_rx) = async_channel::unbounded::<RpcRequest>();
         let event_subs = Arc::new(Mutex::new(Vec::new()));
         let (tap_tx, tap_rx) = std::sync::mpsc::channel::<Arc<MeterTap>>();
         let subs_bg = Arc::clone(&event_subs);

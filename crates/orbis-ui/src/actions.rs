@@ -65,10 +65,11 @@ impl OrbisApp {
         self.reset_active_history_session();
         let pos = pos.min(valid_ids.len() - 1) as u64;
         let shuffle_seed = self.session.shuffle.then(fresh_shuffle_seed);
-        self.queue_cmd(OrbisCommand::ReplaceQueue { fill: QueueFill::Ids { ids: valid_ids, pos, shuffle_seed }, autoplay: true, start_sec: 0.0 });
+        self.queue_cmd(OrbisCommand::ReplaceQueue { fill: QueueFill::Ids { ids: valid_ids, pos, shuffle_seed }, autoplay: true, start_sec: 0.0 }, |app| {
+            app.load_current(true, 0.0);
+        });
         self.session.source = source.into();
         self.session.mix_key = mix;
-        self.load_current(true, 0.0);
     }
 
     pub fn start_shuffled_queue(&mut self, ids: Vec<String>, source: impl Into<String>, mix: Option<String>) {
@@ -81,14 +82,12 @@ impl OrbisApp {
         let seed = fresh_shuffle_seed();
         let anchor = seed % valid_ids.len() as u64;
         self.session.shuffle = true;
-        self.queue_cmd(OrbisCommand::ReplaceQueue {
-            fill: QueueFill::Ids { ids: valid_ids, pos: anchor, shuffle_seed: Some(seed) },
-            autoplay: true,
-            start_sec: 0.0,
-        });
+        self.queue_cmd(
+            OrbisCommand::ReplaceQueue { fill: QueueFill::Ids { ids: valid_ids, pos: anchor, shuffle_seed: Some(seed) }, autoplay: true, start_sec: 0.0 },
+            |app| app.load_current(true, 0.0),
+        );
         self.session.source = source.into();
         self.session.mix_key = mix;
-        self.load_current(true, 0.0);
     }
 
     pub fn start_track_from_shelf(&mut self, id: &str) {
@@ -125,18 +124,15 @@ impl OrbisApp {
         self.sync_active_history_progress(automatic);
         self.reset_active_history_session();
         if automatic && next >= len && self.session.repeat == RepeatMode::Off {
-            if self.try_auto_orbit_radio() {
-                return;
-            }
-            self.audio.set_playing(false);
-            self.seek_to(0.0);
+            self.end_of_queue();
             return;
         }
-        self.queue_cmd(OrbisCommand::QueueJump { slot: next.rem_euclid(len) as u64, autoplay: true });
-        self.load_current(true, 0.0);
-        if !automatic {
-            self.follow_sleep_timer_track();
-        }
+        self.queue_cmd(OrbisCommand::QueueJump { slot: next.rem_euclid(len) as u64, autoplay: true }, move |app| {
+            app.load_current(true, 0.0);
+            if !automatic {
+                app.follow_sleep_timer_track();
+            }
+        });
     }
 
     pub fn seek_to(&mut self, sec: f64) {
@@ -171,11 +167,11 @@ impl OrbisApp {
         let loc = self.session.locale;
         if let Some(pos) = self.session.liked.iter().position(|x| x == id) {
             self.session.liked.remove(pos);
-            let _ = self.audio.send(OrbisCommand::SetCuration { track_id: id.into(), state: orbis_types::CurationState::Standard });
+            self.audio.dispatch(OrbisCommand::SetCuration { track_id: id.into(), state: orbis_types::CurationState::Standard });
             self.notify_toast(t(loc, "toast.fav_removed"));
         } else {
             self.session.liked.push(id.to_string());
-            let _ = self.audio.send(OrbisCommand::SetCuration { track_id: id.into(), state: orbis_types::CurationState::Favorite });
+            self.audio.dispatch(OrbisCommand::SetCuration { track_id: id.into(), state: orbis_types::CurationState::Favorite });
             self.toast_success(t(loc, "toast.fav_added"));
         }
         self.liked_rev = self.liked_rev.wrapping_add(1);

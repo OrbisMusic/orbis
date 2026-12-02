@@ -62,23 +62,28 @@ impl OrbisApp {
             return;
         };
         let attached = !currently_in;
+        let cmd = OrbisCommand::SetTrackTag { track_id: track_id.to_string(), tag: tag_name.clone(), attached };
+        let write = StoreWrite::TrackTag { track: track_id.to_string(), tag: tag_name.clone(), on: attached };
+        let done = move |app: &mut OrbisApp| {
+            app.refresh_user_tags();
+            if attached {
+                app.toast_success(tf(loc, "mytags.toast_tagged", &[("name", &tag_name)]));
+            } else {
+                app.notify_toast(tf(loc, "mytags.toast_untagged", &[("name", &tag_name)]));
+            }
+        };
         if self.remote_bridge.is_remote_client() {
-            if let Err(err) = self.writes.write(StoreWrite::TrackTag { track: track_id.to_string(), tag: tag_name.clone(), on: attached }) {
+            if let Err(err) = self.writes.write(write) {
                 self.toast_error(err.to_string());
                 return;
             }
-            self.remote_bridge.send_async(OrbisCommand::SetTrackTag { track_id: track_id.to_string(), tag: tag_name.clone(), attached });
-        } else if let OrbisResponse::Error { message, .. } =
-            self.audio.send(OrbisCommand::SetTrackTag { track_id: track_id.to_string(), tag: tag_name.clone(), attached })
-        {
-            self.toast_error(message);
-            return;
-        }
-        self.refresh_user_tags();
-        if attached {
-            self.toast_success(tf(loc, "mytags.toast_tagged", &[("name", &tag_name)]));
+            self.remote_bridge.send_async(cmd);
+            done(self);
         } else {
-            self.notify_toast(tf(loc, "mytags.toast_untagged", &[("name", &tag_name)]));
+            self.audio.request(cmd, move |app, r, _| match r {
+                OrbisResponse::Error { message, .. } => app.toast_error(message),
+                _ => done(app),
+            });
         }
     }
 

@@ -246,8 +246,12 @@ impl OrbisApp {
                         store_window(&sink, start, ids)
                     }
                 });
-            } else if let OrbisResponse::QueueWindow { start, ids } = self.audio.send(cmd) {
-                store_window(&sink, start, ids);
+            } else {
+                self.audio.request(cmd, move |_, r, _| {
+                    if let OrbisResponse::QueueWindow { start, ids } = r {
+                        store_window(&sink, start, ids);
+                    }
+                });
             }
         }
     }
@@ -295,16 +299,18 @@ impl OrbisApp {
         if self.remote_bridge.is_remote_client() {
             self.remote_bridge.send_async(cmd);
         } else {
-            let _ = self.audio.send(cmd);
+            self.audio.dispatch(cmd);
         }
         self.toast_success(tf(self.session.locale, "toast.deck_switched", &[("name", deck_id)]));
     }
 
     pub fn refresh_lens(&mut self) {
         let criteria = self.engine_ui.lens_criteria.clone();
-        if let OrbisResponse::Lens(res) = self.audio.send(OrbisCommand::QueryLens { criteria }) {
-            self.engine_ui.lens_result = Some(res);
-        }
+        self.audio.request(OrbisCommand::QueryLens { criteria }, |app, r, _| {
+            if let OrbisResponse::Lens(res) = r {
+                app.engine_ui.lens_result = Some(res);
+            }
+        });
     }
 
     /// Cmd+K queries the engine after `SEARCH_DEBOUNCE_MS` of quiet typing; clearing the box is immediate.
@@ -334,15 +340,19 @@ impl OrbisApp {
             self.engine_ui.search_hits.clear();
             return;
         }
-        if let OrbisResponse::Search(hits) = self.audio.send(OrbisCommand::Search { query: q, limit: 12 }) {
-            self.engine_ui.search_hits = hits;
-        }
+        self.audio.request(OrbisCommand::Search { query: q, limit: 12 }, |app, r, _| {
+            if let OrbisResponse::Search(hits) = r {
+                app.engine_ui.search_hits = hits;
+            }
+        });
     }
 
     pub fn refresh_editions(&mut self, cluster_key: Option<String>) {
-        if let OrbisResponse::Editions(eds) = self.audio.send(OrbisCommand::ListEditions { cluster_key }) {
-            self.engine_ui.editions_cache = eds;
-        }
+        self.audio.request(OrbisCommand::ListEditions { cluster_key }, |app, r, _| {
+            if let OrbisResponse::Editions(eds) = r {
+                app.engine_ui.editions_cache = eds;
+            }
+        });
     }
 }
 

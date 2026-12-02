@@ -20,53 +20,77 @@ impl UiIpcCache {
         *self = Self::default();
     }
 
+    // Each read asks the core once and holds an empty answer until the real one lands (and redraws); a keyed answer
+    // is kept only while the view still shows that key.
+
     pub fn bookmarks(&mut self, audio: &CoreAudioFacade) -> Vec<LensBookmark> {
-        self.bookmarks
-            .get_or_insert_with(|| match audio.send(OrbisCommand::ListLensBookmarks) {
-                OrbisResponse::Bookmarks(l) => l,
-                _ => Vec::new(),
-            })
-            .clone()
+        if self.bookmarks.is_none() {
+            self.bookmarks = Some(Vec::new());
+            audio.request(OrbisCommand::ListLensBookmarks, |app, r, _| {
+                if let OrbisResponse::Bookmarks(l) = r {
+                    app.engine_ui.ipc_cache.borrow_mut().bookmarks = Some(l);
+                }
+            });
+        }
+        self.bookmarks.clone().unwrap_or_default()
     }
 
     pub fn user_tags(&mut self, audio: &CoreAudioFacade) -> Vec<FacetBucket> {
-        self.user_tags
-            .get_or_insert_with(|| match audio.send(OrbisCommand::ListUserTags) {
-                OrbisResponse::Tags(l) => l,
-                _ => Vec::new(),
-            })
-            .clone()
+        if self.user_tags.is_none() {
+            self.user_tags = Some(Vec::new());
+            audio.request(OrbisCommand::ListUserTags, |app, r, _| {
+                if let OrbisResponse::Tags(l) = r {
+                    app.engine_ui.ipc_cache.borrow_mut().user_tags = Some(l);
+                }
+            });
+        }
+        self.user_tags.clone().unwrap_or_default()
     }
 
     pub fn track_tags(&mut self, audio: &CoreAudioFacade, track_id: &str) -> Vec<String> {
         if self.track_tags.as_ref().is_none_or(|(k, _)| k != track_id) {
-            let list = match audio.send(OrbisCommand::ListTrackTags { track_id: track_id.to_string() }) {
-                OrbisResponse::TrackTags(t) => t,
-                _ => Vec::new(),
-            };
-            self.track_tags = Some((track_id.to_string(), list));
+            self.track_tags = Some((track_id.to_string(), Vec::new()));
+            let key = track_id.to_string();
+            audio.request(OrbisCommand::ListTrackTags { track_id: key.clone() }, move |app, r, _| {
+                let mut cache = app.engine_ui.ipc_cache.borrow_mut();
+                if let OrbisResponse::TrackTags(t) = r
+                    && cache.track_tags.as_ref().is_some_and(|(k, _)| *k == key)
+                {
+                    cache.track_tags = Some((key, t));
+                }
+            });
         }
         self.track_tags.as_ref().map(|(_, v)| v.clone()).unwrap_or_default()
     }
 
     pub fn album_graph(&mut self, audio: &CoreAudioFacade, key: &str, track_ids: &[String]) -> AlbumGraphDetails {
         if self.album_graph.as_ref().is_none_or(|(k, _)| k != key) {
-            let g = match audio.send(OrbisCommand::GetAlbumGraph { track_ids: track_ids.to_vec() }) {
-                OrbisResponse::AlbumGraph(d) => d,
-                _ => AlbumGraphDetails::default(),
-            };
-            self.album_graph = Some((key.to_string(), g));
+            self.album_graph = Some((key.to_string(), AlbumGraphDetails::default()));
+            let key = key.to_string();
+            audio.request(OrbisCommand::GetAlbumGraph { track_ids: track_ids.to_vec() }, move |app, r, _| {
+                let mut cache = app.engine_ui.ipc_cache.borrow_mut();
+                if let OrbisResponse::AlbumGraph(d) = r
+                    && cache.album_graph.as_ref().is_some_and(|(k, _)| *k == key)
+                {
+                    cache.album_graph = Some((key, d));
+                }
+            });
         }
         self.album_graph.as_ref().map(|(_, g)| g.clone()).unwrap_or_default()
     }
 
     pub fn album_editions(&mut self, audio: &CoreAudioFacade, cluster_key: &str) -> Vec<AlbumEdition> {
         if self.album_editions.as_ref().is_none_or(|(k, _)| k != cluster_key) {
-            let eds = match audio.send(OrbisCommand::ListEditions { cluster_key: Some(cluster_key.to_string()) }) {
-                OrbisResponse::Editions(l) => l,
-                _ => Vec::new(),
-            };
-            self.album_editions = Some((cluster_key.to_string(), eds));
+            self.album_editions = Some((cluster_key.to_string(), Vec::new()));
+            let key = cluster_key.to_string();
+            audio.request(OrbisCommand::ListEditions { cluster_key: Some(key.clone()) }, move |app, r, _| {
+                let mut cache = app.engine_ui.ipc_cache.borrow_mut();
+                if let OrbisResponse::Editions(l) = r
+                    && cache.album_editions.as_ref().is_some_and(|(k, _)| *k == key)
+                {
+                    cache.album_editions = Some((key, l));
+                }
+            });
         }
         self.album_editions.as_ref().map(|(_, e)| e.clone()).unwrap_or_default()
     }
@@ -83,21 +107,24 @@ impl OrbisApp {
     pub fn save_current_lens_bookmark(&mut self) {
         let name = suggest_bookmark_name(&self.engine_ui.lens_criteria, self.session.locale);
         let criteria = self.engine_ui.lens_criteria.clone();
-        if let OrbisResponse::Bookmarks(list) = self.audio.send(OrbisCommand::SaveLensBookmark { name: name.clone(), criteria }) {
-            self.engine_ui.ipc_cache.borrow_mut().bookmarks = Some(list);
-            self.toast_success(tf(self.session.locale, "lens.toast_bookmark_saved", &[("name", &name)]));
-        }
+        self.audio.request(OrbisCommand::SaveLensBookmark { name: name.clone(), criteria }, move |app, r, _| {
+            if let OrbisResponse::Bookmarks(list) = r {
+                app.engine_ui.ipc_cache.borrow_mut().bookmarks = Some(list);
+                app.toast_success(tf(app.session.locale, "lens.toast_bookmark_saved", &[("name", &name)]));
+            }
+        });
     }
 
     pub fn toggle_track_user_tag(&mut self, track_id: &str, tag: &str, currently_attached: bool) {
-        if let OrbisResponse::TrackTags(list) =
-            self.audio.send(OrbisCommand::SetTrackTag { track_id: track_id.to_string(), tag: tag.to_string(), attached: !currently_attached })
-        {
-            let mut cache = self.engine_ui.ipc_cache.borrow_mut();
-            cache.track_tags = Some((track_id.to_string(), list));
-            cache.user_tags = None;
-        }
-        self.refresh_user_tags();
+        let id = track_id.to_string();
+        self.audio.request(OrbisCommand::SetTrackTag { track_id: id.clone(), tag: tag.to_string(), attached: !currently_attached }, |app, r, _| {
+            if let OrbisResponse::TrackTags(list) = r {
+                let mut cache = app.engine_ui.ipc_cache.borrow_mut();
+                cache.track_tags = Some((id, list));
+                cache.user_tags = None;
+            }
+            app.refresh_user_tags();
+        });
         let key = if currently_attached { "lens.toast_tag_removed" } else { "lens.toast_tag_added" };
         self.notify_toast(tf(self.session.locale, key, &[("tag", tag)]));
     }

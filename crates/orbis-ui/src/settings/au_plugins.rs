@@ -15,44 +15,51 @@ use std::time::Duration;
 
 impl OrbisApp {
     /// Sends the edited chain to the engine, persists it, and polls until every slot settles.
-    fn apply_au_chain(&mut self, chain: AuChainConfig, cx: &mut Context<'_, OrbisApp>) {
+    fn apply_au_chain(&mut self, chain: AuChainConfig) {
         let chain = chain.sanitized();
-        match self.audio.set_au_chain(chain.clone()) {
+        self.audio.set_au_chain(chain.clone(), move |app, res, cx| match res {
             Ok(status) => {
-                self.session.au_chain = chain;
-                self.engine_ui.au_status = status;
-                self.persist();
+                app.session.au_chain = chain;
+                app.engine_ui.au_status = status;
+                app.persist();
                 Self::poll_au_status(cx);
             }
-            Err(msg) => self.toast_error(msg),
-        }
+            Err(msg) => app.toast_error(msg),
+        });
     }
 
     /// Plugins load on an engine thread; refresh their status until each is loaded or failed.
     pub(crate) fn poll_au_status(cx: &mut Context<'_, OrbisApp>) {
+        Self::poll_au_status_left(40, cx);
+    }
+
+    /// One poll every 250 ms; the next is scheduled from the answer, at most `left` more times.
+    fn poll_au_status_left(left: u32, cx: &mut Context<'_, OrbisApp>) {
+        if left == 0 {
+            return;
+        }
         cx.spawn(async move |this, cx| {
-            for _ in 0..40 {
-                cx.background_executor().timer(Duration::from_millis(250)).await;
-                let settled = this.update(cx, |app, cx| {
-                    let Some((_, status)) = app.audio.capture_au_chain(true) else { return true };
+            cx.background_executor().timer(Duration::from_millis(250)).await;
+            let _ = this.update(cx, |app, _| {
+                app.audio.capture_au_chain(true, move |app, cap, cx| {
+                    let Some((_, status)) = cap else { return };
                     let settled =
                         app.session.au_chain.slots.iter().all(|s| status.iter().any(|st| st.slot_id == s.slot_id && (st.loaded || st.error.is_some())));
                     app.engine_ui.au_status = status;
                     cx.notify();
-                    settled
+                    if !settled {
+                        Self::poll_au_status_left(left - 1, cx);
+                    }
                 });
-                if settled.unwrap_or(true) {
-                    break;
-                }
-            }
+            });
         })
         .detach();
     }
 
-    pub(self) fn edit_au_chain(&mut self, cx: &mut Context<'_, OrbisApp>, f: impl FnOnce(&mut AuChainConfig)) {
+    pub(self) fn edit_au_chain(&mut self, f: impl FnOnce(&mut AuChainConfig)) {
         let mut chain = self.session.au_chain.clone();
         f(&mut chain);
-        self.apply_au_chain(chain, cx);
+        self.apply_au_chain(chain);
     }
 }
 
@@ -60,7 +67,7 @@ pub(super) fn render_au_card(app: &OrbisApp, p: Palette, cx: &mut Context<'_, Or
     let loc = app.session.locale;
     let chain = &app.session.au_chain;
     let remote = app.remote_bridge.is_remote_client();
-    let toggle = toggle_switch("au-enable", chain.enabled, p, |a, cx| a.edit_au_chain(cx, |c| c.enabled = !c.enabled), cx);
+    let toggle = toggle_switch("au-enable", chain.enabled, p, |a, _| a.edit_au_chain(|c| c.enabled = !c.enabled), cx);
     let header = div()
         .w_full()
         .flex()
@@ -118,7 +125,7 @@ pub(super) fn render_au_card(app: &OrbisApp, p: Palette, cx: &mut Context<'_, Or
                                 this.engine_ui.au_picker_open = !this.engine_ui.au_picker_open;
                                 // Rescan on every open so plugins installed while Orbis runs show up.
                                 if this.engine_ui.au_picker_open {
-                                    this.engine_ui.au_plugins = Some(this.audio.au_plugins());
+                                    this.audio.au_plugins(|app, list, _| app.engine_ui.au_plugins = Some(list));
                                 }
                                 cx.notify();
                             }))

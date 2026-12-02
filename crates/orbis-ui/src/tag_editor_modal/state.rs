@@ -75,17 +75,18 @@ impl OrbisApp {
             }
             return;
         };
-        let resp = self.audio.send(OrbisCommand::StageTagEdits { patches: vec![patch], dry_run: true });
-        if let Some(ref mut e) = self.engine_ui.tag_editor {
-            match resp {
-                OrbisResponse::TagPreview { diffs, .. } => {
-                    e.preview_diffs = diffs;
-                    e.error = None;
+        self.audio.request(OrbisCommand::StageTagEdits { patches: vec![patch], dry_run: true }, |app, resp, _| {
+            if let Some(ref mut e) = app.engine_ui.tag_editor {
+                match resp {
+                    OrbisResponse::TagPreview { diffs, .. } => {
+                        e.preview_diffs = diffs;
+                        e.error = None;
+                    }
+                    OrbisResponse::Error { message, .. } => e.error = Some(message),
+                    _ => {}
                 }
-                OrbisResponse::Error { message, .. } => e.error = Some(message),
-                _ => {}
             }
-        }
+        });
     }
 
     pub fn apply_tag_edits(&mut self) {
@@ -96,11 +97,11 @@ impl OrbisApp {
             self.notify_toast(t(loc, "tags.no_changes"));
             return;
         };
-        match self.audio.send(OrbisCommand::StageTagEdits { patches: vec![patch.clone()], dry_run: false }) {
+        self.audio.request(OrbisCommand::StageTagEdits { patches: vec![patch.clone()], dry_run: false }, move |app, resp, _| match resp {
             OrbisResponse::TagPreview { applied: true, .. } => {
                 let mut saved = true;
-                if let Some(&idx) = self.track_index.get(&patch.track_id)
-                    && let Some(tr) = std::sync::Arc::make_mut(&mut self.tracks).get_mut(idx)
+                if let Some(&idx) = app.track_index.get(&patch.track_id)
+                    && let Some(tr) = std::sync::Arc::make_mut(&mut app.tracks).get_mut(idx)
                 {
                     if let Some(v) = patch.title {
                         tr.title = v;
@@ -114,25 +115,25 @@ impl OrbisApp {
                     if let Some(v) = patch.genre {
                         tr.genre = v;
                     }
-                    saved = self.writes.write(orbis_types::StoreWrite::UserTracks(vec![tr.clone()])).is_ok();
+                    saved = app.writes.write(orbis_types::StoreWrite::UserTracks(vec![tr.clone()])).is_ok();
                 }
-                self.tracks_rev = self.tracks_rev.wrapping_add(1);
-                self.engine_ui.tag_editor = None;
-                self.close_modal();
+                app.tracks_rev = app.tracks_rev.wrapping_add(1);
+                app.engine_ui.tag_editor = None;
+                app.close_modal();
                 // The file tags are written either way; only the library copy failed to save.
                 if saved {
-                    self.toast_success(t(loc, "tags.applied_toast"));
+                    app.toast_success(t(loc, "tags.applied_toast"));
                 } else {
-                    self.toast_error(t(loc, "toast.meta_tag_persist_failed"));
+                    app.toast_error(t(loc, "toast.meta_tag_persist_failed"));
                 }
             }
             OrbisResponse::Error { message, .. } => {
-                if let Some(ref mut e) = self.engine_ui.tag_editor {
+                if let Some(ref mut e) = app.engine_ui.tag_editor {
                     e.error = Some(message.clone());
                 }
-                self.toast_error(message);
+                app.toast_error(message);
             }
             _ => {}
-        }
+        });
     }
 }

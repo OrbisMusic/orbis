@@ -425,7 +425,7 @@ impl OrbisApp {
                 self.start_orbit_radio_from(&seed);
             }
             OrbisCommand::SwitchEdition { cluster_key, edition_label } => {
-                let _ = self.audio.send(OrbisCommand::SwitchEdition { cluster_key, edition_label: edition_label.clone() });
+                self.audio.dispatch(OrbisCommand::SwitchEdition { cluster_key, edition_label: edition_label.clone() });
                 self.toast_success(i18n::tf(self.session.locale, "toast.edition_switched", &[("name", &edition_label)]));
             }
             OrbisCommand::SwitchDeck { deck_id } => self.switch_deck(&deck_id),

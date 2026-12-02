@@ -36,7 +36,7 @@ pub(super) fn render_edition_pills(app: &OrbisApp, cluster_key: &str, p: Palette
                 .hover(|s| s.border_color(rgba(0xffffffcc)))
                 .child(format!("{}{dr}", ed.edition_label))
                 .on_click(cx.listener(move |this, _, _, cx| {
-                    let _ = this.audio.send(OrbisCommand::SwitchEdition { cluster_key: ck.clone(), edition_label: lbl.clone() });
+                    this.audio.dispatch(OrbisCommand::SwitchEdition { cluster_key: ck.clone(), edition_label: lbl.clone() });
                     this.engine_ui.ipc_cache.borrow_mut().album_editions = None;
                     this.toast_success(tf(this.session.locale, "toast.edition_switched", &[("name", &lbl)]));
                     cx.notify();

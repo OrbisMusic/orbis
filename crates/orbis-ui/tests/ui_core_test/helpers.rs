@@ -62,14 +62,14 @@ pub(super) fn sample_tracks(dir: &std::path::Path) -> Vec<Track> {
 
 pub(super) fn replace(facade: &CoreAudioFacade, ids: &[&str], pos: u64, autoplay: bool) -> orbis_types::CoreSnapshot {
     let ids = ids.iter().map(|s| s.to_string()).collect();
-    match facade.send(OrbisCommand::ReplaceQueue { fill: QueueFill::Ids { ids, pos, shuffle_seed: None }, autoplay, start_sec: 0.0 }) {
+    match facade.handle().send_blocking(OrbisCommand::ReplaceQueue { fill: QueueFill::Ids { ids, pos, shuffle_seed: None }, autoplay, start_sec: 0.0 }) {
         OrbisResponse::Snapshot(s) => s,
         other => panic!("expected a snapshot, got {other:?}"),
     }
 }
 
 pub(super) fn snap(facade: &CoreAudioFacade, cmd: OrbisCommand) -> orbis_types::CoreSnapshot {
-    match facade.send(cmd) {
+    match facade.handle().send_blocking(cmd) {
         OrbisResponse::Snapshot(s) => s,
         other => panic!("expected a snapshot, got {other:?}"),
     }

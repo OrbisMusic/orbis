@@ -31,7 +31,7 @@ pub(super) fn render_gear_card(app: &OrbisApp, p: Palette, cx: &mut Context<'_, 
                         a.remote_bridge.send_async(orbis_types::OrbisCommand::ApplyGearProfile { profile_id: pid_click.clone() });
                     } else {
                         let dev = a.audio.current_target().uid;
-                        let _ = a.audio.select_target(&dev, a.exclusive_mode, delay);
+                        a.audio.select_target(&dev, a.exclusive_mode, delay, |_, _, _| {});
                         let merged = if cfg.is_identity() { cfg.clone() } else { a.session.dsp.with_eq_preset(cfg.clone()) };
                         a.apply_dsp(merged);
                     }
@@ -76,6 +76,6 @@ pub(super) fn set_resync(app: &mut OrbisApp, ms: u16) {
     if app.remote_bridge.is_remote_client() {
         app.remote_bridge.send_async(orbis_types::OrbisCommand::SelectTarget { uid, exclusive: app.exclusive_mode, resync_delay_ms: ms });
     } else {
-        let _ = app.audio.select_target(&uid, app.exclusive_mode, ms);
+        app.audio.select_target(&uid, app.exclusive_mode, ms, |_, _, _| {});
     }
 }

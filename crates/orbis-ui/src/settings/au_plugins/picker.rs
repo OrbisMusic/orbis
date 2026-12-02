@@ -56,7 +56,7 @@ pub(super) fn render_picker(app: &OrbisApp, p: Palette, cx: &mut Context<'_, Orb
                     .on_click(cx.listener(move |this, _, _, cx| {
                         let pl = pl.clone();
                         this.engine_ui.au_picker_open = false;
-                        this.edit_au_chain(cx, |c| {
+                        this.edit_au_chain(|c| {
                             let slot_id = c.fresh_slot_id();
                             // Adding the first plugin is an explicit request to hear it.
                             if c.slots.is_empty() {

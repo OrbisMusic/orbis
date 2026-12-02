@@ -63,13 +63,19 @@ impl OrbisApp {
                     return;
                 }
                 match outcome {
-                    Ok(Ok(path)) => match app.audio.preview_file(&path) {
-                        Ok(()) => app.search_view.preview = PreviewStatus::Playing { id, title, artist },
-                        Err(err) => {
-                            app.search_view.preview = PreviewStatus::Idle;
-                            app.toast_error(err);
+                    Ok(Ok(path)) => app.audio.preview_file(&path, move |app, res, _| {
+                        // Stopped or replaced while the core loaded it.
+                        if app.search_view.preview_gen != pv_gen {
+                            return;
                         }
-                    },
+                        match res {
+                            Ok(()) => app.search_view.preview = PreviewStatus::Playing { id, title, artist },
+                            Err(err) => {
+                                app.search_view.preview = PreviewStatus::Idle;
+                                app.toast_error(err);
+                            }
+                        }
+                    }),
                     Ok(Err(err)) => {
                         app.search_view.preview = PreviewStatus::Idle;
                         app.toast_error(err);
@@ -196,7 +202,7 @@ impl OrbisApp {
                             let remote_only = app.remote_bridge.is_remote_client();
                             let db_saved = app.writes.write(orbis_types::StoreWrite::UserTracks(vec![track.clone()]));
                             if !remote_only {
-                                let _ = app.audio.send(OrbisCommand::IngestTracks { tracks: vec![track.clone()], append_to_queue: false });
+                                app.audio.dispatch(OrbisCommand::IngestTracks { tracks: vec![track.clone()], append_to_queue: false });
                             }
                             if !app.track_index.contains_key(&track.id) {
                                 app.track_index.insert(track.id.clone(), app.tracks.len());

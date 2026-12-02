@@ -90,7 +90,9 @@ fn core_facade_drives_queue_editions_lens_search_decks_and_dop_interlock() {
 
     // 1. SetQueue & EnqueueNext policy preserves currently playing slot.
     replace(&facade, &["tr-flac"], 0, true);
-    if let OrbisResponse::Snapshot(snap) = facade.send(OrbisCommand::PlayTrack { track_id: "tr-dsd".into(), policy: PlaybackPolicy::EnqueueNext }) {
+    if let OrbisResponse::Snapshot(snap) =
+        facade.handle().send_blocking(OrbisCommand::PlayTrack { track_id: "tr-dsd".into(), policy: PlaybackPolicy::EnqueueNext })
+    {
         assert_eq!((snap.queue_len, snap.upcoming.clone()), (2, vec!["tr-dsd".to_string()]));
         assert_eq!(snap.slot, 0);
     } else {
@@ -99,31 +101,33 @@ fn core_facade_drives_queue_editions_lens_search_decks_and_dop_interlock() {
 
     // 2. Hardware-safe DoP interlock blocks software volume & non-identity DSP on DSD Fixed mode.
     replace(&facade, &["tr-dsd"], 0, false);
-    let _ = facade.send(OrbisCommand::SetVolumeMode { mode: VolumeMode::Fixed });
+    let _ = facade.handle().send_blocking(OrbisCommand::SetVolumeMode { mode: VolumeMode::Fixed });
     assert!(matches!(
-        facade.send(OrbisCommand::SetVolume { volume: 40 }),
+        facade.handle().send_blocking(OrbisCommand::SetVolume { volume: 40 }),
         OrbisResponse::Error { ref code, .. } if code == "dop_volume_locked"
     ));
     assert!(matches!(
-        facade.send(OrbisCommand::ApplyDsp { config: DspConfig::warm_late_night() }),
+        facade.handle().send_blocking(OrbisCommand::ApplyDsp { config: DspConfig::warm_late_night() }),
         OrbisResponse::Error { ref code, .. } if code == "dop_dsp_locked"
     ));
 
     // 3. SeaQuery Lens & Tantivy Search work through CoreAudioFacade.
-    let lens = facade.send(OrbisCommand::QueryLens { criteria: LensCriteria { include_formats: vec!["FLAC".into()], limit: 20, ..Default::default() } });
+    let lens = facade.handle().send_blocking(OrbisCommand::QueryLens {
+        criteria: LensCriteria { include_formats: vec!["FLAC".into()], limit: 20, ..Default::default() },
+    });
     assert!(matches!(lens, OrbisResponse::Lens(r) if r.total_tracks >= 1));
 
-    let search = facade.send(OrbisCommand::Search { query: "Miles".into(), limit: 10 });
+    let search = facade.handle().send_blocking(OrbisCommand::Search { query: "Miles".into(), limit: 10 });
     assert!(matches!(search, OrbisResponse::Search(hits) if !hits.is_empty()));
 
     // 4. Editions listing + Deck switching & safe reset.
-    assert!(matches!(facade.send(OrbisCommand::ListEditions { cluster_key: None }), OrbisResponse::Editions(_)));
+    assert!(matches!(facade.handle().send_blocking(OrbisCommand::ListEditions { cluster_key: None }), OrbisResponse::Editions(_)));
     assert!(matches!(
-        facade.send(OrbisCommand::SwitchDeck { deck_id: "analog-vu-rack".into() }),
+        facade.handle().send_blocking(OrbisCommand::SwitchDeck { deck_id: "analog-vu-rack".into() }),
         OrbisResponse::Snapshot(s) if s.active_deck == "analog-vu-rack"
     ));
     assert!(matches!(
-        facade.send(OrbisCommand::ResetDeckSafe),
+        facade.handle().send_blocking(OrbisCommand::ResetDeckSafe),
         OrbisResponse::Snapshot(s) if s.active_deck == "studio-reference"
     ));
 

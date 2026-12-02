@@ -151,17 +151,19 @@ impl OrbisApp {
 
     fn refresh_spotlight(&mut self) {
         let query = self.spotlight.query.trim().to_string();
-        let OrbisResponse::Search(hits) = self.audio.send(OrbisCommand::Search { query, limit: MAX_HITS * 2 }) else { return };
-        let mut seen = std::collections::HashSet::new();
-        self.spotlight.hits = hits
-            .into_iter()
-            .filter(|h| matches!(h.kind, SearchHitKind::Track | SearchHitKind::Credit))
-            .map(|h| h.id)
-            .filter(|id| self.track_index.contains_key(id) && seen.insert(id.clone()))
-            .take(MAX_HITS)
-            .collect();
-        self.spotlight.sel = 0;
-        self.spotlight.searched = true;
+        self.audio.request(OrbisCommand::Search { query, limit: MAX_HITS * 2 }, |app, r, _| {
+            let OrbisResponse::Search(hits) = r else { return };
+            let mut seen = std::collections::HashSet::new();
+            app.spotlight.hits = hits
+                .into_iter()
+                .filter(|h| matches!(h.kind, SearchHitKind::Track | SearchHitKind::Credit))
+                .map(|h| h.id)
+                .filter(|id| app.track_index.contains_key(id) && seen.insert(id.clone()))
+                .take(MAX_HITS)
+                .collect();
+            app.spotlight.sel = 0;
+            app.spotlight.searched = true;
+        });
     }
 }
 

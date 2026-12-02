@@ -51,10 +51,14 @@ impl OrbisApp {
         let cmd = OrbisCommand::AiSetVolume { volume: vol.min(100) };
         if self.remote_bridge.is_remote_client() {
             self.remote_bridge.send_async(cmd);
-        } else if let OrbisResponse::Snapshot(snap) = self.audio.send(cmd) {
-            self.session.volume = snap.volume;
-            self.sync_radio_volume();
-            self.mark_persist_dirty();
+        } else {
+            self.audio.request(cmd, |app, r, _| {
+                if let OrbisResponse::Snapshot(snap) = r {
+                    app.session.volume = snap.volume;
+                    app.sync_radio_volume();
+                    app.mark_persist_dirty();
+                }
+            });
         }
     }
 

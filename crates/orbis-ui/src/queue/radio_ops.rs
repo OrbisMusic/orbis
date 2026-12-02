@@ -17,33 +17,42 @@ impl OrbisApp {
     pub fn queue_orbit_radio_batch(&mut self, count: usize) {
         self.queue_ui.close_menus();
         let before = self.queue.len;
-        self.queue_edit(QueueEdit::AppendRadio { count: count as u64 });
-        let added = self.queue.len.saturating_sub(before);
-        if added == 0 && !self.remote_bridge.is_remote_client() {
-            self.notify_toast(t(self.session.locale, "queue.toast_radio_empty"));
-            return;
-        }
-        if before == 0 {
-            self.session.source = "Orbit Radio".into();
-        }
-        // A remote host's answer arrives later, so its count is the one asked for.
-        let n = if self.remote_bridge.is_remote_client() { count as u64 } else { added }.to_string();
-        self.toast_success(tf(self.session.locale, "queue.toast_radio_added", &[("n", &n)]));
+        self.queue_edit_then(QueueEdit::AppendRadio { count: count as u64 }, move |app| {
+            let added = app.queue.len.saturating_sub(before);
+            if added == 0 && !app.remote_bridge.is_remote_client() {
+                app.notify_toast(t(app.session.locale, "queue.toast_radio_empty"));
+                return;
+            }
+            if before == 0 {
+                app.session.source = "Orbit Radio".into();
+            }
+            // A remote host's answer arrives later, so its count is the one asked for.
+            let n = if app.remote_bridge.is_remote_client() { count as u64 } else { added }.to_string();
+            app.toast_success(tf(app.session.locale, "queue.toast_radio_added", &[("n", &n)]));
+        });
     }
 
-    /// End of the queue with Orbit Radio on: five picks, then the first of them plays.
-    pub fn try_auto_orbit_radio(&mut self) -> bool {
+    /// End of the queue: with Orbit Radio on, five picks and the first of them plays; otherwise (or with no picks)
+    /// playback stops at the start of the last track.
+    pub fn end_of_queue(&mut self) {
+        let stop = |app: &mut OrbisApp| {
+            app.audio.set_playing(false);
+            app.seek_to(0.0);
+        };
         if !self.session.orbit_radio {
-            return false;
+            stop(self);
+            return;
         }
         let next_slot = self.queue.len;
-        self.queue_cmd(OrbisCommand::QueueEdit { edit: QueueEdit::AppendRadio { count: 5 } });
-        if self.queue.len <= next_slot {
-            return false;
-        }
-        self.queue_cmd(OrbisCommand::QueueJump { slot: next_slot, autoplay: true });
-        self.session.source = "Orbit Radio".into();
-        self.load_current(true, 0.0);
-        true
+        self.queue_cmd(OrbisCommand::QueueEdit { edit: QueueEdit::AppendRadio { count: 5 } }, move |app| {
+            if app.queue.len <= next_slot {
+                stop(app);
+                return;
+            }
+            app.queue_cmd(OrbisCommand::QueueJump { slot: next_slot, autoplay: true }, |app| {
+                app.session.source = "Orbit Radio".into();
+                app.load_current(true, 0.0);
+            });
+        });
     }
 }

@@ -39,27 +39,35 @@ impl OrbisApp {
         let history_view = HistoryViewState::from_existing(&session.play_history);
 
         let mut audio = CoreAudioFacade::from_handle(remote_bridge.core_handle(), is_remote);
+        audio.bind_ui(cx);
         if !is_remote {
             audio.sync_dsp(session.dsp.clone(), session.volume_mode, session.volume, session.muted);
             // Nothing is queued yet, so the DoP interlock cannot refuse the saved chain here.
             if !session.au_chain.slots.is_empty() {
-                let _ = audio.set_au_chain(session.au_chain.clone());
+                audio.dispatch(orbis_types::OrbisCommand::SetAuChain { chain: session.au_chain.clone() });
             }
         }
         // The core restored its own queue; show it, and resume the current track where it was left.
-        let mut queue = crate::queue::view::QueueView::default();
-        if !is_remote && let orbis_types::OrbisResponse::Snapshot(s) = audio.send(orbis_types::OrbisCommand::GetSnapshot) {
-            if s.queue_len > 0
-                && let orbis_types::OrbisResponse::Snapshot(s) = audio.send(orbis_types::OrbisCommand::QueueJump { slot: s.slot as u64, autoplay: false })
-            {
-                audio.apply_snapshot(&s);
-                queue.apply(&s);
-                if session.elapsed > 0.0 {
-                    audio.seek(session.elapsed);
+        let queue = crate::queue::view::QueueView::default();
+        if !is_remote {
+            let elapsed = session.elapsed;
+            audio.request(orbis_types::OrbisCommand::GetSnapshot, move |app, resp, _| {
+                let orbis_types::OrbisResponse::Snapshot(s) = resp else { return };
+                if s.queue_len == 0 {
+                    app.queue.apply(&s);
+                    return;
                 }
-            } else {
-                queue.apply(&s);
-            }
+                app.audio.request(orbis_types::OrbisCommand::QueueJump { slot: s.slot as u64, autoplay: false }, move |app, resp, _| match resp {
+                    orbis_types::OrbisResponse::Snapshot(s) => {
+                        app.audio.apply_snapshot(&s);
+                        app.queue.apply(&s);
+                        if elapsed > 0.0 {
+                            app.audio.seek(elapsed);
+                        }
+                    }
+                    _ => app.queue.apply(&s),
+                });
+            });
         }
         let writes = if is_remote { super::StoreSink::Local(db.clone()) } else { super::StoreSink::Core(remote_bridge.core_handle()) };
         let remote_db = Some(db);

@@ -118,21 +118,21 @@ pub(super) fn render_slot(app: &OrbisApp, idx: usize, slot: &AuSlotConfig, count
                 .child(icon_btn(key("edit"), "sliders", t(loc, "au.open_editor"), loaded, false, p, cx, move |a, _| {
                     a.audio.open_au_editor(id);
                 }))
-                .child(icon_btn(key("byp"), "power", t(loc, "au.toggle_bypass"), true, !slot.bypass, p, cx, move |a, cx| {
-                    a.edit_au_chain(cx, |c| {
+                .child(icon_btn(key("byp"), "power", t(loc, "au.toggle_bypass"), true, !slot.bypass, p, cx, move |a, _| {
+                    a.edit_au_chain(|c| {
                         if let Some(s) = c.slots.iter_mut().find(|s| s.slot_id == id) {
                             s.bypass = !s.bypass;
                         }
                     })
                 }))
-                .child(icon_btn(key("up"), "arrow-up", t(loc, "au.move_up"), idx > 0, false, p, cx, move |a, cx| {
-                    a.edit_au_chain(cx, |c| c.slots.swap(idx, idx - 1))
+                .child(icon_btn(key("up"), "arrow-up", t(loc, "au.move_up"), idx > 0, false, p, cx, move |a, _| {
+                    a.edit_au_chain(|c| c.slots.swap(idx, idx - 1))
                 }))
-                .child(icon_btn(key("down"), "arrow-down", t(loc, "au.move_down"), idx + 1 < count, false, p, cx, move |a, cx| {
-                    a.edit_au_chain(cx, |c| c.slots.swap(idx, idx + 1))
+                .child(icon_btn(key("down"), "arrow-down", t(loc, "au.move_down"), idx + 1 < count, false, p, cx, move |a, _| {
+                    a.edit_au_chain(|c| c.slots.swap(idx, idx + 1))
                 }))
-                .child(icon_btn(key("rm"), "trash-2", t(loc, "au.remove"), true, false, p, cx, move |a, cx| {
-                    a.edit_au_chain(cx, |c| c.slots.retain(|s| s.slot_id != id))
+                .child(icon_btn(key("rm"), "trash-2", t(loc, "au.remove"), true, false, p, cx, move |a, _| {
+                    a.edit_au_chain(|c| c.slots.retain(|s| s.slot_id != id))
                 })),
         )
         .into_any_element()

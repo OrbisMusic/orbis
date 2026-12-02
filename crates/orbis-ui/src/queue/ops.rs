@@ -13,41 +13,59 @@ impl OrbisApp {
         }
     }
 
-    /// Sends a queue command to the core. Locally the answer is applied at once, so the current track and history
-    /// follow before anything else reads them; a remote host's answer arrives as a state event.
-    pub fn queue_cmd(&mut self, cmd: OrbisCommand) {
+    /// Sends a queue command to the core. Locally `then` runs once the answer is applied, so the current track and
+    /// history follow it; a remote host's answer arrives as a state event, so `then` runs at once.
+    pub fn queue_cmd(&mut self, cmd: OrbisCommand, then: impl FnOnce(&mut OrbisApp) + 'static) {
         if self.remote_bridge.is_remote_client() {
             self.remote_bridge.send_async(cmd);
-        } else if let OrbisResponse::Snapshot(s) = self.audio.send(cmd) {
-            self.audio.apply_snapshot(&s);
-            self.queue.apply(&s);
+            then(self);
+        } else {
+            self.audio.request(cmd, |app, resp, _| {
+                if let OrbisResponse::Snapshot(s) = resp {
+                    app.audio.apply_snapshot(&s);
+                    app.queue.apply(&s);
+                }
+                then(app);
+            });
         }
     }
 
     /// One queue-page edit; when it changed the current track the UI follows like `load_current` (elapsed, history).
     pub fn queue_edit(&mut self, edit: QueueEdit) {
+        self.queue_edit_then(edit, |_| {});
+    }
+
+    /// `queue_edit`, then `then` once the queue shows the edit.
+    pub fn queue_edit_then(&mut self, edit: QueueEdit, then: impl FnOnce(&mut OrbisApp) + 'static) {
         let before = self.queue.current.clone();
-        self.queue_cmd(OrbisCommand::QueueEdit { edit });
-        if self.queue.current != before {
-            self.clear_online_preview_ui();
-            self.session.elapsed = 0.0;
-            if self.is_playing() {
-                self.stop_live_radio(true);
-                self.record_history_start();
+        self.queue_cmd(OrbisCommand::QueueEdit { edit }, move |app| {
+            if app.queue.current != before {
+                app.clear_online_preview_ui();
+                app.session.elapsed = 0.0;
+                if app.is_playing() {
+                    app.stop_live_radio(true);
+                    app.record_history_start();
+                }
             }
-        }
-        self.mark_persist_dirty();
+            app.mark_persist_dirty();
+            then(app);
+        });
     }
 
     /// Queue ids from row `start` to the end, in one core answer (a remote host only shares the next ids).
-    pub fn queue_ids_from(&self, start: u64) -> Vec<String> {
+    pub fn queue_ids_from(&mut self, start: u64, then: impl FnOnce(&mut OrbisApp, Vec<String>) + 'static) {
         if self.remote_bridge.is_remote_client() {
-            return self.queue.upcoming.iter().skip(start.saturating_sub(self.queue.slot + 1) as usize).cloned().collect();
+            let ids = self.queue.upcoming.iter().skip(start.saturating_sub(self.queue.slot + 1) as usize).cloned().collect();
+            then(self, ids);
+            return;
         }
-        match self.audio.send(OrbisCommand::QueueIdsFrom { start }) {
-            OrbisResponse::QueueWindow { ids, .. } => ids,
-            _ => Vec::new(),
-        }
+        self.audio.request(OrbisCommand::QueueIdsFrom { start }, |app, resp, _| {
+            let ids = match resp {
+                OrbisResponse::QueueWindow { ids, .. } => ids,
+                _ => Vec::new(),
+            };
+            then(app, ids);
+        });
     }
 
     pub fn jump_to_queue_slot(&mut self, slot: usize) {
@@ -62,8 +80,7 @@ impl OrbisApp {
         self.record_current_played();
         self.sync_active_history_progress(false);
         self.reset_active_history_session();
-        self.queue_cmd(OrbisCommand::QueueJump { slot: slot as u64, autoplay: true });
-        self.load_current(true, 0.0);
+        self.queue_cmd(OrbisCommand::QueueJump { slot: slot as u64, autoplay: true }, |app| app.load_current(true, 0.0));
     }
 
     pub fn move_queue_slot(&mut self, from: usize, to: usize) {
@@ -123,38 +140,41 @@ impl OrbisApp {
     pub fn dedupe_queue_upcoming(&mut self) {
         self.queue_ui.close_menus();
         let before = self.queue.len;
-        self.queue_edit(QueueEdit::Dedupe);
-        let removed = before.saturating_sub(self.queue.len);
-        if removed == 0 {
-            self.notify_toast(t(self.session.locale, "queue.toast_no_dupes"));
-            return;
-        }
-        let n = removed.to_string();
-        self.toast_success(tf(self.session.locale, "queue.toast_deduped", &[("n", &n)]));
+        self.queue_edit_then(QueueEdit::Dedupe, move |app| {
+            let removed = before.saturating_sub(app.queue.len);
+            if removed == 0 {
+                app.notify_toast(t(app.session.locale, "queue.toast_no_dupes"));
+                return;
+            }
+            let n = removed.to_string();
+            app.toast_success(tf(app.session.locale, "queue.toast_deduped", &[("n", &n)]));
+        });
     }
 
     pub fn save_queue_as_playlist(&mut self) {
         self.queue_ui.close_menus();
-        let songs = self.queue_ids_from(self.queue.slot);
-        if songs.is_empty() {
-            return;
-        }
-        let idx = self.session.playlists.len() + 1;
-        let name = tf(self.session.locale, "playlist.default_queue_session", &[("n", &idx.to_string())]);
-        let key = next_playlist_key(&self.session.playlists);
-        self.session.playlists.push(Playlist { key, name: name.clone(), songs, smart: None });
-        self.persist();
-        self.toast_success(tf(self.session.locale, "queue.toast_saved_playlist", &[("name", &name)]));
+        self.queue_ids_from(self.queue.slot, |app, songs| {
+            if songs.is_empty() {
+                return;
+            }
+            let idx = app.session.playlists.len() + 1;
+            let name = tf(app.session.locale, "playlist.default_queue_session", &[("n", &idx.to_string())]);
+            let key = next_playlist_key(&app.session.playlists);
+            app.session.playlists.push(Playlist { key, name: name.clone(), songs, smart: None });
+            app.persist();
+            app.toast_success(tf(app.session.locale, "queue.toast_saved_playlist", &[("name", &name)]));
+        });
     }
 
     pub fn undo_queue_change(&mut self) {
         if !self.queue.can_undo {
             return;
         }
-        self.queue_edit(QueueEdit::Undo);
-        if self.queue.is_empty() {
-            self.session.elapsed = 0.0;
-        }
+        self.queue_edit_then(QueueEdit::Undo, |app| {
+            if app.queue.is_empty() {
+                app.session.elapsed = 0.0;
+            }
+        });
         self.notify_toast(t(self.session.locale, "queue.toast_undone"));
     }
 }

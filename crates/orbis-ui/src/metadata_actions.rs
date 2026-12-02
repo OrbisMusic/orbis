@@ -665,10 +665,31 @@ impl OrbisApp {
             }
         });
 
+        // Credits are saved from the loop below, which waits for the core's answer off the UI thread.
+        let core = (!self.audio.is_remote()).then(|| self.audio.handle());
         cx.spawn(async move |this, cx| {
             let (mut album_ok, mut album_err, mut save_err, mut backend, mut lyric_hits) = (false, None::<String>, false, String::new(), 0_usize);
             let mut batch_errs: Vec<String> = Vec::new();
             while let Ok(ev) = rx.recv().await {
+                if let AlbumGenEvent::Credits(credits) = ev {
+                    let resp = match &core {
+                        Some(core) => core.send(OrbisCommand::SaveTrackCredits { credits }).await,
+                        None => OrbisResponse::Ok { message: "dispatched".into() },
+                    };
+                    let _ = this.update(cx, |app, cx| {
+                        match resp {
+                            OrbisResponse::Error { .. } => save_err = true,
+                            _ => {
+                                app.classical_graph = app.store.load_classical_graph();
+                                app.engine_ui.ipc_cache.borrow_mut().clear();
+                                // Composers / Compositions caches key on tracks_rev.
+                                app.tracks_rev = app.tracks_rev.wrapping_add(1);
+                            }
+                        }
+                        cx.notify();
+                    });
+                    continue;
+                }
                 let _ = this.update(cx, |app, cx| {
                     match ev {
                         AlbumGenEvent::Album(Ok(meta)) => {
@@ -698,15 +719,8 @@ impl OrbisApp {
                             app.engine_ui.meta.refresh_parsed_lyrics(&id);
                         }
                         // Additive (INSERT OR REPLACE): file-tag credits stay; graph panel and Facet Lens pick these up.
-                        AlbumGenEvent::Credits(credits) => match app.audio.send(OrbisCommand::SaveTrackCredits { credits }) {
-                            OrbisResponse::Error { .. } => save_err = true,
-                            _ => {
-                                app.classical_graph = app.store.load_classical_graph();
-                                app.engine_ui.ipc_cache.borrow_mut().clear();
-                                // Composers / Compositions caches key on tracks_rev.
-                                app.tracks_rev = app.tracks_rev.wrapping_add(1);
-                            }
-                        },
+                        // Saved above, before this update.
+                        AlbumGenEvent::Credits(_) => {}
                     }
                     cx.notify();
                 });
@@ -849,23 +863,24 @@ impl OrbisApp {
             return;
         };
         let patch = TagPatch { track_id: orig.id.clone(), title: None, artist: None, album: None, genre: Some(genre.to_string()) };
-        match self.audio.send(OrbisCommand::StageTagEdits { patches: vec![patch], dry_run: false }) {
+        let (track_id, genre) = (track_id.to_string(), genre.to_string());
+        self.audio.request(OrbisCommand::StageTagEdits { patches: vec![patch], dry_run: false }, move |app, r, _| match r {
             OrbisResponse::TagPreview { applied: true, .. } => {
-                if let Some(&idx) = self.track_index.get(track_id)
-                    && let Some(tr) = std::sync::Arc::make_mut(&mut self.tracks).get_mut(idx)
+                if let Some(&idx) = app.track_index.get(&track_id)
+                    && let Some(tr) = std::sync::Arc::make_mut(&mut app.tracks).get_mut(idx)
                 {
-                    tr.genre = genre.to_string();
-                    if self.writes.write(orbis_types::StoreWrite::UserTracks(vec![tr.clone()])).is_err() {
-                        self.toast_error(t(self.session.locale, "toast.meta_tag_persist_failed"));
+                    tr.genre.clone_from(&genre);
+                    if app.writes.write(orbis_types::StoreWrite::UserTracks(vec![tr.clone()])).is_err() {
+                        app.toast_error(t(app.session.locale, "toast.meta_tag_persist_failed"));
                         return;
                     }
                 }
-                self.tracks_rev = self.tracks_rev.wrapping_add(1);
-                self.toast_success(tf(self.session.locale, "toast.meta_genre_applied", &[("genre", genre)]));
+                app.tracks_rev = app.tracks_rev.wrapping_add(1);
+                app.toast_success(tf(app.session.locale, "toast.meta_genre_applied", &[("genre", &genre)]));
             }
-            OrbisResponse::Error { message, .. } => self.toast_error(message),
+            OrbisResponse::Error { message, .. } => app.toast_error(message),
             _ => {}
-        }
+        });
     }
 }
 

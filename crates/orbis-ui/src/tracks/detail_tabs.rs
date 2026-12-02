@@ -69,6 +69,14 @@ impl TracksViewState {
         c.graph = Some(Arc::clone(&arc));
         arc
     }
+
+    /// The core's answer to a `cached_track_graph` fetch, kept only while that track is still the cached one.
+    pub fn store_track_graph(&self, track_id: &str, g: AlbumGraphDetails) {
+        let mut c = self.cache.borrow_mut();
+        if c.graph_id == track_id {
+            c.graph = Some(Arc::new(g));
+        }
+    }
 }
 
 pub fn render_tracks_tab(app: &OrbisApp, selected: &Track, cur_id: &str, is_live: bool, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
@@ -227,9 +235,15 @@ pub fn render_credits_tab(app: &OrbisApp, tr: &Track, p: Palette, cx: &mut Conte
     let anim_secs = app.engine_ui.anim_epoch.elapsed().as_secs_f32();
     let meta = app.engine_ui.meta.track_meta.get(&tr.id);
     let parsed_lyrics = app.track_parsed_lyrics(&tr.id);
-    let graph = app.tracks_view.cached_track_graph(&tr.id, || match app.audio.send(OrbisCommand::GetAlbumGraph { track_ids: vec![tr.id.clone()] }) {
-        OrbisResponse::AlbumGraph(g) => g,
-        _ => AlbumGraphDetails::default(),
+    // Empty until the core answers (a failed query stays empty).
+    let graph = app.tracks_view.cached_track_graph(&tr.id, || {
+        let id = tr.id.clone();
+        app.audio.request(OrbisCommand::GetAlbumGraph { track_ids: vec![id.clone()] }, move |app, r, _| {
+            if let OrbisResponse::AlbumGraph(g) = r {
+                app.tracks_view.store_track_graph(&id, g);
+            }
+        });
+        AlbumGraphDetails::default()
     });
     let graph_section = render_album_graph_details(app, &graph, p, cx);
 

@@ -16,15 +16,17 @@ impl OrbisApp {
             self.notify_toast(t(loc, "lens.toast_remote"));
             return;
         }
-        if let OrbisResponse::Snapshot(snap) = self.audio.send(cmd) {
-            self.audio.apply_snapshot(&snap);
-            self.queue.apply(&snap);
-            if policy == PlaybackPolicy::EnqueueNext {
-                self.notify_toast(t(loc, "lens.toast_queued"));
-            } else {
-                self.toast_success(t(loc, "lens.toast_started"));
+        self.audio.request(cmd, move |app, r, _| {
+            if let OrbisResponse::Snapshot(snap) = r {
+                app.audio.apply_snapshot(&snap);
+                app.queue.apply(&snap);
+                if policy == PlaybackPolicy::EnqueueNext {
+                    app.notify_toast(t(loc, "lens.toast_queued"));
+                } else {
+                    app.toast_success(t(loc, "lens.toast_started"));
+                }
             }
-        }
+        });
     }
 }
 

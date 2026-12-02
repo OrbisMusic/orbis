@@ -13,9 +13,15 @@ use orbis_types::{LensCriteria, OrbisCommand, OrbisResponse};
 pub fn render_lens_body(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>) -> (String, AnyElement) {
     let loc = app.session.locale;
     let criteria = &app.engine_ui.lens_criteria;
-    let lens = app.engine_ui.lens_result.clone().unwrap_or_else(|| match app.audio.send(OrbisCommand::QueryLens { criteria: criteria.clone() }) {
-        OrbisResponse::Lens(r) => r,
-        _ => Default::default(),
+    // Not loaded yet: an empty lens for the frames until the core answers (a failed query also shows it empty).
+    let lens = app.engine_ui.lens_result.clone().unwrap_or_else(|| {
+        app.audio.request(OrbisCommand::QueryLens { criteria: criteria.clone() }, |app, r, _| {
+            app.engine_ui.lens_result = Some(match r {
+                OrbisResponse::Lens(r) => r,
+                _ => Default::default(),
+            });
+        });
+        Default::default()
     });
 
     let no_lossy = criteria.exclude_formats.iter().any(|f| f == "MP3");

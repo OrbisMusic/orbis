@@ -65,13 +65,10 @@ pub fn render_bookmarks_and_tags_section(app: &OrbisApp, p: Palette, cx: &mut Co
                         .cursor_pointer()
                         .hover(|s| s.bg(p.active_glass))
                         .child(icon_svg("x", 10.0 * p.m.zoom, p.muted))
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            if let OrbisResponse::Bookmarks(list) = this.audio.send(OrbisCommand::DeleteLensBookmark { id: id_del.clone() }) {
-                                this.engine_ui.ipc_cache.borrow_mut().bookmarks = Some(list);
-                            } else {
-                                this.engine_ui.ipc_cache.borrow_mut().bookmarks = None;
-                            }
-                            cx.notify();
+                        .on_click(cx.listener(move |this, _, _, _| {
+                            this.audio.request(OrbisCommand::DeleteLensBookmark { id: id_del.clone() }, |app, r, _| {
+                                app.engine_ui.ipc_cache.borrow_mut().bookmarks = if let OrbisResponse::Bookmarks(list) = r { Some(list) } else { None };
+                            });
                         })),
                 )
                 .into_any_element()
