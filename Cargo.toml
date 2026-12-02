@@ -49,7 +49,7 @@ reqwest = { version = "0.13", default-features = false, features = ["json", "que
 rquickjs = { version = "0.14", features = ["loader"] }
 rtrb = "0.3"
 rusty-chromaprint = "0.3"
-rusqlite = { version = "0.32", features = ["bundled", "functions"] }
+rusqlite = { version = "0.41", features = ["bundled", "functions"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 sea-query = "1.0"
 stratum-dsp = { version = "1", default-features = false }
@@ -57,10 +57,27 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 symphonia = { version = "0.5", default-features = false, features = ["flac", "pcm", "wav", "aiff", "mp3", "alac", "isomp4", "ogg", "vorbis"] }
 tantivy = "0.27"
+thiserror = "2"
 tokio = { version = "1", features = ["rt-multi-thread", "net", "sync", "time", "io-util", "io-std", "signal", "macros"] }
 tokio-rustls = { version = "0.26", default-features = false, features = ["logging", "tls12", "ring"] }
 tokio-tungstenite = { version = "0.29", default-features = false, features = ["connect", "rustls-tls-webpki-roots"] }
 tower = "0.5"
+
+[workspace.lints.rust]
+unsafe_code = "deny"
+rust_2018_idioms = { level = "warn", priority = -1 }
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+unwrap_used = "deny"
+undocumented_unsafe_blocks = "deny"
+dbg_macro = "deny"
+print_stdout = "warn"
+module_name_repetitions = "allow"
+missing_errors_doc = "allow"
+missing_panics_doc = "allow"
+cast_precision_loss = "allow"
 
 # Dependencies (gpui, taffy, resvg, ...) optimized even in dev: unoptimized gpui makes scrolling
 # visibly janky. Our own crates stay at opt-level 0 so incremental builds stay fast.
