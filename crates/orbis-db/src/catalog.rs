@@ -4,6 +4,10 @@ use orbis_types::Track;
 use orbis_types::catalog_keys::{artist_key, resolve_track_genre, sort_key};
 use rusqlite::{Connection, params};
 
+mod rows;
+
+pub(crate) use rows::ensure_monotonic_rows;
+
 const COLUMNS: [(&str, &str); 20] = [
     ("scan_order", "INTEGER"),
     ("title_sort", "TEXT"),

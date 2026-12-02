@@ -1,5 +1,7 @@
 CREATE TABLE IF NOT EXISTS tracks (
-    id TEXT PRIMARY KEY,
+    -- The row number (= rowid) is never reused: the play queue and the search index key on it.
+    track_row INTEGER PRIMARY KEY AUTOINCREMENT,
+    id TEXT NOT NULL UNIQUE,
     title TEXT NOT NULL,
     album TEXT NOT NULL,
     artist TEXT NOT NULL,

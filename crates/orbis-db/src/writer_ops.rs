@@ -18,6 +18,7 @@ pub(crate) fn open_rw_connection(db_path: &Path) -> Result<Connection> {
     let conn = Connection::open(db_path)?;
     conn.execute_batch(WRITER_PRAGMAS)?;
     conn.execute_batch(include_str!("../sql/0001_init.sql"))?;
+    crate::catalog::ensure_monotonic_rows(&conn)?;
     conn.execute_batch(include_str!("../sql/0002_graph_and_outbox.sql"))?;
     crate::bookmarks_and_profiles::ensure_v3_schema(&conn)?;
     crate::library_query::register_functions(&conn)?;
