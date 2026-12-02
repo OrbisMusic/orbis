@@ -2,7 +2,7 @@ use crate::assets::icon_svg;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
 use gpui::{AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, Rgba, StatefulInteractiveElement, Styled, div};
-use orbis_types::ParsedLyrics;
+use orbis_types::{LyricLine, ParsedLyrics};
 
 pub(super) fn render_synced_karaoke(
     app: &OrbisApp,
@@ -64,15 +64,20 @@ pub(super) fn render_synced_karaoke(
                 div().text_color(mix(dim, p.accent, intensity)).child(w)
             }))
             .into_any_element()
+        } else if past && let Some((fade, extra_head)) = trailing_state(elapsed, parsed.lines.get(i + 1).map(|l| l.start_sec - parsed.offset_sec - 0.04)) {
+            // Let the lit tail glide out and dissolve smoothly into past_ink instead of snapping off on line flip.
+            let words = line_words(line);
+            let base = mix(Rgba { a: 0.35, ..p.ink }, dim, fade);
+            let head = words.len() as f32 + extra_head;
+            row.children(words.into_iter().enumerate().map(|(idx, w)| {
+                let intensity = word_intensity(idx, head, 1.0) * fade;
+                div().text_color(mix(base, p.accent, intensity)).child(w)
+            }))
+            .into_any_element()
         } else {
             // Share the exact same per-word flex layout so lines never reflow or flash when leaving active state.
-            let color = Rgba { a: if past { 0.35 } else { 0.6 }, ..p.ink };
-            let words: Vec<String> = if line.words.is_empty() {
-                line.text.split_whitespace().map(str::to_string).collect()
-            } else {
-                line.words.iter().map(|w| w.text.clone()).collect()
-            };
-            row.text_color(color).children(words.into_iter().map(|w| div().child(w))).into_any_element()
+            let color = Rgba { a: if past { 0.35 } else { 0.5 }, ..p.ink };
+            row.text_color(color).children(line_words(line).into_iter().map(|w| div().child(w))).into_any_element()
         }
     });
 
@@ -108,9 +113,26 @@ fn render_music_row(progress: Option<f32>, dim: Rgba, p: Palette) -> gpui::Div {
         }))
 }
 
+const KEEP_WORDS: f32 = 4.0;
+const FADE_WORDS: f32 = 2.0;
+const TAIL_FADE_SECS: f64 = 0.55;
+
+fn line_words(line: &LyricLine) -> Vec<String> {
+    if line.words.is_empty() { line.text.split_whitespace().map(str::to_string).collect() } else { line.words.iter().map(|w| w.text.clone()).collect() }
+}
+
+pub(super) fn trailing_state(elapsed: f64, ended_at: Option<f64>) -> Option<(f32, f32)> {
+    let since = elapsed - ended_at?;
+    if !(0.0..TAIL_FADE_SECS).contains(&since) {
+        return None;
+    }
+    let u = (since / TAIL_FADE_SECS) as f32;
+    let t = 1.0 - u;
+    let fade = t * t * (3.0 - 2.0 * t);
+    Some((fade, u * (KEEP_WORDS + FADE_WORDS)))
+}
+
 pub(super) fn word_intensity(idx: usize, head: f32, fill: f32) -> f32 {
-    const KEEP_WORDS: f32 = 4.0;
-    const FADE_WORDS: f32 = 2.0;
     let behind = (head - (idx as f32 + 1.0)).max(0.0);
     let trail = (1.0 - (behind - KEEP_WORDS).max(0.0) / FADE_WORDS).clamp(0.0, 1.0);
     fill * trail

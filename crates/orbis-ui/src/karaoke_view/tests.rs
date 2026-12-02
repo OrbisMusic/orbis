@@ -1,5 +1,5 @@
 use super::glide_progress;
-use super::synced::word_intensity;
+use super::synced::{trailing_state, word_intensity};
 
 #[test]
 fn glide_holds_then_eases_and_lands_on_the_flip() {
@@ -21,4 +21,13 @@ fn long_line_fades_leading_words_past_window() {
     assert_eq!(word_intensity(0, 8.0, 1.0), 0.0);
     // Short line (<= 5 words) never fades its start.
     assert_eq!(word_intensity(0, 5.0, 1.0), 1.0);
+}
+
+#[test]
+fn past_line_trails_out_smoothly_and_clears_after_window() {
+    assert_eq!(trailing_state(10.0, Some(10.0)), Some((1.0, 0.0)));
+    let (fade_mid, adv_mid) = trailing_state(10.275, Some(10.0)).unwrap();
+    assert!((fade_mid - 0.5).abs() < 1e-4 && (adv_mid - 3.0).abs() < 1e-4);
+    assert_eq!(trailing_state(10.6, Some(10.0)), None);
+    assert_eq!(trailing_state(9.5, Some(10.0)), None);
 }
