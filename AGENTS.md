@@ -23,7 +23,7 @@ every crate except orbis-deck, orbis-decoder, orbis-shell ──► orbis-types 
 
 - `orbis-types` holds domain types, commands, events, queries and errors, with no I/O.
 - Dependencies point one way. The UI stack is raw GPUI, vendored and patched at `vendor/gpui` (with `vendor/taffy`); only `orbis-ui` imports `gpui`.
-- `orbis-ui` depends only on `orbis-types`, `orbis-control`, `orbis-deck`, `orbis-shell`, `orbis-remote`, `orbis-mcp` and `orbis-catalog`; never on `orbis-audio`, `orbis-audio-mac`, `orbis-decoder`, `orbis-dsp`, `orbis-db`, `orbis-library`, `orbis-search` or `orbis-analysis` (enforced by `crates/orbis-ui/tests/ui_dependencies_test.rs`; `orbis-control` currently re-exports `analysis`, `audio`, `db`, `dsp` and `library`).
+- `orbis-ui` depends only on `orbis-types`, `orbis-control`, `orbis-deck`, `orbis-shell`, `orbis-remote`, `orbis-mcp` and `orbis-catalog`; never on `orbis-audio`, `orbis-audio-mac`, `orbis-decoder`, `orbis-dsp`, `orbis-db`, `orbis-library`, `orbis-search` or `orbis-analysis` (enforced by `crates/orbis-ui/tests/ui_dependencies_test.rs`, which also bars reaching them through `orbis-control` paths; test fixtures may use `orbis-db` as a dev-dependency). Catalog reads and local work (spectrograms, local lyrics, live radio output) go through `QueryHandle`, launch reads through `orbis_control::LocalCatalog`.
 - Neither `OrbisCore` nor `OrbisApp` holds the library in RAM (`core_struct_has_no_library_vec` in `orbis-control`, `no_whole_library_structures` in `orbis-ui`). Pages read bounded keyset pages (`LibraryPages` / `PageSource` / `TrackCache`).
 
 ## Performance budgets
