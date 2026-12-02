@@ -6,6 +6,7 @@ use std::path::{Path as FsPath, PathBuf};
 mod cache;
 #[cfg(test)]
 mod tests;
+mod thumbs;
 
 const COVER_GRADIENTS: &[(u32, u32)] = &[
     (0xddd6ee, 0xeae5f6),

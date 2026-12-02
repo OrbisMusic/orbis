@@ -1,3 +1,4 @@
+use super::thumbs::Thumbs;
 use gpui::{App, Bounds, Canvas, Corners, Pixels, RenderImage, Window, canvas};
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -20,9 +21,6 @@ pub(super) enum CoverSrc {
 /// Decoded sources are kept briefly so a window resize (new aspect each frame) only re-crops.
 /// Small on purpose: a genre photo is 800×450 (1.4 MB decoded), and a miss only costs a re-decode.
 const MAX_SOURCES: usize = 12;
-/// Byte budget for crops: each is held once in RAM (`RenderImage`) and once in the GPU atlas,
-/// so real cost is ~2x this. Evicted crops are dropped from the atlas.
-const MAX_CROP_BYTES: usize = 64 * 1024 * 1024;
 /// Aspect is bucketed to 1/64 so resizing doesn't make a new crop per pixel; the paint
 /// stretches the crop by < 1%, which is invisible.
 const ASPECT_STEPS: f32 = 64.0;
@@ -33,19 +31,14 @@ const MAX_SOURCE_SIDE: u32 = 1024;
 struct CropCache {
     tick: u64,
     sources: HashMap<CoverSrc, (Option<Arc<image::RgbaImage>>, u64)>,
-    crops: HashMap<(CoverSrc, u32), (Arc<RenderImage>, u64)>,
-    crop_bytes: usize,
-}
-
-fn image_bytes(img: &RenderImage) -> usize {
-    img.as_bytes(0).map_or(0, <[u8]>::len)
+    crops: Thumbs<(CoverSrc, u32)>,
 }
 
 thread_local! {
     static CROPS: RefCell<CropCache> = RefCell::new(CropCache::default());
 }
 
-fn evict_oldest<K: Clone + Eq + std::hash::Hash, V>(map: &mut HashMap<K, (V, u64)>, cap: usize) -> Option<V> {
+pub(super) fn evict_oldest<K: Clone + Eq + std::hash::Hash, V>(map: &mut HashMap<K, (V, u64)>, cap: usize) -> Option<V> {
     if map.len() < cap {
         return None;
     }
@@ -89,9 +82,8 @@ impl CropCache {
         let tick = self.tick;
         let bucket = (aspect * ASPECT_STEPS).round().max(1.0) as u32;
         let key = (src.clone(), bucket);
-        if let Some((img, t)) = self.crops.get_mut(&key) {
-            *t = tick;
-            return Some(Arc::clone(img));
+        if let Some(img) = self.crops.get(&key) {
+            return Some(img);
         }
         let source = match self.sources.get_mut(src) {
             Some((s, t)) => {
@@ -108,17 +100,11 @@ impl CropCache {
         }?;
         let cropped = crop_to_aspect(&source, bucket as f32 / ASPECT_STEPS, matches!(src, CoverSrc::Pattern { .. }));
         let img = Arc::new(RenderImage::new([image::Frame::new(cropped)]));
-        let bytes = image_bytes(&img);
-        while self.crop_bytes + bytes > MAX_CROP_BYTES {
-            // cap 0 = always evict the oldest; None once the map is empty.
-            let Some(old) = evict_oldest(&mut self.crops, 0) else { break };
-            self.crop_bytes -= image_bytes(&old);
-            // shortcut: frees the sprite in this window's atlas only; a crop also shown in another
-            // window (mini player) stays in that atlas until the window closes.
+        // shortcut: frees the sprite in this window's atlas only; a crop also shown in another
+        // window (mini player) stays in that atlas until the window closes.
+        self.crops.insert(key, Arc::clone(&img), |old| {
             let _ = window.drop_image(old);
-        }
-        self.crop_bytes += bytes;
-        self.crops.insert(key, (Arc::clone(&img), tick));
+        });
         Some(img)
     }
 }
