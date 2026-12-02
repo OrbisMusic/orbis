@@ -3,6 +3,14 @@
 All notable changes to Orbis Music are documented in this file.
 Update the top version heading here (`## [X.Y.Z] - YYYY-MM-DD`) to update the version across the app, CLI, macOS bundle, and update checker automatically.
 
+## [0.9.14] - 2026-12-02
+
+### Added
+- **Empty library states & reusable fade skeletons**: Redesigned empty states for Tracks (hero card above the table header with column-aligned skeleton rows), Home (`render_welcome` and empty Shelf with fading album skeletons), Up Next (fading track/artist skeletons), and Player Bar (full-width skeleton when idle), powered by a shared `skeleton` module with light and dark theme gradients.
+
+### Fixed
+- **Empty state accent contrast**: Fixed dark-mode text and icon contrast in empty library cards and shelf add tile by using `p.accent` instead of `p.accent_ink` on card/canvas backgrounds.
+
 ## [0.9.13] - 2026-12-02
 
 ### Added
