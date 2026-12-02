@@ -21,7 +21,14 @@ fn launch_gui(remote_session: Option<RemoteConnectSession>) {
             eprintln!("[orbis] Playfair Display not loaded, mix titles fall back to the UI font: {e}");
         }
         let bounds = Bounds::centered(None, size(px(1360.0), px(860.0)), cx);
-        let session = pending.take();
+        let boot = match OrbisApp::boot(pending.take()) {
+            Ok(boot) => boot,
+            Err(e) => {
+                eprintln!("[orbis] could not start: {e:#}");
+                cx.quit();
+                return;
+            }
+        };
         let titlebar =
             TitlebarOptions { title: Some("Orbis Music".into()), appears_transparent: true, traffic_light_position: Some(point(px(16.0), px(12.0))) };
         let opts = WindowOptions {
@@ -34,7 +41,7 @@ fn launch_gui(remote_session: Option<RemoteConnectSession>) {
         };
         if let Ok(win_handle) = cx.open_window(opts, |_, cx| {
             cx.new(|cx| {
-                let mut app = OrbisApp::new_with_remote(cx, session);
+                let mut app = OrbisApp::new(cx, boot);
                 app.remote_bridge.start_local_uds();
                 app
             })

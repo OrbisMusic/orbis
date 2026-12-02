@@ -111,15 +111,13 @@ pub fn prev_word_boundary(s: &str, offset: usize) -> usize {
 pub fn next_word_boundary(s: &str, offset: usize) -> usize {
     let start = clamp_utf8_offset(s, offset);
     let mut idx = start;
-    while idx < s.len() {
-        let ch = s[idx..].chars().next().unwrap();
+    while let Some(ch) = s[idx..].chars().next() {
         if !ch.is_whitespace() {
             break;
         }
         idx += ch.len_utf8();
     }
-    while idx < s.len() {
-        let ch = s[idx..].chars().next().unwrap();
+    while let Some(ch) = s[idx..].chars().next() {
         if char_class(ch) == CharClass::Word {
             idx += ch.len_utf8();
         } else {
@@ -207,6 +205,7 @@ pub fn index_for_window_x(snap: &InputLayoutSnapshot, x: Pixels) -> usize {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod tests {
     use super::{delete_backward, move_cursor, next_word_boundary, prev_word_boundary, word_range_at};
 
@@ -242,5 +241,14 @@ mod tests {
         assert_eq!(next_word_boundary(s, 2), 3);
         assert_eq!(next_word_boundary(s, 3), 5);
         assert_eq!(next_word_boundary(s, 0), 2);
+    }
+
+    #[test]
+    fn caret_at_end_does_not_panic() {
+        let s = "nhạc  cổ";
+        assert_eq!(next_word_boundary(s, s.len()), s.len());
+        assert_eq!(next_word_boundary(s, s.len() + 3), s.len());
+        assert_eq!(next_word_boundary("", 0), 0);
+        assert_eq!(next_word_boundary(s, s.find(' ').unwrap()), s.len());
     }
 }

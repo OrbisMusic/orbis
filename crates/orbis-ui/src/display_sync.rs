@@ -27,10 +27,12 @@ impl DisplaySync {
             loop {
                 let tracks = {
                     let mut next = pending.lock().unwrap_or_else(|e| e.into_inner());
-                    while next.is_none() {
+                    loop {
+                        if let Some(tracks) = next.take() {
+                            break tracks;
+                        }
                         next = ready.wait(next).unwrap_or_else(|e| e.into_inner());
                     }
-                    next.take().expect("checked above")
                 };
                 if let Err(e) = sync(&state, &tracks) {
                     eprintln!("orbis: catalog display sync failed, retrying: {e}");

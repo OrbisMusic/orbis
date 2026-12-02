@@ -74,7 +74,8 @@ impl<T: Send + Sync + Default + 'static> BgCache<T> {
             return Arc::clone(val);
         }
         // Nothing valid to show: wait for the build (a panicked build shows empty rather than taking the UI down).
-        let job = st.job.take().expect("try_get started it");
+        // try_get started a job; without one there is nothing to wait for, so show empty.
+        let Some(job) = st.job.take() else { return Arc::default() };
         let v = Arc::new(job.rx.recv().unwrap_or_default());
         st.ready = Some((job.key, job.valid, Arc::clone(&v)));
         v

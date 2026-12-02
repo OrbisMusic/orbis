@@ -1,3 +1,4 @@
+mod boot;
 mod init;
 
 use crate::album_logic::AlbumSort;

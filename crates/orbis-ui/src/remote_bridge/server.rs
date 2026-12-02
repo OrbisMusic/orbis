@@ -30,8 +30,8 @@ impl RemoteBridge {
                     }
                 };
                 let host = detect_lan_host();
-                let primary: SocketAddr = "0.0.0.0:47675".parse().unwrap();
-                let fallback: SocketAddr = "0.0.0.0:0".parse().unwrap();
+                let primary = SocketAddr::from(([0, 0, 0, 0], 47675));
+                let fallback = SocketAddr::from(([0, 0, 0, 0], 0));
                 let start_on = |bind_addr| {
                     RemoteServer::start(
                         &rt,

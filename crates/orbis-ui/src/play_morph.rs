@@ -100,13 +100,17 @@ impl Element for PlayPauseIcon {
     ) -> (LayoutId, Self::RequestLayoutState) {
         let now = Instant::now();
         let is_playing = self.is_playing;
-        let progress = window.with_element_state(global_id.unwrap(), |prev: Option<MorphState>, window| {
-            let mut state = prev.unwrap_or_else(|| MorphState::snapped(is_playing, now));
-            if state.advance(is_playing, now) {
-                window.request_animation_frame();
-            }
-            (state.progress, state)
-        });
+        // `id()` is always Some, so gpui always passes a global id; without one there is no state to animate.
+        let progress = match global_id {
+            Some(global_id) => window.with_element_state(global_id, |prev: Option<MorphState>, window| {
+                let mut state = prev.unwrap_or_else(|| MorphState::snapped(is_playing, now));
+                if state.advance(is_playing, now) {
+                    window.request_animation_frame();
+                }
+                (state.progress, state)
+            }),
+            None => MorphState::snapped(is_playing, now).progress,
+        };
         let mut style = Style::default();
         style.size.width = px(self.size_px).into();
         style.size.height = px(self.size_px).into();
