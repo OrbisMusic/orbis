@@ -1,5 +1,6 @@
 use super::lcd::{MARQUEE_GAP, MARQUEE_PAUSE_SECS, MARQUEE_PT_PER_SEC};
-use super::{knob_turn, marquee_offset, pointer_deg};
+use super::actions::{knob_turn, pointer_deg, spring_step};
+use super::lcd::marquee_offset;
 
 #[test]
 fn knob_turns_relative_and_wraps() {
@@ -27,7 +28,7 @@ fn marquee_rests_then_glides_one_cycle() {
 fn spring_settles_on_target() {
     let (mut x, mut v) = (0.0, 0.0);
     for _ in 0..120 {
-        (x, v) = super::spring_step(x, v, 80.0, 1.0 / 60.0);
+        (x, v) = spring_step(x, v, 80.0, 1.0 / 60.0);
     }
     assert!((x - 80.0).abs() < 0.1 && v.abs() < 1.0, "x={x} v={v}");
 }

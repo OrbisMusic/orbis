@@ -8,8 +8,6 @@ mod tests;
 mod widgets;
 mod window_ctl;
 
-pub(crate) use actions::{knob_turn, pointer_deg, spring_step};
-pub(crate) use lcd::marquee_offset;
 pub use mod_override::{MiniView, resolve_mini_view};
 pub use state::{MINI_HEIGHT, MINI_WIDTH, MiniPlayerState};
 pub use window_ctl::{resize_main_window, set_traffic_lights_visible};
