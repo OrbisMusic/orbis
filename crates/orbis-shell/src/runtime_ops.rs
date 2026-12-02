@@ -2,6 +2,7 @@ use crate::capabilities::is_shipped_mod_verified;
 use crate::host_bridge::{ModActionRequest, ModVmServices, OrbisHostSnapshot};
 use crate::io_backend::AsyncIoBackend;
 use crate::runtime::ModMountSpec;
+use crate::shell_budget::mount_refusal;
 use crate::spec::{UiNodeKind, UiNodeSpec};
 use crate::vm_instance::ModVmInstance;
 use orbis_deck::{OrbisHome, SharedStore, UserSettings, load_mod_manifest, valid_slug};
@@ -45,7 +46,8 @@ pub(crate) fn sync_mounts_impl(
         if let Some(old) = mounts.remove(&spec.mount_key) {
             shutdown_entry(old, queued);
         }
-        let (vm, last_good_tree, error) = match mount_fresh_vm(&env, &spec.mod_name, &spec.props, snap) {
+        let mounted = mount_refusal(mounts).map_or_else(|| mount_fresh_vm(&env, &spec.mod_name, &spec.props, snap), Err);
+        let (vm, last_good_tree, error) = match mounted {
             Ok((vm, tree)) => {
                 ok_mods.insert(spec.mod_name.clone());
                 (Some(vm), tree, None)

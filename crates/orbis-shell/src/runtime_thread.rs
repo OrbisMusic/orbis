@@ -5,6 +5,7 @@
 use crate::capabilities::CapabilityEnforcer;
 use crate::host_bridge::{ModActionRequest, OrbisHostSnapshot};
 use crate::runtime::{ModMountSpec, ShellRuntime};
+use crate::shell_budget::CpuWindow;
 use crate::spec::UiNodeSpec;
 use orbis_control::TokioRuntimeHost;
 use orbis_deck::{OrbisHome, SharedStore, UserSettings};
@@ -15,9 +16,11 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-/// shortcut: live timers and async I/O are polled every 33 ms, not woken at each timer's deadline; expose deadlines
-/// from `ModVmInstance` if a mod needs finer timers.
-const PUMP_INTERVAL: Duration = Duration::from_millis(33);
+/// shortcut: async I/O completions carry no deadline, so only while a call is in flight the thread polls this often;
+/// give `HostBridgeState` a wake channel if that ever matters. Timers sleep until their exact deadline.
+const ASYNC_POLL_INTERVAL: Duration = Duration::from_millis(33);
+/// The summed-heap check walks every VM's heap, so it runs at most this often.
+const HEAP_CHECK_INTERVAL: Duration = Duration::from_secs(1);
 
 /// A message from the UI to the shell thread; handled in order, then every mount renders once (latest snapshot wins).
 #[derive(Debug)]
@@ -95,24 +98,28 @@ struct ShellLoop {
     mounts: Vec<ModMountSpec>,
     /// What the UI holds per mount, so unchanged trees are not sent again.
     sent: HashMap<String, (Arc<UiNodeSpec>, Option<String>)>,
+    cpu: CpuWindow,
+    /// Set while rendering waits for the CPU window to free up.
+    render_at: Option<Instant>,
+    last_heap_check: Option<Instant>,
 }
 
 impl ShellLoop {
     fn run(mut self, rt: &mut ShellRuntime, requests: &Receiver<ShellRequest>, replies: &Sender<ShellReply>, wake: &dyn Fn()) {
         loop {
-            // Idle mods cost no wakeups: block until the UI sends something unless a timer or async call is live.
-            let first = if rt.has_pending_work() {
-                match requests.recv_timeout(PUMP_INTERVAL) {
+            // An idle shell thread sleeps until the next message, timer deadline or deferred render: 0% CPU.
+            let first = match self.wait(rt) {
+                None => match requests.recv() {
+                    Ok(req) => Some(req),
+                    Err(_) => return,
+                },
+                Some(d) => match requests.recv_timeout(d) {
                     Ok(req) => Some(req),
                     Err(RecvTimeoutError::Timeout) => None,
                     Err(RecvTimeoutError::Disconnected) => return,
-                }
-            } else {
-                match requests.recv() {
-                    Ok(req) => Some(req),
-                    Err(_) => return,
-                }
+                },
             };
+            let started = Instant::now();
             let mut actions = Vec::new();
             // Everything queued meanwhile is handled before the single render pass below: requests coalesce.
             for req in first.into_iter().chain(requests.try_iter()) {
@@ -121,7 +128,19 @@ impl ShellLoop {
             actions.extend(rt.tick_timers(Instant::now()));
             actions.extend(rt.poll_async());
             actions.extend(rt.drain_actions());
-            let mut woke = self.publish_trees(rt, replies);
+            if self.last_heap_check.is_none_or(|t| t.elapsed() >= HEAP_CHECK_INTERVAL) {
+                self.last_heap_check = Some(Instant::now());
+                rt.enforce_heap_budget();
+            }
+            self.cpu.record(Instant::now(), started.elapsed());
+            let mut woke = false;
+            // Over the CPU cap, rendering waits (the UI keeps its previous tree and never blocks).
+            self.render_at = self.cpu.retry_at(Instant::now());
+            if self.render_at.is_none() {
+                let render_started = Instant::now();
+                woke = self.publish_trees(rt, replies);
+                self.cpu.record(Instant::now(), render_started.elapsed());
+            }
             if !actions.is_empty() {
                 woke |= replies.send(ShellReply::Actions(actions)).is_ok();
             }
@@ -129,6 +148,13 @@ impl ShellLoop {
                 wake();
             }
         }
+    }
+
+    /// How long to sleep: until the earliest timer deadline, deferred render or async poll; `None` blocks for a message.
+    fn wait(&self, rt: &ShellRuntime) -> Option<Duration> {
+        let now = Instant::now();
+        let poll = rt.has_pending_async().then(|| now + ASYNC_POLL_INTERVAL);
+        [rt.next_timer_deadline(), self.render_at, poll].into_iter().flatten().min().map(|at| at.saturating_duration_since(now))
     }
 
     fn handle(&mut self, rt: &mut ShellRuntime, req: ShellRequest, actions: &mut Vec<ModActionRequest>) {

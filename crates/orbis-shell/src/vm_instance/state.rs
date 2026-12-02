@@ -58,6 +58,21 @@ impl ModVmInstance {
         self.bridge.borrow().timers.len()
     }
 
+    /// Earliest `cx.timer` deadline; `None` when no timer will fire.
+    #[must_use]
+    pub fn next_timer_deadline(&self) -> Option<Instant> {
+        if self.tripped || self.shut_down {
+            return None;
+        }
+        self.bridge.borrow().timers.values().map(|t| t.next_fire).min()
+    }
+
+    /// Bytes currently allocated by this VM's QuickJS heap.
+    #[must_use]
+    pub fn heap_bytes(&self) -> usize {
+        usize::try_from(self.rt.memory_usage().memory_used_size).unwrap_or(0)
+    }
+
     /// Bills JS time spent since `started` and turns `res` into an error once the mod's sustained
     /// CPU share exceeds the leaky-bucket cap.
     pub(crate) fn charge_cpu<T>(&mut self, started: Instant, res: Result<T, String>) -> Result<T, String> {

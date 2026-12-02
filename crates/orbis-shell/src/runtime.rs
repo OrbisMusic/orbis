@@ -7,6 +7,7 @@ use crate::io_backend::AsyncIoBackend;
 use crate::runtime_ops::{
     MountEnv, MountedMod, apply_shared_actions, persist_shared_actions, record_runtime_trip, reload_mod_impl, shutdown_entry, step_all_vms, sync_mounts_impl,
 };
+use crate::shell_budget::enforce_total_heap;
 use crate::spec::UiNodeSpec;
 use crate::vm_instance::ModVmInstance;
 use orbis_control::TokioRuntimeHost;
@@ -154,10 +155,21 @@ impl ShellRuntime {
         })
     }
 
-    /// `true` while any mounted VM has live timers or in-flight async calls (host must keep ticking).
+    /// Earliest `cx.timer` deadline across mounted VMs; `None` when no timer is live.
     #[must_use]
-    pub fn has_pending_work(&self) -> bool {
-        self.mounts.values().any(|e| e.vm.as_ref().is_some_and(|vm| vm.active_timer_count() + vm.pending_async_count() > 0))
+    pub fn next_timer_deadline(&self) -> Option<Instant> {
+        self.mounts.values().filter_map(|e| e.vm.as_ref()?.next_timer_deadline()).min()
+    }
+
+    /// `true` while any mounted VM waits on an async call (completions have no deadline, so the host polls).
+    #[must_use]
+    pub fn has_pending_async(&self) -> bool {
+        self.mounts.values().any(|e| e.vm.as_ref().is_some_and(|vm| vm.pending_async_count() > 0))
+    }
+
+    /// Trips the largest VM while all heaps together exceed the total budget; `true` when one tripped.
+    pub fn enforce_heap_budget(&mut self) -> bool {
+        enforce_total_heap(&self.home, &mut self.mounts)
     }
 
     /// Updates an active `InputState` value inside `mount_key`.

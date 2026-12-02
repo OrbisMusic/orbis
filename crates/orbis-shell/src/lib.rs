@@ -13,6 +13,7 @@ mod path_guard;
 pub mod runtime;
 mod runtime_ops;
 mod runtime_thread;
+mod shell_budget;
 pub mod spec;
 mod storage;
 pub mod style;
@@ -34,6 +35,7 @@ pub use io_backend::{
 pub use module_loader::{JS_PRELUDE_ORBIS, JS_PRELUDE_UI, ModModuleLoader, ModModuleResolver};
 pub use runtime::{ModMountSpec, ShellRuntime};
 pub use runtime_thread::{ShellReply, ShellRequest, ShellThread};
+pub use shell_budget::{CPU_CAP, CPU_WINDOW, MAX_LIVE_VMS, TOTAL_HEAP_LIMIT_BYTES};
 pub use spec::{EventSpec, UiNodeKind, UiNodeSpec};
 pub use style::{GradientSpec, StyleSpec, resolve_color};
 pub use vm_instance::{ModVmInstance, SHELL_CLOSE_BUDGET_MS, SHELL_HEAP_LIMIT_BYTES, SHELL_RENDER_BUDGET_MS};
