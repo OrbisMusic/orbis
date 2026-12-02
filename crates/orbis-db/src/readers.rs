@@ -36,8 +36,11 @@ pub fn start_readers(db: &OrbisDb, n: usize) -> Result<QueryHandle> {
             let lane = if i == 0 { rx } else { side_rx };
             while let Ok(request) = lane.recv_blocking() {
                 match &side_tx {
+                    // A full side lane (slow reads piling up) never holds up a page: serve it here instead.
                     Some(side) if !request.is_listing() => {
-                        let _ = side.send_blocking(request);
+                        if let Err(async_channel::TrySendError::Full(request)) = side.try_send(request) {
+                            serve_guarded(&store, request);
+                        }
                     }
                     _ => serve_guarded(&store, request),
                 }

@@ -1,4 +1,5 @@
 mod playback;
+mod send;
 
 use crate::core_loop;
 use crate::error::Result;
@@ -39,11 +40,13 @@ pub struct CoreHandle {
     meter_tap: Option<Arc<MeterTap>>,
     /// The local core's catalog readers; `None` for a core reached over a socket.
     queries: Option<QueryHandle>,
+    /// The local core's writer: `Store` writes go straight to it, so the core thread never waits on the disk.
+    writer: Option<OrbisDb>,
 }
 
 impl CoreHandle {
     pub fn from_channel(req_tx: Sender<RpcRequest>, event_subs: Arc<Mutex<Vec<Sender<CoreEvent>>>>) -> Self {
-        Self { req_tx, event_subs, meter_tap: None, queries: None }
+        Self { req_tx, event_subs, meter_tap: None, queries: None, writer: None }
     }
     /// Reads of the local catalog, served off the core thread.
     pub fn queries(&self) -> Option<QueryHandle> {
@@ -66,30 +69,6 @@ impl CoreHandle {
         if let Some(t) = &self.meter_tap {
             t.read_pcm_since(cursor, out);
         }
-    }
-
-    pub async fn send(&self, cmd: OrbisCommand) -> OrbisResponse {
-        let (tx, rx) = async_channel::bounded(1);
-        if self.req_tx.send((cmd, tx)).await.is_err() {
-            return OrbisResponse::Error { code: "disconnected".into(), message: "OrbisCore channel closed".into() };
-        }
-        rx.recv().await.unwrap_or_else(|_| OrbisResponse::Error { code: "dropped".into(), message: "OrbisCore dropped reply".into() })
-    }
-
-    /// Queues `cmd` without waiting. The reply lands on the returned receiver, which closes without one when the core
-    /// is gone or its queue is full (the local core's queue is unbounded).
-    pub fn post(&self, cmd: OrbisCommand) -> Receiver<OrbisResponse> {
-        let (tx, rx) = async_channel::bounded(1);
-        let _ = self.req_tx.try_send((cmd, tx));
-        rx
-    }
-
-    pub fn send_blocking(&self, cmd: OrbisCommand) -> OrbisResponse {
-        let (tx, rx) = async_channel::bounded(1);
-        if self.req_tx.send_blocking((cmd, tx)).is_err() {
-            return OrbisResponse::Error { code: "disconnected".into(), message: "OrbisCore channel closed".into() };
-        }
-        rx.recv_blocking().unwrap_or_else(|_| OrbisResponse::Error { code: "dropped".into(), message: "OrbisCore dropped reply".into() })
     }
 
     pub fn subscribe_events(&self) -> Receiver<CoreEvent> {
@@ -147,6 +126,7 @@ impl OrbisCore {
     pub fn start(app_dir: &Path, db: OrbisDb, initial_tracks: impl Into<Arc<Vec<Track>>>) -> Result<CoreHandle> {
         let initial_tracks: Arc<Vec<Track>> = initial_tracks.into();
         let queries = orbis_db::start_readers(&db, READERS)?;
+        let writer = db.clone();
         let search = SearchIndex::open(&app_dir.join("search_idx"))?;
         let decks = DeckStore::open(&app_dir.join("decks"))?;
         let gear = GearProfileStore::new();
@@ -220,7 +200,7 @@ impl OrbisCore {
             core.close_queue_saver();
         })?;
 
-        let mut handle = CoreHandle { queries: Some(queries), ..CoreHandle::from_channel(req_tx, event_subs) };
+        let mut handle = CoreHandle { queries: Some(queries), writer: Some(writer), ..CoreHandle::from_channel(req_tx, event_subs) };
         if let Ok(tap) = tap_rx.recv_timeout(Duration::from_secs(3)) {
             handle = handle.with_meter_tap(tap);
         }

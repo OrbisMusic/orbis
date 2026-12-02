@@ -254,14 +254,15 @@ impl OrbisCore {
                 None => OrbisResponse::Error { code: "no_track".into(), message: "no active track".into() },
             },
             OrbisCommand::GetMeter => OrbisResponse::Meter(self.audio.meter_snapshot()),
-            OrbisCommand::Store(write) => match self.db.store(write) {
-                Ok(changed) => {
-                    // The UI's writes may change catalog rows (its tracks, their metadata).
-                    self.forget_cached_tracks();
-                    OrbisResponse::Stored { changed }
-                }
-                Err(e) => OrbisResponse::Error { code: "db_error".into(), message: e.to_string() },
-            },
+            // Only a handle without the writer gets here (`CoreHandle` sends `Store` to it directly): queued, never awaited.
+            OrbisCommand::Store(write) => {
+                self.db.store_then(write, |done| {
+                    if let Err(e) = done {
+                        eprintln!("orbis: store write failed: {e}");
+                    }
+                });
+                OrbisResponse::Ok { message: "queued".into() }
+            }
         }
     }
 
