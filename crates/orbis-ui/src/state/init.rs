@@ -76,16 +76,13 @@ impl OrbisApp {
         // Tests (`render_tests`) open headless windows: no AppKit, network or user files from here.
         if !cfg!(test) {
             crate::media_remote::install(wake_tx.clone());
-        }
-        if !is_remote && !session.au_chain.slots.is_empty() {
-            OrbisApp::poll_au_status(cx);
-        }
-
-        if !cfg!(test) {
             cx.spawn(async move |this, cx| {
                 let _ = this.update(cx, |app, cx| app.spawn_startup_tasks(cx));
             })
             .detach();
+        }
+        if !is_remote && !session.au_chain.slots.is_empty() {
+            OrbisApp::poll_au_status(cx);
         }
 
         let orbis_control::CatalogReads { album_meta, artist_meta, track_meta, classical_graph, user_tags } = reads;
@@ -219,6 +216,7 @@ impl OrbisApp {
             layout: LayoutMetrics::default(),
             applied_blur: true,
             importing: false,
+            backup_ui: Default::default(),
             wake_tx,
             sleep_timer: None,
             ui_socket: None,

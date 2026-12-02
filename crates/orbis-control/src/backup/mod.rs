@@ -2,9 +2,11 @@
 
 mod archive;
 pub mod gdrive;
+mod gdrive_oauth;
 mod helpers;
 pub mod keychain;
 pub mod s3;
+mod s3_sig;
 
 use crate::CoreHandle;
 use helpers::{apply_user_data, collect_pack_files, copy_dir_all, copy_user_data_into, enforce_retention, snapshot_user_data, strip_user_data_from_settings};
@@ -88,7 +90,9 @@ fn build_staged_archive(
         collect_pack_files(packs_dir, packs_dir, &mut entries);
     }
 
-    let file_name = format!("orbis-{now}-{}.orbisbackup", if note.is_empty() { "manual" } else { "snap" });
+    static SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let seq = SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let file_name = format!("orbis-{now}-{seq}-{}.orbisbackup", if note.is_empty() { "manual" } else { "snap" });
     let dest = dir.join(&file_name);
     let refs: Vec<(String, &Path)> = entries.iter().map(|(k, p)| (k.clone(), p.as_path())).collect();
     archive::write_archive(&dest, &refs).map_err(|e| format!("write archive: {e}"))?;

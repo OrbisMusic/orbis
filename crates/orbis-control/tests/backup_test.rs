@@ -1,6 +1,6 @@
 #![allow(clippy::unwrap_used)]
 
-use orbis_control::{LocalCatalog, backup};
+use orbis_control::{CoreHandle, LocalCatalog, backup};
 use orbis_types::{BackupConfig, BackupScope, OrbisPaths, PersistedSession, Playlist, StoreWrite, Track};
 use std::fs;
 
@@ -28,9 +28,10 @@ fn backup_and_selective_restore_preserve_unselected_scopes() {
     let root = std::env::temp_dir().join(format!("orbis-backup-it-{}", std::process::id()));
     let _ = fs::remove_dir_all(&root);
     let paths = OrbisPaths::from_root(&root);
-    let local = LocalCatalog::open_with_paths(&paths).unwrap();
-    let core = local.attach(orbis_control::detached());
-    let db = local.db().clone();
+    let local = LocalCatalog::open(&paths.db_file, root.clone()).unwrap();
+    let (tx, _rx) = async_channel::unbounded();
+    let core = local.attach(CoreHandle::from_channel(tx, Default::default()), true);
+    let db = local.writer();
 
     db.store(StoreWrite::UserTracks(vec![track("t1", "Song One")])).unwrap();
     let mut sess = PersistedSession {
@@ -49,10 +50,12 @@ fn backup_and_selective_restore_preserve_unselected_scopes() {
 
     let snap = backup::create_backup(&core, &cfg, &sess, &packs_dir, "v1").unwrap();
     assert!(snap.size_bytes > 0);
+    assert_eq!(db.track_count().unwrap(), 1);
     assert_eq!(backup::list_backups(&cfg, false).len(), 1);
 
     // Mutate catalog + user data after snapshot.
     db.store(StoreWrite::UserTracks(vec![track("t2", "Song Two")])).unwrap();
+    assert_eq!(db.track_count().unwrap(), 2);
     sess.liked.push("t2".into());
     db.store(StoreWrite::Session(Box::new(sess.clone()))).unwrap();
 
@@ -62,7 +65,8 @@ fn backup_and_selective_restore_preserve_unselected_scopes() {
     assert!(out.restored_catalog);
     assert!(out.auto_snapshot.is_some());
     assert_eq!(db.track_count().unwrap(), 1);
-    assert_eq!(db.load_session().unwrap().liked, vec!["t1".to_string(), "t2".to_string()]);
+    let reloaded = LocalCatalog::open(&paths.db_file, root.clone()).unwrap();
+    assert_eq!(reloaded.session(&[]).liked, vec!["t1".to_string(), "t2".to_string()]);
 
     // Retention keeps at most 2 archives (pre-restore + v1 = 2; adding one more trims oldest).
     backup::create_backup(&core, &cfg, &sess, &packs_dir, "v2").unwrap();

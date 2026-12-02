@@ -152,6 +152,15 @@ impl OrbisApp {
                 match field {
                     AiInputField::ApiKey => self.save_ai_api_key(cx),
                     AiInputField::AcoustIdKey => self.save_acoustid_key(cx),
+                    AiInputField::BackupGdriveClientId
+                    | AiInputField::BackupS3Endpoint
+                    | AiInputField::BackupS3Region
+                    | AiInputField::BackupS3Bucket
+                    | AiInputField::BackupS3AccessKey
+                    | AiInputField::BackupS3SecretKey => {
+                        self.ai_ui.active_field = None;
+                        self.save_s3_backup_config(cx);
+                    }
                     _ => {
                         self.flush_ai_config();
                         self.ai_ui.active_field = None;

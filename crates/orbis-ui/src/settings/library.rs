@@ -1,3 +1,4 @@
+mod backup_card;
 mod cards;
 
 use super::section_card;
@@ -203,5 +204,6 @@ pub fn render_library_tab(app: &OrbisApp, p: Palette, cx: &mut Context<'_, Orbis
         .child(tags_card)
         .child(ident_card)
         .child(storage_card)
+        .child(backup_card::render_backup_card(app, p, cx))
         .into_any_element()
 }

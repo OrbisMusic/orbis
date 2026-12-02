@@ -144,6 +144,12 @@ impl OrbisApp {
             AiInputField::Endpoint => &mut self.session.ai.api_endpoint,
             AiInputField::Model => &mut self.session.ai.api_model,
             AiInputField::AcoustIdKey => &mut self.ai_ui.acoustid_draft,
+            AiInputField::BackupGdriveClientId => &mut self.session.backup.gdrive_client_id,
+            AiInputField::BackupS3Endpoint => &mut self.session.backup.s3_endpoint,
+            AiInputField::BackupS3Region => &mut self.session.backup.s3_region,
+            AiInputField::BackupS3Bucket => &mut self.session.backup.s3_bucket,
+            AiInputField::BackupS3AccessKey => &mut self.session.backup.s3_access_key,
+            AiInputField::BackupS3SecretKey => &mut self.backup_ui.s3_secret_draft,
         }
     }
 

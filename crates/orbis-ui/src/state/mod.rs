@@ -237,7 +237,7 @@ pub struct OrbisApp {
     pub layout: LayoutMetrics,
     pub(crate) applied_blur: bool,
     pub importing: bool,
-    /// Wakes the demand-driven event loop (core events, config watcher).
+    pub backup_ui: crate::device_actions::BackupUiState,
     pub wake_tx: async_channel::Sender<()>,
     pub(crate) sleep_timer: Option<crate::sleep_timer::SleepTimer>,
     /// Live `ui.sock` control plane; dropping it removes the socket file.

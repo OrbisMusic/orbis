@@ -9,7 +9,7 @@ use crate::theme::Palette;
 use gpui::{AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement, Styled, div, prelude::*, rgba};
 
 pub(super) fn pill_btn(
-    id: &'static str,
+    id: impl Into<gpui::ElementId>,
     label: String,
     primary: bool,
     p: Palette,

@@ -1,4 +1,7 @@
+mod backup;
 mod library_scan;
+
+pub use backup::BackupUiState;
 
 use crate::i18n::{localize_dsp_preset, t, tf};
 use crate::region_views::Dirty;

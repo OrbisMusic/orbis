@@ -11,6 +11,12 @@ pub enum AiInputField {
     Model,
     /// AcoustID application key (Settings › Library); saved to the Keychain, never to the session.
     AcoustIdKey,
+    BackupGdriveClientId,
+    BackupS3Endpoint,
+    BackupS3Region,
+    BackupS3Bucket,
+    BackupS3AccessKey,
+    BackupS3SecretKey,
 }
 
 pub struct AiEngineUiState {

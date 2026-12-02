@@ -34,6 +34,7 @@ impl OrbisApp {
         self.sync_library_watcher();
         self.scan_ai_engines(false, cx);
         self.check_for_updates(false, cx);
+        self.maybe_auto_backup(cx);
     }
 
     /// Auto-checks GitHub Releases and spawns a persistent update toast if newer.

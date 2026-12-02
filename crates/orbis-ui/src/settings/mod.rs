@@ -76,6 +76,8 @@ pub fn render_settings_page(app: &OrbisApp, p: Palette, cx: &mut Context<'_, Orb
                     this.shell.scroll_handle("settings-pane").set_offset(gpui::Point::default());
                     if tab == SettingsTab::AiEngine && !this.ai_ui.scanned_once {
                         this.scan_ai_engines(false, cx);
+                    } else if tab == SettingsTab::Library {
+                        this.ensure_backup_loaded(cx);
                     }
                     this.invalidate_each(Dirty::settings(), cx);
                 }))

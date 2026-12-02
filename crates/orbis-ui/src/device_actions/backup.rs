@@ -53,27 +53,14 @@ impl OrbisApp {
         if self.backup_ui.busy || !self.session.backup.scope.any() {
             return;
         }
-        self.backup_ui.busy = true;
-        let core = self.audio.handle();
-        let cfg = self.session.backup.clone();
-        let sess = self.session.clone();
-        let packs_dir = self.shell.home.clone().unwrap_or_else(orbis_deck::resolve_home_dir);
+        let (core, cfg, sess) = (self.audio.handle(), self.session.backup.clone(), self.session.clone());
+        let packs_dir = self.shell.home.as_ref().map(|h| h.paths().root.clone()).unwrap_or_else(orbis_deck::resolve_home_dir);
         let include_cloud = self.backup_ui.include_cloud;
-        cx.spawn(async move |this, cx| {
-            let res = cx.background_executor().spawn(async move { backup::create_backup(&core, &cfg, &sess, &packs_dir, "") }).await;
-            let _ = this.update(cx, |app, cx| {
-                app.backup_ui.busy = false;
-                match res {
-                    Ok(entry) => {
-                        app.toast_success(format!("Backup created: {}", entry.file_name));
-                        app.refresh_backup_versions(include_cloud, cx);
-                    }
-                    Err(e) => app.toast_error(e),
-                }
-                app.invalidate_each([Dirty::settings_page(), Dirty::Toast], cx);
-            });
-        })
-        .detach();
+        self.run_backup_op(
+            cx,
+            move || backup::create_backup(&core, &cfg, &sess, &packs_dir, "").map(|e| format!("Backup created: {}", e.file_name)),
+            include_cloud,
+        );
     }
 
     pub fn restore_backup_version(&mut self, entry: BackupVersionEntry, cx: &mut Context<'_, Self>) {
@@ -81,11 +68,8 @@ impl OrbisApp {
             return;
         }
         self.backup_ui.busy = true;
-        let core = self.audio.handle();
-        let cfg = self.session.backup.clone();
-        let scope = self.session.backup.scope;
-        let sess = self.session.clone();
-        let packs_dir = self.shell.home.clone().unwrap_or_else(orbis_deck::resolve_home_dir);
+        let (core, cfg, scope, sess) = (self.audio.handle(), self.session.backup.clone(), self.session.backup.scope, self.session.clone());
+        let packs_dir = self.shell.home.as_ref().map(|h| h.paths().root.clone()).unwrap_or_else(orbis_deck::resolve_home_dir);
         let include_cloud = self.backup_ui.include_cloud;
         cx.spawn(async move |this, cx| {
             let res = cx.background_executor().spawn(async move { backup::restore_backup(&core, &cfg, &entry, scope, &sess, &packs_dir) }).await;
@@ -103,7 +87,7 @@ impl OrbisApp {
                         }
                         if out.restored_catalog {
                             app.tracks_rev = app.tracks_rev.wrapping_add(1);
-                            app.pages.reset();
+                            app.pages.invalidate();
                         }
                         app.toast_success("Backup restored (pre-restore snapshot saved)");
                         app.refresh_backup_versions(include_cloud, cx);
@@ -117,43 +101,28 @@ impl OrbisApp {
     }
 
     pub fn upload_backup_version(&mut self, entry: BackupVersionEntry, target: BackupLocation, cx: &mut Context<'_, Self>) {
-        if self.backup_ui.busy {
-            return;
-        }
-        self.backup_ui.busy = true;
         let cfg = self.session.backup.clone();
-        cx.spawn(async move |this, cx| {
-            let res = cx.background_executor().spawn(async move { backup::upload_backup(&cfg, &entry, target) }).await;
-            let _ = this.update(cx, |app, cx| {
-                app.backup_ui.busy = false;
-                match res {
-                    Ok(_) => {
-                        app.toast_success("Uploaded backup to cloud");
-                        app.refresh_backup_versions(true, cx);
-                    }
-                    Err(e) => app.toast_error(e),
-                }
-                app.invalidate_each([Dirty::settings_page(), Dirty::Toast], cx);
-            });
-        })
-        .detach();
+        self.run_backup_op(cx, move || backup::upload_backup(&cfg, &entry, target).map(|_| "Uploaded backup to cloud".into()), true);
     }
 
     pub fn delete_backup_version(&mut self, entry: BackupVersionEntry, cx: &mut Context<'_, Self>) {
+        let (cfg, include_cloud) = (self.session.backup.clone(), self.backup_ui.include_cloud);
+        self.run_backup_op(cx, move || backup::delete_backup(&cfg, &entry).map(|()| "Backup deleted".into()), include_cloud);
+    }
+
+    fn run_backup_op(&mut self, cx: &mut Context<'_, Self>, work: impl FnOnce() -> Result<String, String> + Send + 'static, refresh_cloud: bool) {
         if self.backup_ui.busy {
             return;
         }
         self.backup_ui.busy = true;
-        let cfg = self.session.backup.clone();
-        let include_cloud = self.backup_ui.include_cloud;
         cx.spawn(async move |this, cx| {
-            let res = cx.background_executor().spawn(async move { backup::delete_backup(&cfg, &entry) }).await;
+            let res = cx.background_executor().spawn(async move { work() }).await;
             let _ = this.update(cx, |app, cx| {
                 app.backup_ui.busy = false;
                 match res {
-                    Ok(()) => {
-                        app.toast_success("Backup deleted");
-                        app.refresh_backup_versions(include_cloud, cx);
+                    Ok(msg) => {
+                        app.toast_success(msg);
+                        app.refresh_backup_versions(refresh_cloud, cx);
                     }
                     Err(e) => app.toast_error(e),
                 }
@@ -254,7 +223,7 @@ impl OrbisApp {
         let core = self.audio.handle();
         let cfg = self.session.backup.clone();
         let sess = self.session.clone();
-        let packs_dir = self.shell.home.clone().unwrap_or_else(orbis_deck::resolve_home_dir);
+        let packs_dir = self.shell.home.as_ref().map(|h| h.paths().root.clone()).unwrap_or_else(orbis_deck::resolve_home_dir);
         cx.spawn(async move |this, cx| {
             let res = cx.background_executor().spawn(async move { backup::create_backup(&core, &cfg, &sess, &packs_dir, "auto") }).await;
             if res.is_ok() {
