@@ -58,7 +58,7 @@ fn test_boot(core: CoreHandle) -> Boot {
     Boot {
         toasts: ToastQueue::new(),
         catalog,
-        decks_dir: dir.join("decks"),
+        decks_dir: orbis_types::OrbisPaths::from_root(&dir).decks,
         mixes: Vec::new(),
         mirrored: async_channel::unbounded().1,
         session: PersistedSession::default(),

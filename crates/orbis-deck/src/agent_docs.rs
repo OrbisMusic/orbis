@@ -56,11 +56,16 @@ const AGENTS_PRELUDE: &str = r#"# Orbis Music — Customizer & Agent Manual (`AG
 > Auto-generated on every Orbis launch to match this binary. Put permanent personal notes in
 > `AGENTS.local.md` (Orbis never creates, overwrites, or deletes `AGENTS.local.md`).
 
-## Config Home Layout (`~/.config/orbis-music/`)
+## Home Layout (`~/.orbis/`)
 
-- **Path precedence (all OSes, macOS included):** `$ORBIS_HOME` > `$XDG_CONFIG_HOME/orbis-music` > `~/.config/orbis-music/`.
-- **Heavy binary boundary:** SQLite (`orbis.sqlite`), Tantivy search index, and thumbnail caches stay in `~/Library/Application Support/app.orbis.music/`. Never store large binary databases inside `~/.config/orbis-music/`.
-- **Key paths:**
+- **Path precedence (all OSes, macOS included):** `$ORBIS_HOME` > `~/.orbis/`.
+- **Directory organization:**
+  - `db/`: Core catalog SQLite (`db/orbis.sqlite`) and Tantivy search index (`db/search_idx/`).
+  - `cache/`: Ephemeral artwork & audio caches (`thumbs/`, `online-thumbs/`, `covers/`, `artists/`, `previews/`).
+  - `state/`: Internal app state (`decks/`, `remote-tls/`).
+  - `backups/`: Local `.orbisbackup` archives.
+  - `run/`: Runtime Unix sockets (`orbis.sock`, `ui.sock`).
+- **Key config paths:**
   - `AGENTS.md`, `orbis.d.ts`, `orbis-ui.d.ts`: Auto-generated agent guide and TypeScript typings.
   - `AGENTS.local.md`: User-owned notes, untouched by Orbis.
   - `settings.json`: UI/shell/appearance config (`zoom`, `appearance`, `theme`, `mods: { enable, disable }`, `ui_font`, `mono_font`, `colors`, `locale`, `show_menubar_marquee`, `capability_grants`).
@@ -71,7 +76,7 @@ const AGENTS_PRELUDE: &str = r#"# Orbis Music — Customizer & Agent Manual (`AG
   - `mods/<name>/`: `mod.json`, `main.js`, helper `.js`, assets, and optional bundled `fonts/*.ttf|.otf`.
   - `themes/<name>.json`: Theme packs (`palette`, `typography`, `chrome`, `layout`, `mini_player`, `mods`).
   - `fonts/`: Global user `.ttf`/`.otf` fonts.
-  - `ui.sock`: `0600` Unix socket for live window commands and `orbis shot`.
+  - `run/ui.sock`: `0600` Unix socket for live window commands and `orbis shot`.
   - `<name>.error`: Validation/runtime error banner written on invalid edit (cleared once fixed; last-good state stays active).
 
 ## Mods, Themes & Layouts
@@ -93,7 +98,7 @@ const AGENTS_PRELUDE: &str = r#"# Orbis Music — Customizer & Agent Manual (`AG
 
 ## Community Sharing & Install Flow
 
-- **User prompt pattern:** `Read ~/.config/orbis-music/AGENTS.md, then add this mod: <github-url>`
+- **User prompt pattern:** `Read ~/.orbis/AGENTS.md, then add this mod: <github-url>`
 - **GitHub discovery topics:** `orbis-mod`, `orbis-theme`
 - **Repository layout:** `mods/<name>/` and/or `themes/<name>.json` + `layouts/<name>.json`, `RECIPE.md` (install notes & customization recipe), and `preview.png`.
 - Use `theme.clone` / `layout.clone` / `mod.clone` to copy presets before editing, then validate with `orbis check`.

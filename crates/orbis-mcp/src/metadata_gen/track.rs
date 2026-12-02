@@ -39,7 +39,7 @@ pub async fn generate_track_metadata(
                 (ot, rel, MatchConfidence::Text)
             }
         };
-        let cover = fetch_cover(&rel, track, &media_dir.join("covers")).await;
+        let cover = fetch_cover(&rel, track, &orbis_types::OrbisPaths::from_root(media_dir).covers).await;
         Some((ot, rel, cover, conf))
     };
     let (real_lyrics, online) = tokio::join!(lyrics_fut, online_fut);

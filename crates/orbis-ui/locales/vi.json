@@ -674,7 +674,7 @@
   "toast.dop_lock_mute": "Chế độ DoP cố định khóa tắt tiếng phần mềm — chuyển sang DSP 64-bit",
   "toast.headroom_lowered": "Đã hạ preamp xuống {db} dB để chống vỡ tiếng",
   "toast.dop_lock_dsp": "Chế độ DoP cố định khóa xử lý DSP — chuyển sang DSP 64-bit",
-  "toast.scanning_music": "Đang quét ~/Music...",
+  "toast.scanning_music": "Đang quét thư mục nhạc...",
   "toast.save_tracks_failed": "Không thể lưu danh sách nhạc đã nhập ra ổ đĩa",
   "toast.save_session_failed": "Không thể lưu phiên làm việc ra ổ đĩa",
   "toast.db_fallback": "Cơ sở dữ liệu không khả dụng — đang chạy phiên tạm thời",

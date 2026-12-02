@@ -104,8 +104,35 @@ mod tests {
 
     #[test]
     fn idle_loop_polls_on_the_timeout_and_stops_when_senders_drop() {
-        let (tx, join) = spawn_loop(Duration::from_millis(5));
-        std::thread::sleep(Duration::from_millis(60));
+        use std::sync::Arc;
+        use std::sync::atomic::{AtomicUsize, Ordering};
+
+        let polls = Arc::new(AtomicUsize::new(0));
+        let seen = Arc::clone(&polls);
+        let (tx, rx) = async_channel::bounded::<RpcRequest>(8);
+        let rt = Builder::new_current_thread().enable_time().build().unwrap();
+        let join = std::thread::spawn(move || {
+            let mut fake = Fake::default();
+            run(
+                &mut fake,
+                &rt,
+                &rx,
+                |_| Duration::from_millis(5),
+                move |f| {
+                    f.polls += 1;
+                    seen.fetch_add(1, Ordering::Relaxed);
+                },
+                |f, _| {
+                    f.handled += 1;
+                    OrbisResponse::Ok { message: String::new() }
+                },
+            );
+            fake
+        });
+        let deadline = Instant::now() + Duration::from_secs(2);
+        while polls.load(Ordering::Relaxed) < 2 && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(5));
+        }
         drop(tx);
         let fake = join.join().unwrap();
         assert_eq!(fake.handled, 0);

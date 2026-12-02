@@ -22,25 +22,23 @@ fn resolve_home_dir_respects_env_precedence() {
     let orbis_wins = resolve_home_dir_with(
         |k| match k {
             "ORBIS_HOME" => Some("/custom/orbis".into()),
-            "XDG_CONFIG_HOME" => Some("/custom/xdg".into()),
             _ => None,
         },
         home.clone(),
     );
     assert_eq!(orbis_wins, PathBuf::from("/custom/orbis"));
 
-    let xdg_wins = resolve_home_dir_with(
+    let blank_falls_back = resolve_home_dir_with(
         |k| match k {
             "ORBIS_HOME" => Some("   ".into()),
-            "XDG_CONFIG_HOME" => Some("/custom/xdg".into()),
             _ => None,
         },
         home.clone(),
     );
-    assert_eq!(xdg_wins, PathBuf::from("/custom/xdg/orbis-music"));
+    assert_eq!(blank_falls_back, PathBuf::from("/Users/tester/.orbis"));
 
     let fallback = resolve_home_dir_with(|_| None, home);
-    assert_eq!(fallback, PathBuf::from("/Users/tester/.config/orbis-music"));
+    assert_eq!(fallback, PathBuf::from("/Users/tester/.orbis"));
     assert!(!resolve_home_dir().as_os_str().is_empty());
 }
 
@@ -58,7 +56,7 @@ fn orbis_home_creates_layout_and_error_files_atomically() {
     assert_eq!(p.agents_md, root.join("AGENTS.md"));
     assert_eq!(p.orbis_dts, root.join("orbis.d.ts"));
     assert_eq!(p.orbis_ui_dts, root.join("orbis-ui.d.ts"));
-    assert_eq!(p.ui_sock, root.join("ui.sock"));
+    assert_eq!(p.ui_sock, root.join("run").join("ui.sock"));
     assert!(p.layouts.is_dir());
     assert!(p.layout_state.is_dir());
     assert!(p.mods.is_dir());

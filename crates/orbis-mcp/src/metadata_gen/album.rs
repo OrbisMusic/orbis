@@ -72,7 +72,7 @@ pub async fn generate_album_bundle(
     let online_fut = async {
         let Some((rel, conf)) = identify_release(tracks, ident).await? else { return Ok(None) };
         let cover = match rel.cover_url.as_deref() {
-            Some(url) => download_image(url, &media_dir.join("covers")).await,
+            Some(url) => download_image(url, &orbis_types::OrbisPaths::from_root(media_dir).covers).await,
             None => None,
         };
         Ok::<_, Error>(Some((rel, cover, conf)))
@@ -87,7 +87,7 @@ pub async fn generate_album_bundle(
             match lookup_release_with_credits(&artist, &album, &ident.hints(local_track_count(tracks))).await {
                 Some(rel) if match_tracks(tracks, &rel.tracks).iter().any(Option::is_some) => {
                     let cover = match rel.cover_url.as_deref() {
-                        Some(url) => download_image(url, &media_dir.join("covers")).await,
+                        Some(url) => download_image(url, &orbis_types::OrbisPaths::from_root(media_dir).covers).await,
                         None => None,
                     };
                     Some((rel, cover, MatchConfidence::AiAssisted))

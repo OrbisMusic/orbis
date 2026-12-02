@@ -1,4 +1,5 @@
 mod artist_detail;
+mod backup;
 pub mod bookmarks_and_profiles;
 mod catalog;
 pub mod catalog_graph;
@@ -65,9 +66,9 @@ fn restrict_mode(path: &Path, mode: u32) {
 }
 
 impl OrbisStore {
-    /// The app's database, `orbis.sqlite` in [`orbis_types::app_support_dir`].
+    /// The app's database (`~/.orbis/db/orbis.sqlite`).
     pub fn default_path() -> PathBuf {
-        orbis_types::app_support_dir().join("orbis.sqlite")
+        orbis_types::default_db_path()
     }
 
     pub fn open_default() -> Result<Self> {

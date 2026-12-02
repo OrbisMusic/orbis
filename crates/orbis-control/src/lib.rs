@@ -1,3 +1,4 @@
+pub mod backup;
 mod core_au;
 pub mod core_bus;
 mod core_dispatch;

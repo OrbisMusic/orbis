@@ -673,7 +673,7 @@
   "toast.dop_lock_mute": "DoP Fixed mode locks software mute — switch to DSP 64-bit",
   "toast.headroom_lowered": "Preamp lowered to {db} dB to stop clipping",
   "toast.dop_lock_dsp": "DoP Fixed mode locks DSP processing — switch to DSP 64-bit",
-  "toast.scanning_music": "Scanning ~/Music...",
+  "toast.scanning_music": "Scanning music folders...",
   "toast.save_tracks_failed": "Could not save imported tracks to disk",
   "toast.save_session_failed": "Could not save session to disk",
   "toast.db_fallback": "Database unavailable — running temporary session",

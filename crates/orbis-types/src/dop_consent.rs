@@ -10,14 +10,9 @@ use std::path::PathBuf;
 // A new file: the old name-keyed `dop_devices.txt` is deliberately ignored (no migration).
 const FILE_NAME: &str = "dop_device_uids.txt";
 
-/// Same precedence as `orbis-deck` `resolve_home_dir`: `$ORBIS_HOME` > `$XDG_CONFIG_HOME/orbis-music` > `~/.config/orbis-music`.
+/// Same precedence as `resolve_home_dir`: `$ORBIS_HOME` > `~/.orbis`.
 fn store_path() -> Option<PathBuf> {
-    let env = |k: &str| std::env::var(k).ok().filter(|s| !s.trim().is_empty());
-    let dir = env("ORBIS_HOME")
-        .map(PathBuf::from)
-        .or_else(|| env("XDG_CONFIG_HOME").map(|x| PathBuf::from(x).join("orbis-music")))
-        .or_else(|| env("HOME").map(|h| PathBuf::from(h).join(".config").join("orbis-music")))?;
-    Some(dir.join(FILE_NAME))
+    Some(crate::resolve_home_dir().join(FILE_NAME))
 }
 
 fn read_devices() -> Vec<String> {

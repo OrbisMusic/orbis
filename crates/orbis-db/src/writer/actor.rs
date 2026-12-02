@@ -27,7 +27,7 @@ pub(super) type Done<T> = Box<dyn FnOnce(Result<T>) + Send>;
 pub(super) type Watch = Box<dyn Fn(Renames) + Send>;
 
 #[allow(clippy::large_enum_variant)]
-pub(super) enum WriteOp {
+pub(crate) enum WriteOp {
     IngestBatch(Vec<IngestTrack>, Sender<Result<u64>>),
     SaveAnalysis(TrackAnalysis, Sender<Result<()>>),
     MarkAnalysisFailed(String, Sender<Result<()>>),
@@ -56,6 +56,7 @@ pub(super) enum WriteOp {
     WatchDisplay(Watch),
     SaveQueue(Arc<QueueModel>, u64, Sender<Result<()>>),
     SaveQueueSlot(u64, Sender<Result<()>>),
+    Backup(crate::backup::BackupOp, Sender<Result<()>>),
 }
 
 /// The queue save in progress and who waits for it.
@@ -203,6 +204,7 @@ fn exec(conn: &mut Connection, synced: &mut Option<SyncedState>, generation: &At
             let capped = max_seq.min(i64::MAX as u64) as i64;
             let _ = r.send(conn.execute("DELETE FROM search_outbox WHERE seq <= ?1", params![capped]).map(|_| ()).map_err(Into::into));
         }
+        WriteOp::Backup(op, r) => crate::backup::exec_op(conn, op, synced, generation, r),
         WriteOp::Store(w, done) => {
             let mut out = Refreshed::default();
             let result = crate::store_ops::exec_store(conn, synced, generation, &w, &mut out);

@@ -53,7 +53,7 @@ impl OrbisApp {
         self.search_view.preview_gen = self.search_view.preview_gen.wrapping_add(1);
         let pv_gen = self.search_view.preview_gen;
         self.search_view.preview = PreviewStatus::Buffering { id: id.clone(), title: title.clone(), artist: artist.clone() };
-        let cache_dir = orbis_types::app_support_dir().join("preview-cache");
+        let cache_dir = orbis_types::OrbisPaths::current().previews;
         let (tx, rx) = async_channel::bounded(1);
         self.remote_bridge.spawn_bg(async move {
             let _ = tx.send(fetch_preview_clip(&url, &ext, &cache_dir).await.map_err(|e| e.to_string())).await;

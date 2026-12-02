@@ -32,6 +32,14 @@ impl OrbisDb {
         self.with_reader(|c| Ok(c.query_row("SELECT COUNT(*) FROM tracks", [], |r| r.get::<_, i64>(0))?)).map(|n| usize::try_from(n).unwrap_or(0))
     }
 
+    /// Whether `id` is an active, scanned catalog track (`scan_order IS NOT NULL AND missing = 0`).
+    pub fn has_scanned_track(&self, id: &str) -> bool {
+        self.with_reader(|c| {
+            c.prepare_cached("SELECT 1 FROM tracks WHERE id = ?1 AND scan_order IS NOT NULL AND missing = 0 LIMIT 1")?.exists([id]).map_err(Into::into)
+        })
+        .unwrap_or(false)
+    }
+
     /// `(id, file)` of every catalog track whose analysis is not settled for `dim`-long vectors.
     pub fn pending_analysis(&self, dim: usize) -> Result<Vec<(String, PathBuf)>> {
         self.with_reader(|c| {
@@ -107,6 +115,15 @@ mod tests {
 
         assert_eq!(db.library_volumes().unwrap(), ["/Volumes/Ext", "/Volumes/Nas"].map(std::path::PathBuf::from));
         assert_eq!(db.pending_analysis(83).unwrap().len(), 3, "nothing analysed yet");
+        assert!(db.has_scanned_track("a"));
+        assert!(!db.has_scanned_track("nope"));
+
+        // An ingested-only row (scan_order IS NULL, e.g. from older DB or radio) is not yet in the user catalog.
+        let legacy = track("legacy", "/x/legacy.flac");
+        db.ingest_batch(vec![item(&legacy)]).unwrap();
+        assert!(!db.has_scanned_track("legacy"));
+        db.store(StoreWrite::UserTracks(vec![legacy])).unwrap();
+        assert!(db.has_scanned_track("legacy"));
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

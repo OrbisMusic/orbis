@@ -28,7 +28,7 @@ fn current_euid() -> u32 {
 }
 
 pub fn default_socket_path() -> PathBuf {
-    dirs::data_dir().unwrap_or_else(|| std::env::temp_dir().join(format!("orbis-uid-{}", current_euid()))).join("app.orbis.music").join("orbis.sock")
+    orbis_types::OrbisPaths::current().orbis_sock
 }
 
 /// JSON for a wire reply (UDS / WS / HTTP / MCP); a serialization failure becomes an `error` reply so a

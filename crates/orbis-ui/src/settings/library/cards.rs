@@ -10,9 +10,9 @@ use gpui::{
 
 pub(super) fn render_extra_cards(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>) -> (AnyElement, AnyElement, AnyElement) {
     let loc = app.session.locale;
-    let support_dir = orbis_types::app_support_dir();
-    let db_path = support_dir.join("orbis.sqlite").display().to_string();
-    let locale_dir = support_dir.join("locales").display().to_string();
+    let paths = orbis_types::OrbisPaths::current();
+    let db_path = paths.db_file.display().to_string();
+    let locale_dir = paths.locales.display().to_string();
 
     let path_badge = |text: String| {
         div()

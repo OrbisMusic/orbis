@@ -157,8 +157,8 @@ fn start_scan(db: OrbisDb, roots: Vec<PathBuf>, unchanged_since: u64, skip: Hash
     std::thread::Builder::new().name("orbis-scan".into()).spawn(move || {
         orbis_analysis::set_utility_qos();
         let (mut saved, mut total) = (true, 0_usize);
-        // Files the catalog lists that did not change since the last scan are not read again.
-        let known = |id: &str| db.rows_for_ids(&[id.to_owned()]).is_ok_and(|rows| !rows.is_empty());
+        // Files already active in the user catalog that did not change since the last scan are not read again.
+        let known = |id: &str| db.has_scanned_track(id);
         for root in &roots {
             let left = MAX_SCAN_FILES.saturating_sub(total);
             if left == 0 {

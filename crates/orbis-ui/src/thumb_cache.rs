@@ -69,7 +69,7 @@ fn atomic_write_png(dir: &Path, out_path: &Path, img: &image::RgbaImage) -> bool
 
 impl ThumbManager {
     fn open() -> Self {
-        let dir = orbis_types::app_support_dir().join("thumbs");
+        let dir = orbis_types::OrbisPaths::current().thumbs;
         ensure_private_dir(&dir);
         Self { dir, resolved: HashMap::new() }
     }

@@ -158,7 +158,7 @@ fn uds_socket_enforces_0600_and_enqueue_next_protects_active_playback() {
     assert!(matches!(mute_blocked, OrbisResponse::Error { ref code, .. } if code == "dop_volume_locked"));
     let dsp_blocked = client.send(&OrbisCommand::ApplyDsp { config: DspConfig::warm_late_night() }).unwrap();
     assert!(matches!(dsp_blocked, OrbisResponse::Error { ref code, .. } if code == "dop_dsp_locked"));
-    let preview_dir = dir.join("preview-cache");
+    let preview_dir = orbis_types::OrbisPaths::from_root(&dir).previews;
     fs::create_dir_all(&preview_dir).unwrap();
     let preview_wav = preview_dir.join("preview.wav");
     write_silent_wav(&preview_wav);

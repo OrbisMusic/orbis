@@ -43,9 +43,9 @@ fn agents_md_and_dts_cover_every_command_slot_and_spec_rule() {
     }
 
     let doc_needles = [
-        "~/.config/orbis-music/",
+        "~/.orbis/",
         "$ORBIS_HOME",
-        "$XDG_CONFIG_HOME",
+        "db/orbis.sqlite",
         "AGENTS.local.md",
         "mod.json",
         "What it touches",
@@ -55,7 +55,7 @@ fn agents_md_and_dts_cover_every_command_slot_and_spec_rule() {
         "preview.png",
         "orbis-mod",
         "orbis-theme",
-        "Read ~/.config/orbis-music/AGENTS.md, then add this mod:",
+        "Read ~/.orbis/AGENTS.md, then add this mod:",
         "orbis do",
         "orbis check",
         "orbis status",
@@ -140,7 +140,10 @@ fn classify_home_path_maps_edits_and_ignores_generated_or_internal_files() {
         AGENTS.md AGENTS.local.md orbis.d.ts orbis-ui.d.ts mods/status-bar/types.d.ts \
         settings.error keys.error themes/retro-98.error mods/status-bar.error \
         mods/status-bar/mod.error installed.json shared.json shared.json.corrupt-1234 \
-        keys.json.reset-1234 ui.sock layouts/.state/studio-reference.json \
+        keys.json.reset-1234 ui.sock run/ui.sock run/orbis.sock dop_device_uids.txt \
+        db/orbis.sqlite db/orbis.sqlite-wal db/search_idx/meta.json cache/thumbs/a.png \
+        state/decks/main.json backups/b.orbisbackup locales/vi.json visualizer-presets/p.json \
+        layouts/.state/studio-reference.json \
         data/status-bar.json .tmp-999-1 themes/.tmp-999-1 mods/status-bar/.DS_Store \
         layouts themes mods mods/status-bar themes/nested/retro.json";
     for rel in ignored.split_whitespace() {

@@ -56,7 +56,7 @@ impl DeckHotWatcher {
     }
 }
 
-/// Classified user-config change inside `~/.config/orbis-music/`.
+/// Classified user-config change inside `~/.orbis/`.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum HomeChangeKind {
     Settings,
@@ -90,8 +90,8 @@ pub fn classify_home_path(home_root: &Path, path: &Path) -> Option<HomeChangeKin
     match comps.as_slice() {
         ["settings.json"] => Some(HomeChangeKind::Settings),
         ["keys.json"] => Some(HomeChangeKind::Keys),
-        ["AGENTS.md" | "AGENTS.local.md" | "installed.json" | "shared.json" | "ui.sock"] => None,
-        ["data", ..] => None,
+        ["AGENTS.md" | "AGENTS.local.md" | "installed.json" | "shared.json" | "dop_device_uids.txt" | "ui.sock"] => None,
+        ["data" | "db" | "cache" | "state" | "backups" | "run" | "locales" | "visualizer-presets", ..] => None,
         ["layouts"] | ["themes"] | ["mods"] | ["fonts"] => None,
         ["layouts", file] => json_slug(file).map(HomeChangeKind::Layout),
         ["themes", file] => json_slug(file).map(HomeChangeKind::Theme),
@@ -128,7 +128,7 @@ fn json_slug(file: &str) -> Option<String> {
     valid_slug(stem).then(|| stem.to_string())
 }
 
-/// Watches `~/.config/orbis-music/` recursively and deduplicates classified live-reload events.
+/// Watches `~/.orbis/` recursively and deduplicates classified live-reload events.
 pub struct HomeHotWatcher {
     _watcher: RecommendedWatcher,
     /// Already classified and deduplicated on the watcher thread.

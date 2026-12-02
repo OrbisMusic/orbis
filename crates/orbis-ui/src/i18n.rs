@@ -6,7 +6,7 @@ type Dict = HashMap<String, String>;
 
 fn load_bundle(code: &str, embedded: &str) -> Dict {
     let mut map: Dict = serde_json::from_str(embedded).unwrap_or_default();
-    let custom = orbis_types::app_support_dir().join("locales").join(format!("{code}.json"));
+    let custom = orbis_types::OrbisPaths::current().locales.join(format!("{code}.json"));
     if let Ok(raw) = std::fs::read_to_string(custom)
         && let Ok(overrides) = serde_json::from_str::<Dict>(&raw)
     {

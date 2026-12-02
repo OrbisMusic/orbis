@@ -87,7 +87,7 @@ pub async fn generate_artist_metadata(cfg: &AiEngineConfig, clis: &[DetectedCli]
 async fn online_artist(name: &str, media_dir: &Path) -> Option<(crate::metadata_online::OnlineArtist, Option<std::path::PathBuf>)> {
     let a = lookup_artist(name).await?;
     let img = match a.image_url.as_deref() {
-        Some(url) => download_image(url, &media_dir.join("artists")).await,
+        Some(url) => download_image(url, &orbis_types::OrbisPaths::from_root(media_dir).artists).await,
         None => None,
     };
     Some((a, img))

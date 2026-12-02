@@ -2,6 +2,7 @@ pub mod ai;
 pub mod artist_view;
 pub mod au;
 pub mod autoeq;
+pub mod backup;
 pub mod biquad;
 pub mod catalog_keys;
 pub mod classical_view;
@@ -17,6 +18,7 @@ pub mod library_query;
 pub mod local_work;
 pub mod lyrics;
 pub mod metadata;
+pub mod paths;
 pub mod queries;
 pub mod queue_rules;
 mod session;
@@ -41,6 +43,7 @@ pub use metadata::{
 
 pub use au::{AuChainConfig, AuPluginId, AuPluginInfo, AuSlotConfig, AuSlotStatus, MAX_AU_SLOTS};
 pub use autoeq::parse_autoeq_parametric;
+pub use backup::{BackupConfig, BackupLocation, BackupManifest, BackupSchedule, BackupScope, BackupVersionEntry, UserDataSnapshot, default_backup_dir};
 pub use biquad::{BiquadCoeffs, magnitude_response_curve};
 pub use control::{
     AudioTargetInfo, CoreEvent, CoreSnapshot, DeviceAudioProfile, GearProfile, MeterTapSnapshot, OrbisCommand, OrbisResponse, PairedDevice, PlaybackPolicy,
@@ -54,8 +57,9 @@ pub use graph::{
 pub use head_model::HeadModel;
 pub use headphone_catalog::{HeadphoneForm, HeadphonePreset, builtin_headphone_catalog};
 pub use headspace::{DitherBits, DitherConfig, HeadSpaceConfig, NoiseShaping};
+pub use paths::{OrbisPaths, app_support_dir, default_db_path, resolve_home_dir, resolve_home_dir_with};
 pub use queries::{ClassicalGraphIndex, GenreAlbum, GenreFacts, LibraryFacets, QueryHandle, QueryRequest, Reply};
-pub use session::{COUNTED_PLAY_PCT, PersistedSession, SEPARATOR_CHOICES, app_support_dir, default_music_dir};
+pub use session::{COUNTED_PLAY_PCT, PersistedSession, SEPARATOR_CHOICES, default_music_dir};
 pub use signal::{
     ChainStage, DspConfig, FidelityLedger, IntegrityTier, LoudnessNormMode, MAX_PEQ_BANDS, PeqBand, PeqFilterKind, StreamMode, UpsampleMode, VolumeMode,
 };

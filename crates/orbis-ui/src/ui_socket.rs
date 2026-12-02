@@ -1,4 +1,4 @@
-//! Owner-only (`0600`) `~/.config/orbis-music/ui.sock`: newline-JSON `{cmd, args}` requests are
+//! Owner-only (`0600`) `~/.orbis/run/ui.sock`: newline-JSON `{cmd, args}` requests are
 //! read on plain background threads and bridged over `async-channel` to the GPUI main thread.
 
 #[path = "window_shot.rs"]

@@ -21,18 +21,21 @@ impl OrbisApp {
         });
         cx.spawn(async move |this, cx| {
             let Ok(Ok(Some(paths))) = rx.await else { return };
+            if paths.is_empty() {
+                return;
+            }
             let _ = this.update(cx, |app, cx| {
-                let before = app.session.library_folders.len();
-                for p in paths {
-                    if !app.session.library_folders.contains(&p) {
-                        app.session.library_folders.push(p);
+                let mut changed = false;
+                for p in &paths {
+                    if !app.session.library_folders.contains(p) {
+                        app.session.library_folders.push(p.clone());
+                        changed = true;
                     }
                 }
-                if app.session.library_folders.len() == before {
-                    return;
+                if changed {
+                    app.library_folders_changed();
                 }
-                app.library_folders_changed();
-                app.import_library_folders(cx);
+                app.scan_folders(paths, true, cx);
                 app.invalidate(crate::region_views::Dirty::Library, cx);
                 app.invalidate_each(crate::region_views::Dirty::settings(), cx);
             });
@@ -63,11 +66,16 @@ impl OrbisApp {
     }
 
     pub fn import_library_folders(&mut self, cx: &mut Context<'_, Self>) {
+        let folders = self.session.library_folders.clone();
+        self.scan_folders(folders, false, cx);
+    }
+
+    fn scan_folders(&mut self, folders: Vec<std::path::PathBuf>, reimport: bool, cx: &mut Context<'_, Self>) {
+        let loc = self.session.locale;
         if self.importing {
+            self.toast_error(t(loc, "toast.scanning_music"));
             return;
         }
-        let loc = self.session.locale;
-        let folders = self.session.library_folders.clone();
         if folders.is_empty() {
             self.toast_error(t(loc, "toast.music_dir_missing"));
             return;
@@ -75,13 +83,12 @@ impl OrbisApp {
         self.importing = true;
         let queries = self.queries.clone();
         let prev_scan = self.session.last_library_scan_unix;
-        // The core scans on its own thread, saves and queues each batch, and skips the tracks the user removed.
-        // Already-imported files untouched since the last scan are skipped; edited ones are re-read.
+        // Normal scans skip untouched known files and removed tracks; explicit Add Folder reimports the chosen folders.
         let scan = OrbisCommand::ScanFolders {
             paths: folders.iter().map(|p| p.display().to_string()).collect(),
             // One hour of slack: NAS/SMB mtimes come from the server clock, which may run behind this Mac.
-            unchanged_since: prev_scan.saturating_sub(3600),
-            skip_ids: self.session.removed_tracks.clone(),
+            unchanged_since: if reimport { 0 } else { prev_scan.saturating_sub(3600) },
+            skip_ids: if reimport { Vec::new() } else { self.session.removed_tracks.clone() },
         };
         let core = self.audio.handle();
         let toast_id = self.toast_loading(t(loc, "toast.scanning_music"));
@@ -105,9 +112,17 @@ impl OrbisApp {
             let _ = this.update(cx, |app, cx| {
                 app.importing = false;
                 // A separator change during the scan reset the time to force a full re-read; keep that reset.
-                if saved_ok && app.session.last_library_scan_unix == prev_scan {
+                if !reimport && saved_ok && app.session.last_library_scan_unix == prev_scan {
                     app.session.last_library_scan_unix = scan_started.duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
                     app.persist();
+                }
+                if reimport && !found.is_empty() && !app.session.removed_tracks.is_empty() {
+                    let restored: std::collections::HashSet<&str> = found.iter().map(|t| t.id.as_str()).collect();
+                    let before = app.session.removed_tracks.len();
+                    app.session.removed_tracks.retain(|id| !restored.contains(id.as_str()));
+                    if app.session.removed_tracks.len() != before {
+                        app.persist();
+                    }
                 }
                 let loc = app.session.locale;
                 if !saved_ok && found.is_empty() {

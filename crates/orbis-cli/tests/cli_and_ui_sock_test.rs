@@ -103,7 +103,7 @@ fn c_skill_prints_agents_md() {
     let out = orbis(&root, &["--skill"]);
     assert!(out.status.success());
     let text = String::from_utf8_lossy(&out.stdout);
-    assert!(text.contains("AGENTS.md") && text.contains("~/.config/orbis-music/"));
+    assert!(text.contains("AGENTS.md") && text.contains("~/.orbis/"));
 }
 
 #[test]

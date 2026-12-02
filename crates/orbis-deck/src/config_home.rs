@@ -13,24 +13,22 @@ pub fn valid_slug(name: &str) -> bool {
     !name.is_empty() && name.len() <= MAX_SLUG_LEN && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
 }
 
-/// Resolves the Orbis config directory using `$ORBIS_HOME` > `$XDG_CONFIG_HOME/orbis-music` > `~/.config/orbis-music`.
+/// Resolves the Orbis root directory using `$ORBIS_HOME` > `~/.orbis`.
 pub fn resolve_home_dir() -> PathBuf {
     let home = dirs::home_dir().unwrap_or_else(std::env::temp_dir);
     resolve_home_dir_with(|key| std::env::var(key).ok(), home)
 }
 
 /// Pure testable variant of [`resolve_home_dir`] accepting an environment lookup closure and home directory.
+/// Kept independent of `orbis-types` per the workspace crate graph; keep in sync with `orbis_types::paths`.
 pub fn resolve_home_dir_with(env: impl Fn(&str) -> Option<String>, home: PathBuf) -> PathBuf {
     if let Some(dir) = env("ORBIS_HOME").filter(|s| !s.trim().is_empty()) {
         return PathBuf::from(dir);
     }
-    if let Some(xdg) = env("XDG_CONFIG_HOME").filter(|s| !s.trim().is_empty()) {
-        return PathBuf::from(xdg).join("orbis-music");
-    }
-    home.join(".config").join("orbis-music")
+    home.join(".orbis")
 }
 
-/// Canonical paths inside `~/.config/orbis-music/`.
+/// Canonical paths inside `~/.orbis/`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HomePaths {
     pub root: PathBuf,
@@ -69,7 +67,7 @@ impl HomePaths {
             themes: root.join("themes"),
             data: root.join("data"),
             fonts: root.join("fonts"),
-            ui_sock: root.join("ui.sock"),
+            ui_sock: root.join("run").join("ui.sock"),
             root,
         }
     }

@@ -42,7 +42,7 @@ impl RemoteBridge {
                             instance_name: "Orbis Music".into(),
                             advertise_mdns: true,
                             enable_tls: true,
-                            tls_dir: Some(orbis_types::app_support_dir().join("remote-tls")),
+                            tls_dir: Some(orbis_types::OrbisPaths::current().remote_tls),
                         },
                     )
                 };

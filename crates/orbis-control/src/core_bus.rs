@@ -50,6 +50,9 @@ impl CoreHandle {
     pub fn queries(&self) -> Option<QueryHandle> {
         self.queries.clone()
     }
+    pub(crate) fn writer(&self) -> Option<&OrbisDb> {
+        self.writer.as_ref()
+    }
     /// This handle reading `queries`, and writing to `writer` when one is given (see `LocalCatalog::attach`).
     pub(crate) fn serving(mut self, queries: QueryHandle, writer: Option<OrbisDb>) -> Self {
         self.queries = Some(queries);
@@ -131,10 +134,11 @@ impl OrbisCore {
         let initial_tracks: Arc<Vec<Track>> = initial_tracks.into();
         let queries = orbis_db::start_readers(&db, READERS)?;
         let writer = db.clone();
-        let search = SearchIndex::open(&app_dir.join("search_idx"))?;
-        let decks = DeckStore::open(&app_dir.join("decks"))?;
+        let paths = orbis_types::OrbisPaths::from_root(app_dir);
+        let search = SearchIndex::open(&paths.search_idx)?;
+        let decks = DeckStore::open(&paths.decks)?;
         let gear = GearProfileStore::new();
-        let preview_cache_dir = app_dir.join("preview-cache");
+        let preview_cache_dir = paths.previews;
         // Unbounded: the UI posts without waiting (`CoreHandle::post`), so a full queue must not drop its commands.
         let (req_tx, req_rx) = async_channel::unbounded::<RpcRequest>();
         let event_subs = Arc::new(Mutex::new(Vec::new()));

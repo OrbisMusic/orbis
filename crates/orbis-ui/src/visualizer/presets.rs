@@ -56,7 +56,7 @@ fn job() -> std::sync::MutexGuard<'static, Job> {
     JOB.lock().unwrap_or_else(|e| e.into_inner())
 }
 pub fn root() -> PathBuf {
-    orbis_types::app_support_dir().join("visualizer-presets")
+    orbis_types::OrbisPaths::current().visualizer_presets
 }
 pub fn generation() -> u64 {
     GENERATION.load(Ordering::Relaxed)

@@ -136,7 +136,7 @@ impl OrbisApp {
     }
 
     fn fetch_online_thumbs(&mut self, urls: Vec<String>, cx: &mut Context<'_, Self>) {
-        let cache_dir = orbis_types::app_support_dir().join("online-thumbs");
+        let cache_dir = orbis_types::OrbisPaths::current().online_thumbs;
         for url in urls.into_iter().take(18) {
             if self.search_view.thumbs.contains_key(&url) || !self.search_view.thumbs_pending.insert(url.clone()) {
                 continue;

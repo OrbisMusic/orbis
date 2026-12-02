@@ -9,7 +9,7 @@ use crate::lens::query_lens;
 use crate::queue_store::{QueueEntry, QueueModel, QueueStore};
 use crate::writer_ops::open_rw_connection;
 use crate::{Error, Result};
-use actor::WriteOp;
+pub(crate) use actor::WriteOp;
 use orbis_types::library_query::LibraryQuery;
 use orbis_types::{
     AlbumEdition, AlbumGraphDetails, Credit, CurationState, DeviceAudioProfile, FacetBucket, LensBookmark, LensCriteria, LensResult, LoudnessNormMode,
@@ -174,7 +174,7 @@ impl OrbisDb {
         f(&guard)
     }
 
-    fn send_op<T>(&self, build: impl FnOnce(Sender<Result<T>>) -> WriteOp) -> Result<T> {
+    pub(crate) fn send_op<T>(&self, build: impl FnOnce(Sender<Result<T>>) -> WriteOp) -> Result<T> {
         let (tx, rx) = mpsc::channel();
         self.writer_tx.send(build(tx)).map_err(|_| Error::WriterGone)?;
         rx.recv().map_err(|_| Error::WriterGone)?

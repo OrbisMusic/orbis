@@ -87,6 +87,9 @@ pub struct PersistedSession {
     /// Album detail table: whether the user explicitly turned on the Album column (hidden by default).
     #[serde(default)]
     pub album_page_show_album_col: bool,
+    /// Backup & cloud sync configuration (secrets are stored in macOS Keychain).
+    #[serde(default)]
+    pub backup: crate::BackupConfig,
 }
 
 /// A listen counts as a play once this much of the track was heard.
@@ -94,11 +97,6 @@ pub const COUNTED_PLAY_PCT: u8 = 30;
 
 /// The separators a user may turn on. A fixed list keeps typos like an empty string out of the scanner.
 pub const SEPARATOR_CHOICES: [&str; 4] = ["/", ",", "&", "+"];
-
-/// The app's own folder (`~/Library/Application Support/app.orbis.music`): database, caches, decks.
-pub fn app_support_dir() -> std::path::PathBuf {
-    dirs::data_dir().unwrap_or_else(|| std::env::temp_dir().join(format!("orbis-data-{}", std::process::id()))).join("app.orbis.music")
-}
 
 /// The OS music folder (~/Music), the first entry of a fresh library.
 pub fn default_music_dir() -> Option<std::path::PathBuf> {
@@ -162,6 +160,7 @@ impl PersistedSession {
             visualizer_locked: None,
             artist_page_show_artist_col: false,
             album_page_show_album_col: false,
+            backup: Default::default(),
         }
     }
 }

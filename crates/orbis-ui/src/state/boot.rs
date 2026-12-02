@@ -52,7 +52,7 @@ impl OrbisApp {
                 RemoteBridge::local(core)
             }
         };
-        let decks_dir = orbis_types::app_support_dir().join("decks");
+        let decks_dir = orbis_types::OrbisPaths::current().decks;
         Ok(Boot { toasts, catalog, decks_dir, mixes, mirrored, session, is_remote, remote_bridge })
     }
 }
