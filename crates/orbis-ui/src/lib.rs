@@ -45,6 +45,7 @@ pub mod lens_bookmarks;
 pub mod lens_drawer;
 pub mod library_logic;
 mod library_remove;
+mod library_view;
 pub mod listen_later;
 pub mod made_for_you;
 pub mod markdown;

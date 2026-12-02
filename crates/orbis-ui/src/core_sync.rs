@@ -173,6 +173,10 @@ impl OrbisApp {
             self.toast_error(tf(self.session.locale, "toast.read_failed", &[("name", &name), ("error", &error)]));
             dirty = true;
         }
+        // Only a listing that was drawn asks for a repaint, and once per change: its page then reopens it.
+        if batch.library_updated && self.pages.invalidate() {
+            self.repaint(region::STAGE, cx);
+        }
         if self.audio.is_playing() {
             let (old, new) = (self.session.elapsed, self.audio.elapsed());
             self.session.elapsed = new;

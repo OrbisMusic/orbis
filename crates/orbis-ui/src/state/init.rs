@@ -70,6 +70,12 @@ impl OrbisApp {
             });
         }
         let writes = if is_remote { super::StoreSink::Local(db.clone()) } else { super::StoreSink::Core(remote_bridge.core_handle()) };
+        let queries = match remote_bridge.core_handle().queries() {
+            Some(q) => q,
+            // A remote core serves no catalog reads: page this Mac's own catalog. If its readers cannot start, every
+            // read answers `None` and the pages draw placeholders.
+            None => orbis_db::start_readers(db.path(), 2).unwrap_or_else(|_| orbis_types::QueryHandle(async_channel::bounded(1).0)),
+        };
         let remote_db = Some(db);
 
         let (wake_tx, wake_rx) = async_channel::bounded(1);
@@ -113,6 +119,8 @@ impl OrbisApp {
             focus_handle: cx.focus_handle(),
             store,
             writes,
+            pages: crate::library_view::LibraryPages::new(&queries),
+            queries,
             audio,
             tracks,
             track_index,

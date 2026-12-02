@@ -121,6 +121,10 @@ pub struct OrbisApp {
     pub store: OrbisStore,
     /// Every write the UI makes (see `StoreSink`); `store` only reads.
     pub writes: StoreSink,
+    /// Catalog reads off the UI thread (`orbis_db` reader threads).
+    pub queries: orbis_types::QueryHandle,
+    /// Paged library listings and rows by id; see `library_view`.
+    pub pages: crate::library_view::LibraryPages,
     pub audio: CoreAudioFacade,
     /// Shared copy-on-write: workers (display sync, background builds) take a snapshot by cloning the `Arc`;
     /// edits go through `Arc::make_mut`, which copies only while a worker still holds the old snapshot.

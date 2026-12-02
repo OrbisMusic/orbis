@@ -1,0 +1,109 @@
+//! Sends the reads of `PageSource` and `TrackCache` to the catalog readers and hands the replies back on the UI thread.
+//! Only a wanted page or a new row count repaints, and only the stage.
+
+use super::page_source::{Landed, PageSource};
+use super::track_cache::TrackCache;
+use crate::slot_view::region;
+use crate::state::OrbisApp;
+use gpui::Context;
+use orbis_types::library_query::{GroupRow, ListingId};
+use orbis_types::{QueryHandle, QueryRequest, Track};
+use std::future::Future;
+use std::ops::Range;
+
+/// A row type a listing pages through, and how one page of it is read.
+pub trait PageRow: Sized + 'static {
+    fn read_page(queries: QueryHandle, id: ListingId, page: u64) -> impl Future<Output = Option<Vec<Self>>> + 'static;
+}
+
+impl PageRow for Track {
+    fn read_page(queries: QueryHandle, id: ListingId, page: u64) -> impl Future<Output = Option<Vec<Self>>> + 'static {
+        async move {
+            let ids = queries.ask(|r| QueryRequest::TrackPage(id, page, r)).await?;
+            queries.ask(|r| QueryRequest::Rows(ids, r)).await
+        }
+    }
+}
+
+impl PageRow for GroupRow {
+    fn read_page(queries: QueryHandle, id: ListingId, page: u64) -> impl Future<Output = Option<Vec<Self>>> + 'static {
+        async move { queries.ask(|r| QueryRequest::GroupPage(id, page, r)).await }
+    }
+}
+
+impl<T: PageRow> PageSource<T> {
+    /// Call from every render of the list with the rows on screen (`0..0` before the count is known): opens the listing
+    /// on first use or after a change, and reads the pages around `rows` that are missing.
+    pub fn want(&mut self, rows: Range<u64>, cx: &mut Context<'_, OrbisApp>) {
+        self.open(cx);
+        if let Some((seq, id, pages)) = self.plan_pages(rows) {
+            self.read(seq, id, pages, cx);
+        }
+    }
+
+    fn open(&mut self, cx: &mut Context<'_, OrbisApp>) {
+        let Some((seq, listing)) = self.begin_open() else { return };
+        let (queries, pick) = (self.queries.clone(), self.pick);
+        cx.spawn(async move |this, cx| {
+            let info = queries.ask(|r| QueryRequest::Open(listing, r)).await;
+            // An error means the app is gone.
+            let _ = this.update(cx, |app, cx| {
+                let src = pick(&mut app.pages);
+                let (repaint, read) = src.opened(seq, info);
+                if let Some((seq, id, pages)) = read {
+                    src.read(seq, id, pages, cx);
+                }
+                if repaint {
+                    app.repaint(region::STAGE, cx);
+                }
+            });
+        })
+        .detach();
+    }
+
+    fn read(&self, seq: u64, id: ListingId, pages: Vec<u64>, cx: &mut Context<'_, OrbisApp>) {
+        for page in pages {
+            let (queries, pick) = (self.queries.clone(), self.pick);
+            cx.spawn(async move |this, cx| {
+                let rows = T::read_page(queries, id, page).await;
+                let _ = this.update(cx, |app, cx| {
+                    let landed = pick(&mut app.pages).paged(seq, id, page, rows);
+                    match landed {
+                        Landed::Show => app.repaint(region::STAGE, cx),
+                        Landed::Reopen => pick(&mut app.pages).open(cx),
+                        Landed::Drop => {}
+                    }
+                });
+            })
+            .detach();
+        }
+    }
+}
+
+impl TrackCache {
+    /// The catalog row of `id`; `None` while it is read (draw a placeholder). Misses of one frame go out as one read.
+    pub fn get(&mut self, id: &str, cx: &mut Context<'_, OrbisApp>) -> Option<&Track> {
+        if self.queue(id) {
+            // Runs after this frame, so every miss of the frame is in one batch.
+            cx.spawn(async move |this, cx| {
+                let _ = this.update(cx, |app, cx| app.pages.cache.flush(cx));
+            })
+            .detach();
+        }
+        self.cached(id)
+    }
+
+    fn flush(&mut self, cx: &mut Context<'_, OrbisApp>) {
+        let Some((generation, ids)) = self.take_missing() else { return };
+        let queries = self.queries.clone();
+        cx.spawn(async move |this, cx| {
+            let rows = queries.ask(|r| QueryRequest::Rows(ids.clone(), r)).await;
+            let _ = this.update(cx, |app, cx| {
+                if app.pages.cache.landed(generation, &ids, rows) {
+                    app.repaint(region::STAGE, cx);
+                }
+            });
+        })
+        .detach();
+    }
+}
