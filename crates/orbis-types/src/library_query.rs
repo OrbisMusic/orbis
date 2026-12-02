@@ -73,3 +73,25 @@ pub struct GroupRow {
     pub album_count: u64,
     pub lead_id: String,
 }
+
+/// Rows one page of a listing holds.
+pub const PAGE_ROWS: u64 = 256;
+
+/// One open listing on a catalog reader; ids are never reused.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Serialize, Deserialize)]
+pub struct ListingId(pub u64);
+
+/// An opened listing: its id, its row count and the catalog generation both were read at.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub struct ListingInfo {
+    pub id: ListingId,
+    pub total: u64,
+    pub generation: u64,
+}
+
+/// What a listing pages through: the tracks answering a query, or a grid's cards.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum Listing {
+    Tracks(LibraryQuery),
+    Groups(GroupKind),
+}

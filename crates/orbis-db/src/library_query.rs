@@ -25,7 +25,8 @@ pub(crate) fn register_functions(conn: &Connection) -> Result<()> {
 pub(crate) fn from_where(q: &LibraryQuery) -> (String, Vec<Value>) {
     let mut sql = String::from(" FROM tracks");
     if q.sort == QuerySort::Index && q.liked_order {
-        sql.push_str(" LEFT JOIN likes ON likes.track_id = tracks.id");
+        // `liked_order` lists liked tracks only; `likes` stays the outer loop so its `liked_at` index drives the order.
+        sql = String::from(" FROM likes INDEXED BY idx_likes_liked_at CROSS JOIN tracks ON tracks.id = likes.track_id");
     }
     sql.push_str(" WHERE tracks.visible = 1");
     let mut args: Vec<Value> = Vec::new();
@@ -72,39 +73,41 @@ pub(crate) fn from_where(q: &LibraryQuery) -> (String, Vec<Value>) {
     (sql, args)
 }
 
-/// The UI's `cmp_rows`: the sort key (flipped when descending), then "#" order ascending.
-pub(crate) fn order_by(q: &LibraryQuery) -> String {
-    let (d, r) = if q.asc { ("ASC", "DESC") } else { ("DESC", "ASC") };
-    let key = match q.sort {
-        QuerySort::Index if q.liked_order => format!("likes.liked_at {r}"),
-        QuerySort::Index => format!("tracks.lib_order {d}"),
-        QuerySort::Title => format!("tracks.title_sort {d}"),
-        QuerySort::Duration => format!("tracks.duration {d}"),
-        QuerySort::Artist => format!("tracks.artist_sort {d}, tracks.album_sort {d}, tracks.title_sort {d}"),
-        QuerySort::Album => format!("tracks.album_sort {d}, tracks.title_sort {d}"),
-        QuerySort::Format => format!("lower(tracks.format) {d}, tracks.sample_rate {r}, tracks.bit_depth {r}"),
-        QuerySort::Genre => format!("tracks.genre_sort {d}, tracks.title_sort {d}"),
+/// The UI's `cmp_rows` as `(expression, descending)`: the sort key (flipped when descending), then "#" order
+/// ascending. The last key is unique among visible rows, which keyset pages (`listing`) rely on.
+pub(crate) fn sort_keys(q: &LibraryQuery) -> Vec<(&'static str, bool)> {
+    let d = !q.asc;
+    let mut keys = match q.sort {
+        QuerySort::Index if q.liked_order => return vec![("likes.liked_at", q.asc)],
+        QuerySort::Index => return vec![("tracks.lib_order", d)],
+        QuerySort::Title => vec![("tracks.title_sort", d)],
+        QuerySort::Duration => vec![("tracks.duration", d)],
+        QuerySort::Artist => vec![("tracks.artist_sort", d), ("tracks.album_sort", d), ("tracks.title_sort", d)],
+        QuerySort::Album => vec![("tracks.album_sort", d), ("tracks.title_sort", d)],
+        QuerySort::Format => vec![("lower(tracks.format)", d), ("tracks.sample_rate", !d), ("tracks.bit_depth", !d)],
+        QuerySort::Genre => vec![("tracks.genre_sort", d), ("tracks.title_sort", d)],
         // Unrated stays last both ways; the first click (asc) puts the highest rating on top.
-        QuerySort::Rating => format!("(tracks.rating = 0) ASC, tracks.rating {r}"),
-        QuerySort::Plays => format!("tracks.play_count {r}"),
+        QuerySort::Rating => vec![("(tracks.rating = 0)", false), ("tracks.rating", !d)],
+        QuerySort::Plays => vec![("tracks.play_count", !d)],
     };
-    format!(" ORDER BY {key}, tracks.lib_order ASC")
+    keys.push(("tracks.lib_order", false));
+    keys
+}
+
+/// `" ORDER BY a ASC, b DESC"` for `keys`.
+pub(crate) fn order_clause(keys: &[(&str, bool)]) -> String {
+    let parts: Vec<String> = keys.iter().map(|(e, desc)| format!("{e} {}", if *desc { "DESC" } else { "ASC" })).collect();
+    format!(" ORDER BY {}", parts.join(", "))
+}
+
+pub(crate) fn order_by(q: &LibraryQuery) -> String {
+    order_clause(&sort_keys(q))
 }
 
 pub(crate) fn count(conn: &Connection, q: &LibraryQuery) -> Result<u64> {
     let (fw, args) = from_where(q);
     let n: i64 = conn.prepare_cached(&format!("SELECT COUNT(*){fw}"))?.query_row(params_from_iter(args), |r| r.get(0))?;
     Ok(n as u64)
-}
-
-pub(crate) fn ids(conn: &Connection, q: &LibraryQuery, offset: u64, limit: u64) -> Result<Vec<String>> {
-    let (fw, mut args) = from_where(q);
-    args.push(i64::try_from(limit).unwrap_or(-1).into());
-    args.push(i64::try_from(offset).unwrap_or(i64::MAX).into());
-    let sql = format!("SELECT tracks.id{fw}{} LIMIT ? OFFSET ?", order_by(q));
-    let mut stmt = conn.prepare_cached(&sql)?;
-    let rows = stmt.query_map(params_from_iter(args), |r| r.get(0))?;
-    Ok(rows.collect::<rusqlite::Result<_>>()?)
 }
 
 pub(crate) fn position(conn: &Connection, q: &LibraryQuery, id: &str) -> Result<Option<u64>> {
@@ -121,7 +124,7 @@ pub(crate) fn position(conn: &Connection, q: &LibraryQuery, id: &str) -> Result<
 
 /// Visible rows of one grid: `(key expression, shown name, album count, row filter)`, matching the UI groupers
 /// (`artist_index_groups`, `genre_index_groups`, `album_index_groups`).
-fn group_parts(kind: GroupKind) -> (&'static str, &'static str, &'static str, &'static str) {
+pub(crate) fn group_parts(kind: GroupKind) -> (&'static str, &'static str, &'static str, &'static str) {
     const LOCAL_RULE: &str = "(t.id LIKE 'local-%' OR NOT EXISTS (SELECT 1 FROM tracks t2 WHERE t2.visible = 1 AND t2.id LIKE 'local-%'))";
     match kind {
         GroupKind::Artist => {
@@ -139,23 +142,35 @@ pub(crate) fn group_count(conn: &Connection, kind: GroupKind) -> Result<u64> {
     Ok(n as u64)
 }
 
-/// Groups by name (`sort_key`), ties by first appearance; the lead is the first track with a cover, else the first.
-pub(crate) fn groups(conn: &Connection, kind: GroupKind, offset: u64, limit: u64) -> Result<Vec<GroupRow>> {
+/// Grid cards ordered by name (`sort_key`), ties by first appearance: `(expression, descending)` like `sort_keys`.
+pub(crate) const GROUP_KEYS: [(&str, bool); 2] = [("sort_key(g.name)", false), ("g.first", false)];
+
+/// `FROM … WHERE 1` over one grid's cards (`g.key`, `g.name`, `g.n`, `g.albums`, `g.first`, `g.fid`). `CROSS JOIN`
+/// keeps the grouped rows the outer loop: with `f` outside, the grouping re-ran once per track.
+/// shortcut: every page and anchor scan re-groups the visible tracks (one pass over the key index), upgrade to a
+/// maintained cards table if grid pages miss 100 ms at 1M.
+pub(crate) fn groups_from(kind: GroupKind) -> String {
     let (key, name, albums, filter) = group_parts(kind);
-    let sql = format!(
-        "SELECT g.key, {name} AS name, g.n, g.albums, \
-           COALESCE((SELECT t.id FROM tracks t WHERE t.visible = 1 AND {filter} AND {key} = g.key AND t.disp_cover IS NOT NULL \
-                     ORDER BY t.lib_order LIMIT 1), f.id) \
-         FROM (SELECT {key} AS key, COUNT(*) AS n, {albums} AS albums, MIN(t.lib_order) AS first \
-               FROM tracks t WHERE t.visible = 1 AND {filter} GROUP BY {key}) g \
-         JOIN tracks f ON f.visible = 1 AND f.lib_order = g.first \
-         ORDER BY sort_key(name), g.first LIMIT ? OFFSET ?"
-    );
-    let mut stmt = conn.prepare_cached(&sql)?;
-    let rows = stmt.query_map([i64::try_from(limit).unwrap_or(-1), i64::try_from(offset).unwrap_or(i64::MAX)], |r| {
-        Ok(GroupRow { key: r.get(0)?, name: r.get(1)?, track_count: r.get::<_, i64>(2)? as u64, album_count: r.get::<_, i64>(3)? as u64, lead_id: r.get(4)? })
-    })?;
-    Ok(rows.collect::<rusqlite::Result<_>>()?)
+    format!(
+        " FROM (SELECT s.key, {name} AS name, s.n, s.albums, s.first, f.id AS fid \
+           FROM (SELECT {key} AS key, COUNT(*) AS n, {albums} AS albums, MIN(t.lib_order) AS first \
+                 FROM tracks t WHERE t.visible = 1 AND {filter} GROUP BY {key}) s \
+           CROSS JOIN tracks f ON f.visible = 1 AND f.lib_order = s.first) g WHERE 1"
+    )
+}
+
+/// The columns of a `GroupRow`; the lead is the first track with a cover, else the first. `+t.lib_order` makes the
+/// lead look up the group's key index instead of walking "#" order until a match.
+pub(crate) fn group_select(kind: GroupKind) -> String {
+    let (key, _, _, filter) = group_parts(kind);
+    format!(
+        "g.key, g.name, g.n, g.albums, COALESCE((SELECT t.id FROM tracks t WHERE t.visible = 1 AND {filter} AND {key} = g.key \
+           AND t.disp_cover IS NOT NULL ORDER BY +t.lib_order LIMIT 1), g.fid)"
+    )
+}
+
+pub(crate) fn group_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<GroupRow> {
+    Ok(GroupRow { key: r.get(0)?, name: r.get(1)?, track_count: r.get::<_, i64>(2)? as u64, album_count: r.get::<_, i64>(3)? as u64, lead_id: r.get(4)? })
 }
 
 #[cfg(test)]
@@ -197,7 +212,8 @@ mod tests {
 
     fn titled(s: &OrbisStore, needle: &str) -> Vec<String> {
         let q = LibraryQuery { title_q: needle.into(), sort: QuerySort::Index, ..Default::default() };
-        s.query_ids(&q, 0, u64::MAX).unwrap()
+        let id = s.open_listing(&orbis_types::library_query::Listing::Tracks(q)).unwrap().id;
+        s.track_page(id, 0).unwrap()
     }
 
     #[test]

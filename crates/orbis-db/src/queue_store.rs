@@ -835,7 +835,8 @@ mod tests {
         changed.push(track("t5", "Zulu", 1.0));
         s.save_user_tracks(&changed).unwrap();
         s.sync_display(&changed).unwrap();
-        assert_ne!(s.query_ids(&q, 0, u64::MAX).unwrap(), order, "the library order moved");
+        let listing = s.open_listing(&orbis_types::library_query::Listing::Tracks(q.clone())).unwrap().id;
+        assert_ne!(s.track_page(listing, 0).unwrap(), order, "the library order moved");
         assert_loaded(&s, &qm, 2);
         assert_eq!(queue_of(&qm), order, "the queue did not");
         let _ = std::fs::remove_dir_all(&dir);

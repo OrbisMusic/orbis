@@ -9,6 +9,9 @@ pub enum Error {
     Json(#[from] serde_json::Error),
     #[error("db writer actor stopped")]
     WriterGone,
+    /// Evicted from the open listings, never opened, or asked for the other kind of page.
+    #[error("listing {0} is not open")]
+    ListingClosed(u64),
 }
 
 pub type Result<T> = std::result::Result<T, Error>;

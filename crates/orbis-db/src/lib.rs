@@ -6,6 +6,7 @@ mod error;
 mod graph_queries;
 pub mod lens;
 mod library_query;
+mod listing;
 pub mod metadata_store;
 pub mod queue_store;
 pub mod scanner;
@@ -64,6 +65,8 @@ pub struct OrbisStore {
     app_dir: PathBuf,
     /// What the user-state tables hold after the last `save_session` (see `user_state`).
     synced_user_state: std::cell::RefCell<Option<user_state::SyncedState>>,
+    /// Open listings and their page anchors (see `listing`).
+    listings: std::cell::RefCell<listing::Listings>,
 }
 
 /// 64-bit FNV-1a; stable across releases because track/work ids are derived from it.
@@ -108,7 +111,7 @@ impl OrbisStore {
     pub fn open(db_path: &Path, app_dir: PathBuf) -> Result<Self> {
         let conn = writer_ops::open_rw_connection(db_path)?;
         restrict_private_file(db_path);
-        Ok(Self { conn, app_dir, synced_user_state: Default::default() })
+        Ok(Self { conn, app_dir, synced_user_state: Default::default(), listings: Default::default() })
     }
 
     pub fn load_catalog(&self) -> (Vec<Track>, Vec<Mix>) {
@@ -211,29 +214,9 @@ impl OrbisStore {
             .unwrap_or_default()
     }
 
-    /// How many tracks answer `q` (visible rows of the display mirror only).
-    pub fn query_count(&self, q: &orbis_types::library_query::LibraryQuery) -> Result<u64> {
-        library_query::count(&self.conn, q)
-    }
-
-    /// The ids answering `q`, in the tracks table's order, from `offset`; `limit` caps the window.
-    pub fn query_ids(&self, q: &orbis_types::library_query::LibraryQuery, offset: u64, limit: u64) -> Result<Vec<String>> {
-        library_query::ids(&self.conn, q, offset, limit)
-    }
-
     /// Where `id` sits in the answer to `q`, or `None` when it is not part of it.
     pub fn query_position(&self, q: &orbis_types::library_query::LibraryQuery, id: &str) -> Result<Option<u64>> {
         library_query::position(&self.conn, q, id)
-    }
-
-    /// One window of a grid's cards (albums, artists or genres), by name.
-    pub fn query_groups(&self, kind: orbis_types::library_query::GroupKind, offset: u64, limit: u64) -> Result<Vec<orbis_types::library_query::GroupRow>> {
-        library_query::groups(&self.conn, kind, offset, limit)
-    }
-
-    /// How many cards a grid has.
-    pub fn query_group_count(&self, kind: orbis_types::library_query::GroupKind) -> Result<u64> {
-        library_query::group_count(&self.conn, kind)
     }
 
     /// Mirrors the library as the UI shows it into the catalog (see `catalog::sync_display`); run it off the UI thread.

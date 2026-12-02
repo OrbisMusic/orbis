@@ -27,6 +27,26 @@ const COLUMNS: [(&str, &str); 19] = [
     ("is_hires", "INTEGER NOT NULL DEFAULT 0"),
 ];
 
+/// `(name, columns after visible)` of the listing indexes; `_asc` / `_desc` serve that direction of the sort.
+const SORT_INDEXES: [(&str, &str); 16] = [
+    ("title_asc", "title_sort, lib_order"),
+    ("title_desc", "title_sort, lib_order DESC"),
+    ("duration_asc", "duration, lib_order"),
+    ("duration_desc", "duration, lib_order DESC"),
+    ("artist_asc", "artist_sort, album_sort, title_sort, lib_order"),
+    ("artist_desc", "artist_sort, album_sort, title_sort, lib_order DESC"),
+    ("album_asc", "album_sort, title_sort, lib_order"),
+    ("album_desc", "album_sort, title_sort, lib_order DESC"),
+    ("genre_asc", "genre_sort, title_sort, lib_order"),
+    ("genre_desc", "genre_sort, title_sort, lib_order DESC"),
+    ("format_asc", "lower(format), sample_rate DESC, bit_depth DESC, lib_order"),
+    ("format_desc", "lower(format), sample_rate DESC, bit_depth DESC, lib_order DESC"),
+    ("rating_asc", "(rating = 0), rating DESC, lib_order"),
+    ("rating_desc", "(rating = 0), rating, lib_order"),
+    ("plays_asc", "play_count DESC, lib_order"),
+    ("plays_desc", "play_count, lib_order"),
+];
+
 /// Idempotently adds the catalog columns and sort/filter indexes to `tracks`; `scan_order` NULL means "not in the user catalog".
 pub(crate) fn ensure_catalog_schema(conn: &Connection) -> Result<()> {
     let mut stmt = conn.prepare("PRAGMA table_info(tracks)")?;
@@ -38,19 +58,18 @@ pub(crate) fn ensure_catalog_schema(conn: &Connection) -> Result<()> {
     }
     conn.execute_batch(
         "CREATE INDEX IF NOT EXISTS idx_tracks_scan_order ON tracks(scan_order); \
-         CREATE INDEX IF NOT EXISTS idx_tracks_artist_sort ON tracks(artist_sort, album_sort, title_sort); \
-         CREATE INDEX IF NOT EXISTS idx_tracks_title_sort ON tracks(title_sort); \
-         CREATE INDEX IF NOT EXISTS idx_tracks_album_sort ON tracks(album_sort, title_sort); \
          CREATE INDEX IF NOT EXISTS idx_tracks_artist_key ON tracks(artist_key); \
          CREATE INDEX IF NOT EXISTS idx_tracks_genre_resolved ON tracks(genre_resolved); \
          CREATE INDEX IF NOT EXISTS idx_tracks_lib_order ON tracks(visible, lib_order); \
-         CREATE INDEX IF NOT EXISTS idx_tracks_album_key ON tracks(album_key); \
-         CREATE INDEX IF NOT EXISTS idx_tracks_rating ON tracks(rating); \
-         CREATE INDEX IF NOT EXISTS idx_tracks_play_count ON tracks(play_count); \
-         CREATE INDEX IF NOT EXISTS idx_tracks_duration ON tracks(duration); \
-         CREATE INDEX IF NOT EXISTS idx_tracks_genre_sort ON tracks(genre_sort, title_sort);",
+         CREATE INDEX IF NOT EXISTS idx_tracks_album_key ON tracks(album_key);",
     )?;
+    // One index per sort and direction (`library_query::sort_keys`), so keyset pages never sort: "#" ties stay
+    // ascending when the column flips, which a backward scan of one index cannot give.
+    for (name, cols) in SORT_INDEXES {
+        conn.execute(&format!("CREATE INDEX IF NOT EXISTS idx_list_{name} ON tracks(visible, {cols})"), [])?;
+    }
     conn.execute_batch(crate::user_state::SCHEMA)?;
+    conn.execute_batch("CREATE INDEX IF NOT EXISTS idx_likes_liked_at ON likes(liked_at);")?;
     // Column search prefilter: trigrams of the displayed title/artist/album, keyed by tracks.rowid (kept by sync_display).
     conn.execute_batch(
         "CREATE VIRTUAL TABLE IF NOT EXISTS tracks_fts USING fts5(disp_title, disp_artist, disp_album, \
@@ -246,8 +265,8 @@ mod tests {
             assert!(cols.iter().any(|x| x == c), "missing column {c}");
         }
         let idx = names("SELECT name FROM pragma_index_list('tracks')");
-        for i in ["scan_order", "artist_sort", "title_sort", "album_sort", "artist_key", "genre_resolved"] {
-            assert!(idx.iter().any(|x| *x == format!("idx_tracks_{i}")), "missing index {i}");
+        for i in ["tracks_scan_order", "tracks_artist_key", "tracks_genre_resolved", "list_title_asc", "list_format_desc"] {
+            assert!(idx.iter().any(|x| *x == format!("idx_{i}")), "missing index {i}");
         }
         let _ = std::fs::remove_dir_all(&dir);
     }

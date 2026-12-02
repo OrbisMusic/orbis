@@ -132,7 +132,7 @@ fn timed(runs: usize, mut f: impl FnMut()) -> f64 {
 #[test]
 #[ignore]
 fn bench_queries_1m() {
-    use orbis_types::library_query::{GroupKind, LibraryQuery, QuerySort};
+    use orbis_types::library_query::{GroupKind, LibraryQuery, Listing, QuerySort};
     let n = std::env::var("ORBIS_BENCH_N").ok().and_then(|v| v.parse().ok()).unwrap_or(1_000_000);
     let dir = bench_dir("queries");
     let store = OrbisStore::open(&dir.join("db.sqlite"), dir.clone()).expect("open store");
@@ -177,8 +177,8 @@ fn bench_queries_1m() {
             for asc in [true, false] {
                 let q = LibraryQuery { sort, asc, ..base.clone() };
                 let ms = timed(20, || {
-                    store.query_count(&q).unwrap();
-                    store.query_ids(&q, 0, 100).unwrap();
+                    let id = store.open_listing(&Listing::Tracks(q.clone())).unwrap().id;
+                    store.track_page(id, 0).unwrap();
                 });
                 println!("page {name} {sort:?} asc={asc}: p95 {ms:.1} ms");
                 worst = worst.max(ms);
@@ -193,8 +193,8 @@ fn bench_queries_1m() {
     let mut grid_worst = 0.0_f64;
     for kind in [GroupKind::Album, GroupKind::Artist, GroupKind::Genre] {
         let ms = timed(20, || {
-            store.query_group_count(kind).unwrap();
-            store.query_groups(kind, 0, 200).unwrap();
+            let id = store.open_listing(&Listing::Groups(kind)).unwrap().id;
+            store.group_page(id, 0).unwrap();
         });
         println!("grid {kind:?}: p95 {ms:.1} ms");
         grid_worst = grid_worst.max(ms);

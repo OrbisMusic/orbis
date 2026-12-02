@@ -5,6 +5,7 @@ use super::state::{TrackSortColumn, TracksViewState};
 use crate::rating::Ratings;
 use orbis_db::{OrbisStore, PersistedSession};
 use orbis_types::Track;
+use orbis_types::library_query::Listing;
 use std::path::PathBuf;
 
 const TITLES: [&str; 9] = ["Ngủ ngon", "Hương Sen", "So What", "so what", "Đồi Cỏ Non", "Blue in Green", "ab", "Zed", "Ångström"];
@@ -85,7 +86,17 @@ fn ui_ids(lib: &Library, view: &TracksViewState) -> Vec<String> {
 }
 
 fn sql_ids(lib: &Library, view: &TracksViewState) -> Vec<String> {
-    lib.store.query_ids(&view.to_query(), 0, u64::MAX).unwrap()
+    query_ids(lib, &view.to_query())
+}
+
+/// Every page of the listing, joined.
+fn query_ids(lib: &Library, q: &orbis_types::library_query::LibraryQuery) -> Vec<String> {
+    let id = lib.store.open_listing(&Listing::Tracks(q.clone())).unwrap().id;
+    (0..).map(|p| lib.store.track_page(id, p).unwrap()).take_while(|page| !page.is_empty()).flatten().collect()
+}
+
+fn query_count(lib: &Library, view: &TracksViewState) -> u64 {
+    lib.store.open_listing(&Listing::Tracks(view.to_query())).unwrap().total
 }
 
 #[test]
@@ -125,7 +136,7 @@ fn query_matches_visible_indices() {
                 let ui = ui_ids(&lib, &view);
                 assert!(!ui.is_empty() && (ui.len() < 300 || *name == "none"), "{name}: the filter must select a real subset");
                 assert_eq!(sql_ids(&lib, &view), ui, "{name} / {sort:?} / asc={asc}");
-                assert_eq!(lib.store.query_count(&view.to_query()).unwrap(), ui.len() as u64, "{name} count");
+                assert_eq!(query_count(&lib, &view), ui.len() as u64, "{name} count");
             }
         }
     }
@@ -149,7 +160,7 @@ fn offline_liked_track_is_not_returned() {
     let view = TracksViewState { favorites_only: true, ..Default::default() };
     let ids = sql_ids(&lib, &view);
     assert!(!ids.iter().any(|id| id == "gone-offline"));
-    assert_eq!(lib.store.query_count(&view.to_query()).unwrap(), ids.len() as u64);
+    assert_eq!(query_count(&lib, &view), ids.len() as u64);
 }
 
 #[test]
@@ -157,12 +168,11 @@ fn query_position_matches_index() {
     let lib = library("position", 80);
     let view = TracksViewState { sort_col: TrackSortColumn::Title, sort_asc: false, ..Default::default() };
     let q = view.to_query();
-    let ids = lib.store.query_ids(&q, 0, u64::MAX).unwrap();
+    let ids = query_ids(&lib, &q);
     for i in [0, 1, 17, 40, ids.len() - 1] {
         assert_eq!(lib.store.query_position(&q, &ids[i]).unwrap(), Some(i as u64));
     }
     assert_eq!(lib.store.query_position(&q, "nope").unwrap(), None);
-    assert_eq!(lib.store.query_ids(&q, 10, 5).unwrap(), ids[10..15]);
 }
 
 #[test]
@@ -178,8 +188,10 @@ fn groups_match_ui_grouping() {
         v.into_iter().map(|(k, n, c, a, l, _)| (k, n, c, a, l)).collect::<Vec<_>>()
     };
     let sql = |kind| -> Vec<_> {
-        assert_eq!(lib.store.query_group_count(kind).unwrap(), lib.store.query_groups(kind, 0, u64::MAX).unwrap().len() as u64);
-        lib.store.query_groups(kind, 0, u64::MAX).unwrap().into_iter().map(|g| (g.key, g.name, g.track_count, g.album_count, g.lead_id)).collect()
+        let info = lib.store.open_listing(&Listing::Groups(kind)).unwrap();
+        let rows: Vec<_> = (0..).map(|p| lib.store.group_page(info.id, p).unwrap()).take_while(|page| !page.is_empty()).flatten().collect();
+        assert_eq!(info.total, rows.len() as u64);
+        rows.into_iter().map(|g| (g.key, g.name, g.track_count, g.album_count, g.lead_id)).collect()
     };
 
     let artists = crate::artists::state::artist_index_groups(t)
@@ -198,5 +210,4 @@ fn groups_match_ui_grouping() {
 
     let albums = album_index_groups(t).into_iter().map(|(k, ix)| (k, t[ix[0]].album.clone(), ix.len() as u64, 1, t[lead(&ix)].id.clone(), ix[0])).collect();
     assert_eq!(sql(GroupKind::Album), sorted(albums));
-    assert_eq!(lib.store.query_groups(GroupKind::Album, 2, 3).unwrap().len(), 3);
 }
