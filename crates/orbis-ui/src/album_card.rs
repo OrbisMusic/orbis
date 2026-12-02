@@ -23,7 +23,7 @@ pub(crate) struct AlbumCardData {
 }
 
 pub(crate) fn render_album_card(
-    (row_idx, col_idx): (usize, usize),
+    pos: (usize, usize),
     card_h: f32,
     card: &AlbumCardData,
     (cur_id, is_live): (&str, bool),
@@ -31,10 +31,29 @@ pub(crate) fn render_album_card(
     p: Palette,
     cx: &mut Context<'_, OrbisApp>,
 ) -> AnyElement {
-    let key = card.key.clone();
-    let album_name = card.album.clone();
-    let album_ids = card.track_ids.clone();
     let playing = is_live && card.track_ids.iter().any(|id| id == cur_id);
+    let (album_ids, album_name) = (card.track_ids.clone(), card.album.clone());
+    let on_play = move |this: &mut OrbisApp| {
+        if this.current_track().is_some_and(|c| album_ids.iter().any(|id| id == &c.id)) {
+            this.toggle_play();
+        } else {
+            this.start_queue(album_ids.to_vec(), 0, album_name.clone(), None);
+        }
+    };
+    album_card(pos, card_h, card, (playing, rating), on_play, p, cx)
+}
+
+/// An album card whose cover button runs `on_play` (`card.track_ids` is not read).
+pub(crate) fn album_card(
+    (row_idx, col_idx): (usize, usize),
+    card_h: f32,
+    card: &AlbumCardData,
+    (playing, rating): (bool, u8),
+    on_play: impl Fn(&mut OrbisApp) + 'static,
+    p: Palette,
+    cx: &mut Context<'_, OrbisApp>,
+) -> AnyElement {
+    let key = card.key.clone();
 
     div()
         .id(SharedString::from(format!("alb-card-{row_idx}-{col_idx}")))
@@ -71,12 +90,7 @@ pub(crate) fn render_album_card(
                         .child(play_pause_icon(SharedString::from(format!("alb-morph-{row_idx}-{col_idx}")), playing, 15.5, p.primary_ink))
                         .on_click(cx.listener(move |this, _, _, cx| {
                             cx.stop_propagation();
-                            let is_cur = this.current_track().is_some_and(|c| album_ids.iter().any(|id| id == &c.id));
-                            if is_cur {
-                                this.toggle_play();
-                            } else {
-                                this.start_queue(album_ids.to_vec(), 0, album_name.clone(), None);
-                            }
+                            on_play(this);
                             cx.notify();
                         })),
                 ),

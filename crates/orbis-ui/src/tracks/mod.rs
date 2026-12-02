@@ -94,26 +94,6 @@ impl OrbisApp {
         self.start_query_queue(query, Some(track_id.to_string()), false, source);
     }
 
-    /// Plays `track_id` within the artist/album page table's current sort and column filters.
-    pub fn play_from_page_table(&mut self, scope: TableScope, track_id: &str) {
-        if scope == TableScope::Artist {
-            return self.play_from_artist_table(track_id);
-        }
-        if self.current_track().is_some_and(|cur| cur.id == track_id) {
-            self.toggle_play();
-            return;
-        }
-        let ids: Vec<String> = self.table_rows(self.table_view(scope)).iter().map(|&i| self.tracks[i].id.clone()).collect();
-        let pos = ids.iter().position(|id| id == track_id).unwrap_or(0);
-        let tr = self.track_by_id(track_id);
-        let source = match scope {
-            TableScope::Album => tr.map(|t| t.album.clone()),
-            _ => tr.map(|t| t.artist.clone()),
-        }
-        .unwrap_or_default();
-        self.start_queue(ids, pos, source, None);
-    }
-
     pub fn play_track_in_album(&mut self, track_id: &str) {
         if self.current_track().is_some_and(|cur| cur.id == track_id) {
             self.toggle_play();

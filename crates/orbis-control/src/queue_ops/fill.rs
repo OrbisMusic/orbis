@@ -132,6 +132,17 @@ impl OrbisCore {
                 };
                 (entries, pos, shuffle_seed, 0)
             }
+            QueueFill::Albums { query, from_start, shuffle_seed } => {
+                let entries = match self.db.fill_queue_albums(&query, |_| true) {
+                    Ok(e) => e,
+                    Err(e) => return OrbisResponse::Error { code: "queue_query_failed".into(), message: e.to_string() },
+                };
+                let pos = match shuffle_seed {
+                    Some(seed) if !from_start && !entries.is_empty() => seed % entries.len() as u64,
+                    _ => 0,
+                };
+                (entries, pos, shuffle_seed, 0)
+            }
         };
         let len = entries.len() as u64;
         if len == 0 {

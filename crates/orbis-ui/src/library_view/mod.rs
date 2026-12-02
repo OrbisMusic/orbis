@@ -30,13 +30,18 @@ pub use wall::{AlbumWall, WallKey, WallTile};
 use crate::composers::logic::CachedComposerGroup;
 use crate::compositions::logic::CachedCompositionGroup;
 use orbis_types::artist_view::ArtistQuery;
-use orbis_types::library_query::{GroupKind, GroupRow, LibraryQuery, Listing};
+use orbis_types::library_query::{AlbumQuery, GroupKind, GroupRow, LibraryQuery, Listing};
 use orbis_types::{QueryHandle, Track};
 
 /// Every paged listing the library pages use, plus rows by id. A source opens its listing only once a page wants it.
 pub struct LibraryPages {
     pub tracks: PageSource<Track>,
-    pub albums: PageSource<GroupRow>,
+    /// The Albums grid: one lead track per album.
+    pub albums: PageSource<Track>,
+    /// The open album page's tracks in library order (its hero, Play and Remove).
+    pub album: PageSource<Track>,
+    /// The tracks table of the open album page.
+    pub album_tracks: PageSource<Track>,
     pub artists: PageSource<GroupRow>,
     pub genres: PageSource<GroupRow>,
     pub favorites: PageSource<Track>,
@@ -72,7 +77,9 @@ impl LibraryPages {
         let liked = Listing::Tracks(LibraryQuery { liked_only: true, liked_order: true, ..LibraryQuery::default() });
         Self {
             tracks: PageSource::new(all(), queries.clone(), |p| &mut p.tracks),
-            albums: PageSource::new(Listing::Groups(GroupKind::Album), queries.clone(), |p| &mut p.albums),
+            albums: PageSource::new(Listing::Albums(AlbumQuery::default()), queries.clone(), |p| &mut p.albums),
+            album: PageSource::new(all(), queries.clone(), |p| &mut p.album),
+            album_tracks: PageSource::new(all(), queries.clone(), |p| &mut p.album_tracks),
             artists: PageSource::new(Listing::Artists(ArtistQuery::default()), queries.clone(), |p| &mut p.artists),
             genres: PageSource::new(Listing::Groups(GroupKind::Genre), queries.clone(), |p| &mut p.genres),
             favorites: PageSource::new(liked, queries.clone(), |p| &mut p.favorites),
@@ -105,6 +112,8 @@ impl LibraryPages {
         // Non-short-circuit `|`: every source must be marked.
         self.tracks.invalidate()
             | self.albums.invalidate()
+            | self.album.invalidate()
+            | self.album_tracks.invalidate()
             | self.artists.invalidate()
             | self.genres.invalidate()
             | self.favorites.invalidate()

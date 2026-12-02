@@ -45,6 +45,8 @@ pub struct LibraryFacets {
     pub formats: Vec<(String, u64)>,
     /// The 10 largest resolved genres: most tracks first, then by name.
     pub genres: Vec<(String, u64)>,
+    /// Album editions (the Albums grid's size, whatever it filters).
+    pub albums: u64,
 }
 
 /// What a genre page shows besides its tracks table: the genre's size, its cover and its first albums.

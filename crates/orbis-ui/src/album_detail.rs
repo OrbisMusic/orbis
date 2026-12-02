@@ -4,25 +4,73 @@ mod hero;
 use crate::assets::icon_svg;
 use crate::i18n::{t, tf};
 use crate::library_logic::AlbumGroup;
+use crate::library_view::{after_render, album_tracks_query};
 use crate::state::{ModalKind, OrbisApp};
 use crate::theme::Palette;
 use crate::tooltip::IconTip;
 use crate::tracks::TableScope;
-use crate::tracks::page_rows::render_page_table_rows;
+use crate::tracks::page_rows::{TABLE_ROW_H, render_page_table_rows, row_range};
 use crate::tracks::render_tracks_toolbar;
 use crate::tracks::table_header::render_table_header;
 use crate::view_controls::render_play_shuffle_pill;
 use gpui::{AnyElement, Context, InteractiveElement, IntoElement, MouseButton, ParentElement, StatefulInteractiveElement, Styled, deferred, div, prelude::*};
 use orbis_types::ListenLaterKind;
+use orbis_types::library_query::Listing;
 
-pub fn render_album_detail(app: &OrbisApp, grp: &AlbumGroup<'_>, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
+/// Tracks the album page reads at most for its hero, Play and Remove.
+// shortcut: albums and box sets stay far below this; sum the hero's figures in SQL if a bigger cluster shows up.
+const MAX_ALBUM_TRACKS: u64 = 2_048;
+
+impl OrbisApp {
+    /// Plays `track_id` within the album page table's current sort and column filters.
+    pub fn play_from_album_table(&mut self, track_id: &str) {
+        if self.current_track().is_some_and(|cur| cur.id == track_id) {
+            self.toggle_play();
+            return;
+        }
+        let source = self.track_by_id(track_id).map(|t| t.album.clone()).unwrap_or_default();
+        self.start_query_queue(self.album_table.to_query(), Some(track_id.to_string()), false, source);
+    }
+}
+
+/// The page of album edition `key`, read from the catalog: `None` when the library has no such album (the grid shows
+/// instead), an empty page while its tracks are read.
+pub fn render_album_detail(app: &OrbisApp, key: &str, p: Palette, cx: &mut Context<'_, OrbisApp>) -> Option<AnyElement> {
+    let src = &app.pages.album;
+    let n = src.total().unwrap_or(0).min(MAX_ALBUM_TRACKS);
+    let table_n = usize::try_from(app.pages.album_tracks.total().unwrap_or(0)).unwrap_or(usize::MAX);
+    let (top, vh) = app.album_table.row_window.get();
+    let shown = row_range(top, vh, f32::from(p.px(TABLE_ROW_H)), table_n);
+    let (album, table) = (Listing::Tracks(album_tracks_query(key)), Listing::Tracks(app.album_table.to_query()));
+    after_render(cx, move |pages, cx| {
+        pages.album.set_listing(album);
+        pages.album.want(0..n, cx);
+        pages.album_tracks.set_listing(table);
+        pages.album_tracks.want(shown.start as u64..shown.end as u64, cx);
+    });
+    if src.is_empty() {
+        return None;
+    }
+    // Every track read, and of this album (a previous album's rows stay until the new ones land).
+    let tracks: Option<Vec<_>> = (0..n).map(|i| src.row(i)).collect();
+    let Some(tracks) = tracks.filter(|t| t.first().is_some_and(|lead| lead.cluster_key() == key)) else {
+        return Some(div().id("albums-page").into_any_element());
+    };
+    if !tracks[0].has_album() {
+        return None; // an untagged single's key: not an album
+    }
+    let grp = AlbumGroup { key: key.to_string(), lead: tracks[0], tracks };
+    Some(render_album_page(app, &grp, table_n, p, cx))
+}
+
+fn render_album_page(app: &OrbisApp, grp: &AlbumGroup<'_>, table_n: usize, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
     let lead = grp.lead;
     let album_ids: Vec<String> = grp.tracks.iter().map(|t| t.id.clone()).collect();
-    let album_ids_shuf = album_ids.clone();
     let rm_ids = album_ids.clone();
     let graph_section = crate::graph_credits_panel::render_album_graph_section(app, &lead.artist, &lead.album, &album_ids, p, cx);
     let (alb_play, alb_shuf) = (lead.album.clone(), lead.album.clone());
+    let (key_play, key_shuf, lead_play) = (grp.key.clone(), grp.key.clone(), lead.id.clone());
     let lead_id_like = lead.id.clone();
     let lead_id_pl = lead.id.clone();
     let liked = {
@@ -38,8 +86,8 @@ pub fn render_album_detail(app: &OrbisApp, grp: &AlbumGroup<'_>, p: Palette, cx:
     let hero = hero::render_album_hero(app, grp, &cluster_key, edition_pills, p, cx);
 
     // Same table as the Tracks page (header with sort / column search / columns, rows, hover bar).
-    let visible = app.table_rows(&app.album_table);
-    let rows = render_page_table_rows(TableScope::Album, visible.len(), |n| visible.get(n).and_then(|&i| app.tracks.get(i)).map(|tr| (tr, None)), app, p, cx);
+    let table = &app.pages.album_tracks;
+    let rows = render_page_table_rows(TableScope::Album, table_n, |n| table.row(n as u64).map(|tr| (tr, None)), app, p, cx);
 
     // Borderless round icon button for the action bar (Spotify-style).
     let icon_btn = |id: &'static str, icon: &'static str, on: bool| {
@@ -75,8 +123,8 @@ pub fn render_album_detail(app: &OrbisApp, grp: &AlbumGroup<'_>, p: Palette, cx:
             t(loc, "genres.shuffle"),
             true,
             p,
-            move |this| this.start_queue(album_ids.clone(), 0, alb_play.clone(), None),
-            move |this| this.start_shuffled_queue(album_ids_shuf.clone(), alb_shuf.clone(), None),
+            move |this| this.start_query_queue(album_tracks_query(&key_play), Some(lead_play.clone()), false, alb_play.clone()),
+            move |this| this.start_query_queue(album_tracks_query(&key_shuf), None, true, alb_shuf.clone()),
             cx,
         ))
         .child(

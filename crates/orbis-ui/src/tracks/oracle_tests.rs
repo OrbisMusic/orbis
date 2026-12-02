@@ -195,7 +195,8 @@ fn focus_facets_match_old_counts() {
     let mut genres: Vec<(String, u64)> = genre_counts.into_iter().collect();
     genres.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
     genres.truncate(10);
-    let old = LibraryFacets { total: lib.tracks.len() as u64, formats: formats.into_iter().collect(), genres };
+    let albums = crate::library_logic::album_index_groups(&lib.tracks).len() as u64;
+    let old = LibraryFacets { total: lib.tracks.len() as u64, formats: formats.into_iter().collect(), genres, albums };
     assert_eq!(lib.store.library_facets().unwrap(), old);
 }
 

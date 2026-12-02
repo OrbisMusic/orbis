@@ -101,6 +101,56 @@ pub enum Listing {
     Artists(crate::artist_view::ArtistQuery),
     /// The genre grid, sorted and scoped as the Genres page offers.
     Genres(GenreCards),
+    /// The Albums grid: one lead track per album edition (`album_key`), filtered and sorted as the page offers.
+    Albums(AlbumQuery),
+}
+
+/// The Albums grid's orders; labels are the page's i18n keys.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+pub enum AlbumSort {
+    #[default]
+    ByAdded,
+    ByRelease,
+    ByArtist,
+    ByTitle,
+    ByTracks,
+    ByFormat,
+    ByRating,
+}
+
+impl AlbumSort {
+    pub fn next(self) -> Self {
+        match self {
+            Self::ByArtist => Self::ByTitle,
+            Self::ByTitle => Self::ByTracks,
+            Self::ByTracks => Self::ByFormat,
+            Self::ByFormat => Self::ByRating,
+            Self::ByRating => Self::ByAdded,
+            Self::ByAdded => Self::ByRelease,
+            Self::ByRelease => Self::ByArtist,
+        }
+    }
+
+    pub fn label_key(self) -> &'static str {
+        match self {
+            Self::ByArtist => "albums.sort_artist",
+            Self::ByTitle => "albums.sort_title",
+            Self::ByTracks => "albums.sort_tracks",
+            Self::ByFormat => "albums.sort_format",
+            Self::ByRating => "albums.sort_rating",
+            Self::ByAdded => "albums.sort_added",
+            Self::ByRelease => "albums.sort_release",
+        }
+    }
+}
+
+/// Which album cards, in which order: albums with a liked track only, and a text the lead track's album, artist,
+/// genre or format contains (matched trimmed and lowercased).
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+pub struct AlbumQuery {
+    pub fav_only: bool,
+    pub query: String,
+    pub sort: AlbumSort,
 }
 
 /// The 27 canonical genres the Genres page can list although the library holds none of their tracks.

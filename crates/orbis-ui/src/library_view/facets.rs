@@ -78,6 +78,8 @@ impl LibraryPages {
             | self.artists.invalidate()
             | self.artist_tracks.invalidate()
             | self.artist_page.invalidate()
+            | self.albums.invalidate()
+            | self.album_tracks.invalidate()
     }
 }
 

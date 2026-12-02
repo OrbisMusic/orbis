@@ -130,6 +130,13 @@ pub enum QueueFill {
         from_start: bool,
         shuffle_seed: Option<u64>,
     },
+    /// The tracks of the albums the grid lists, album by album in the grid's order, each album in library order.
+    Albums {
+        query: crate::library_query::AlbumQuery,
+        /// A shuffle anchors on the first track (Play with shuffle on) instead of the seed's pick (Shuffle all).
+        from_start: bool,
+        shuffle_seed: Option<u64>,
+    },
 }
 
 /// The queue page's edits (positions are queue rows, history included).

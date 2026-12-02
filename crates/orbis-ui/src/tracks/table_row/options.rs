@@ -113,7 +113,8 @@ pub(super) fn render_hover_bar_overlay(
             match scope {
                 TableScope::Library => a.play_from_tracks_view(&tid_play),
                 TableScope::Favorites => a.play_from_favorites(&tid_play),
-                TableScope::Artist | TableScope::Album => a.play_from_page_table(scope, &tid_play),
+                TableScope::Artist => a.play_from_artist_table(&tid_play),
+                TableScope::Album => a.play_from_album_table(&tid_play),
                 TableScope::Genre => a.play_from_genre_table(&tid_play),
                 TableScope::Playlist => {
                     if let crate::state::ActiveNav::Playlist(k) = a.nav.clone() {

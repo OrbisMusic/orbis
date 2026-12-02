@@ -82,6 +82,7 @@ impl Listings {
             Listing::Tracks(q) => crate::library_query::count(conn, q)?,
             Listing::Groups(kind) => crate::library_query::group_count(conn, *kind)?,
             Listing::Genres(cards) => super::genres::count(conn, *cards)?,
+            Listing::Albums(q) => super::albums::count(conn, q)?,
             Listing::Artists(q) => super::artists::count(conn, q)?,
         };
         self.next_id += 1;

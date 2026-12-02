@@ -1,6 +1,7 @@
 //! Keyset pages over the catalog (R12): a page starts at the sort key of its first row, found by index-only
 //! scans from the nearest known anchor (`anchors`), and is read with index seeks from there, never `OFFSET`.
 
+pub(crate) mod albums;
 mod anchors;
 pub(crate) mod search;
 pub(crate) mod artists;
@@ -41,6 +42,7 @@ impl Order {
             }
             Listing::Groups(kind) => Self { from_where: groups_from(*kind), args: Vec::new(), keys: GROUP_KEYS.to_vec() },
             Listing::Genres(cards) => genres::order(*cards),
+            Listing::Albums(q) => albums::order(q),
             Listing::Artists(q) => artists::order(q),
         }
     }
@@ -154,9 +156,13 @@ impl OrbisStore {
         self.listings.borrow_mut().open(&self.conn, listing)
     }
 
-    /// Track ids of page `page` (up to `PAGE_ROWS`); empty past the end.
+    /// Track ids of page `page` (up to `PAGE_ROWS`); empty past the end. An album grid's rows are its lead tracks.
     pub fn track_page(&self, id: ListingId, page: u64) -> Result<Vec<String>> {
-        let select = |l: &Listing| matches!(l, Listing::Tracks(_)).then(|| "tracks.id".to_owned());
+        let select = |l: &Listing| match l {
+            Listing::Tracks(_) => Some("tracks.id".to_owned()),
+            Listing::Albums(_) => Some("g.lid".to_owned()),
+            _ => None,
+        };
         self.listings.borrow_mut().page(&self.conn, id, page, select, |r| Ok(r.get(0)?))
     }
 
@@ -166,7 +172,7 @@ impl OrbisStore {
             Listing::Groups(kind) => Some(group_select(*kind)),
             Listing::Genres(_) => Some(group_select(GroupKind::Genre)),
             Listing::Artists(_) => Some(group_select(GroupKind::Artist)),
-            Listing::Tracks(_) => None,
+            Listing::Tracks(_) | Listing::Albums(_) => None,
         };
         self.listings.borrow_mut().page(&self.conn, id, page, select, |r| Ok(group_row(r)?))
     }
@@ -177,7 +183,7 @@ impl OrbisStore {
     }
 
     /// The visible library's size, its tracks per format (upper-cased, by name) and its 10 largest resolved genres,
-    /// as the Tracks page's Focus panel counted them. `lower(format)` groups on the format sort index.
+    /// as the Tracks page's Focus panel counted them, and its album editions. `lower(format)` groups on the format sort index.
     pub fn library_facets(&self) -> Result<LibraryFacets> {
         let mut formats = BTreeMap::<String, u64>::new();
         let mut stmt = self.conn.prepare_cached("SELECT lower(format), COUNT(*) FROM tracks WHERE visible = 1 GROUP BY lower(format)")?;
@@ -189,6 +195,7 @@ impl OrbisStore {
         let mut genres = stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)? as u64)))?.collect::<rusqlite::Result<Vec<_>>>()?;
         genres.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
         genres.truncate(10);
-        Ok(LibraryFacets { total: formats.values().sum(), formats: formats.into_iter().collect(), genres })
+        let albums = crate::library_query::group_count(&self.conn, orbis_types::library_query::GroupKind::Album)?;
+        Ok(LibraryFacets { total: formats.values().sum(), formats: formats.into_iter().collect(), genres, albums })
     }
 }

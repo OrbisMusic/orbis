@@ -41,7 +41,7 @@ fn info(id: u64, total: u64, generation: u64) -> ListingInfo {
 }
 
 fn source() -> PageSource<GroupRow> {
-    PageSource::new(Listing::Groups(GroupKind::Album), closed(), |p| &mut p.albums)
+    PageSource::new(Listing::Groups(GroupKind::Album), closed(), |p| &mut p.genres)
 }
 
 /// Sends the open and answers it.
