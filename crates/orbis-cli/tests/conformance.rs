@@ -62,6 +62,7 @@ fn oversize_files_only_shrink() {
 }
 
 /// Raw `cx.notify()` calls on the app root: each redraws every view (D6-R2). Only lowers; D6.9 ends at `allow_all.txt`.
+/// Recounted 2026-12-02: exact count is 317 (6993bd5 landed before b40aa7d).
 const MAX_RAW_APP_NOTIFY: usize = 317;
 /// Code whose `cx.notify()` notifies another entity than the app root.
 const OTHER_ENTITIES: [&str; 4] =
