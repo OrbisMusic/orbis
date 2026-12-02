@@ -8,8 +8,8 @@ use std::path::Path;
 use std::process::Command;
 use std::time::Duration;
 
-const GITHUB_LATEST_RELEASE_API: &str = "https://api.github.com/repos/vunamhung/orbis-music/releases/latest";
-const REPO_RELEASES_WEB: &str = "https://github.com/vunamhung/orbis-music/releases";
+const GITHUB_LATEST_RELEASE_API: &str = "https://api.github.com/repos/OrbisMusic/orbis/releases/latest";
+const REPO_RELEASES_WEB: &str = "https://github.com/OrbisMusic/orbis/releases";
 const MAX_ASSET_BYTES: usize = 256 * 1024 * 1024;
 /// Maintainer: paste your minisign public key (base64 `RW...` line of `minisign.pub`); empty = updates are never auto-installed.
 const UPDATE_PUBLIC_KEY: &str = "RWS4D7x7zNLplkPJtYEBkDc+vV+abOuhubHHJFchvFXHP12q0NjAFW+D";
@@ -87,7 +87,7 @@ pub fn is_trusted_github_url(raw: &str) -> bool {
         && (matches!(host.as_str(), "github.com" | "api.github.com" | "raw.githubusercontent.com") || host.ends_with(".githubusercontent.com"))
 }
 
-/// Checks the GitHub Releases API (`vunamhung/orbis-music`); only published releases are announced.
+/// Checks the GitHub Releases API (`OrbisMusic/orbis`); only published releases are announced.
 pub async fn check_for_updates(current_version: &str) -> crate::Result<Option<UpdateInfo>> {
     ensure_tls_provider();
     let client = reqwest::Client::builder().timeout(Duration::from_secs(7)).user_agent(orbis_catalog::USER_AGENT).build()?;

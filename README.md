@@ -7,8 +7,8 @@
 **A bit-perfect music player for macOS, written natively in Rust.**<br>
 No Electron, no WebView: Metal-rendered UI, 64-bit DSP, and a library that understands classical music.
 
-[![Release](https://img.shields.io/github/v/release/vunamhung/orbis-music?style=flat-square&color=7c5ce6)](https://github.com/vunamhung/orbis-music/releases/latest)
-[![Build](https://img.shields.io/github/actions/workflow/status/vunamhung/orbis-music/release.yml?style=flat-square&label=build)](https://github.com/vunamhung/orbis-music/actions/workflows/release.yml)
+[![Release](https://img.shields.io/github/v/release/OrbisMusic/orbis?style=flat-square&color=7c5ce6)](https://github.com/OrbisMusic/orbis/releases/latest)
+[![Build](https://img.shields.io/github/actions/workflow/status/OrbisMusic/orbis/release.yml?style=flat-square&label=build)](https://github.com/OrbisMusic/orbis/actions/workflows/release.yml)
 [![macOS 11+](https://img.shields.io/badge/macOS-11%2B%20%C2%B7%20Apple%20Silicon-black?style=flat-square&logo=apple)](#install)
 [![License](https://img.shields.io/badge/license-GPL--3.0-blue?style=flat-square)](#license)
 
@@ -36,8 +36,8 @@ No Electron, no WebView: Metal-rendered UI, 64-bit DSP, and a library that under
 On an Apple Silicon Mac, install with [Homebrew](https://brew.sh):
 
 ```sh
-brew tap vunamhung/tap
-brew trust vunamhung/tap
+brew tap OrbisMusic/tap
+brew trust OrbisMusic/tap
 brew install --cask orbis-music
 ```
 
@@ -98,8 +98,8 @@ Updates after that come through the in-app updater, which only accepts releases 
 Orbis needs a recent stable Rust toolchain (edition 2024) and Xcode command line tools.
 
 ```sh
-git clone https://github.com/vunamhung/orbis-music.git
-cd orbis-music
+git clone https://github.com/OrbisMusic/orbis.git
+cd orbis
 just run        # build, dev-sign and launch a debug build
 just check      # type-check all workspace crates and targets
 just test       # run the workspace tests
@@ -123,7 +123,7 @@ The architecture and checks that hold that work to a standard are in the reposit
 - The workspace has more than 800 tests, and the audio, DSP and library crates do not depend on the UI, so they are tested without a window.
 - The Fidelity Ledger reports what the audio path did for each track, so you can check a bit-perfect claim on your own DAC.
 
-If the app does something this README says it does not, or the other way round, please [open an issue](https://github.com/vunamhung/orbis-music/issues/new/choose).
+If the app does something this README says it does not, or the other way round, please [open an issue](https://github.com/OrbisMusic/orbis/issues/new/choose).
 
 ## Contributing
 

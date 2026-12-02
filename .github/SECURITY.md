@@ -2,7 +2,7 @@
 
 ## Reporting a problem
 
-Report a vulnerability privately through [GitHub security advisories](https://github.com/vunamhung/orbis-music/security/advisories/new). Please do not open a public issue for it.
+Report a vulnerability privately through [GitHub security advisories](https://github.com/OrbisMusic/orbis/security/advisories/new). Please do not open a public issue for it.
 
 Say what you found, how to reproduce it, and which version of Orbis you used.
 

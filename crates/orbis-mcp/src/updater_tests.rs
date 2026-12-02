@@ -5,10 +5,10 @@ use crate::updater_install::find_app_bundle;
 fn parses_release_prefers_macos_asset_checks_hosts_and_swaps_atomically() {
     let json = r#"{
         "tag_name": "v0.2.0", "body": "Faster DSP",
-        "html_url": "https://github.com/vunamhung/orbis-music/releases/tag/v0.2.0",
+        "html_url": "https://github.com/OrbisMusic/orbis/releases/tag/v0.2.0",
         "assets": [
-            {"name": "Orbis-Music.dmg", "browser_download_url": "https://github.com/vunamhung/orbis-music/releases/download/v0.2.0/Orbis-Music.dmg"},
-            {"name": "Orbis-Music-macos.zip", "browser_download_url": "https://github.com/vunamhung/orbis-music/releases/download/v0.2.0/Orbis-Music-macos.zip"}
+            {"name": "Orbis-Music.dmg", "browser_download_url": "https://github.com/OrbisMusic/orbis/releases/download/v0.2.0/Orbis-Music.dmg"},
+            {"name": "Orbis-Music-macos.zip", "browser_download_url": "https://github.com/OrbisMusic/orbis/releases/download/v0.2.0/Orbis-Music-macos.zip"}
         ]
     }"#;
     let info = parse_release_update("0.1.0", json).unwrap().expect("update available");

@@ -9,7 +9,7 @@ use std::sync::OnceLock;
 use std::time::Duration;
 
 /// The one User-Agent for every outgoing request (MusicBrainz asks for a contact URL).
-pub const USER_AGENT: &str = "Orbis-Music/0.1 (https://github.com/vunamhung/orbis-music)";
+pub const USER_AGENT: &str = "Orbis-Music/0.1 (https://github.com/OrbisMusic/orbis)";
 const MAX_REDIRECT_HOPS: usize = 5;
 const MAX_COMPONENT_CHARS: usize = 96;
 
