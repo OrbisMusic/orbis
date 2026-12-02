@@ -1,6 +1,6 @@
 //! Moving through the queue and the queue page's edits.
 
-use super::{slot_after_removal, with_rejected};
+use super::{queue_read_failed, slot_after_removal, with_rejected};
 use crate::core_bus::OrbisCore;
 use orbis_types::queue_rules::pick_radio_from;
 use orbis_types::{OrbisResponse, QueueEdit};
@@ -18,11 +18,13 @@ impl OrbisCore {
         let n = len as i64;
         let mut slot = (self.slot as i64 + delta).rem_euclid(n) as u64;
         // A row whose track left the catalog is skipped in the direction of travel; the queue itself does not change.
+        // A read error keeps the slot where it was.
         for _ in 0..len.min(STEP_SKIP) {
-            if self.queue_track_at(slot).is_some() {
-                break;
+            match self.queue_track_at(slot) {
+                Ok(Some(_)) => break,
+                Ok(None) => slot = (slot as i64 + delta.signum()).rem_euclid(n) as u64,
+                Err(e) => return queue_read_failed(&e),
             }
-            slot = (slot as i64 + delta.signum()).rem_euclid(n) as u64;
         }
         self.slot = slot;
         if let Some(tr) = self.current_track() {
@@ -54,12 +56,18 @@ impl OrbisCore {
         let mut rejected = 0;
         match edit {
             QueueEdit::Append { ids } => {
-                let (entries, r) = self.queue_entries(&ids);
+                let (entries, r) = match self.queue_entries(&ids) {
+                    Ok(found) => found,
+                    Err(e) => return queue_read_failed(&e),
+                };
                 rejected = r;
                 self.queue.append(entries);
             }
             QueueEdit::InsertNext { id } => {
-                let (entries, r) = self.queue_entries(&[id]);
+                let (entries, r) = match self.queue_entries(&[id]) {
+                    Ok(found) => found,
+                    Err(e) => return queue_read_failed(&e),
+                };
                 rejected = r;
                 if let Some(entry) = entries.into_iter().next() {
                     if len == 0 {
@@ -93,18 +101,27 @@ impl OrbisCore {
                 }
             }
             QueueEdit::RemoveIds { ids } => {
-                let gone: HashSet<i64> = self.db.rows_for_ids(&ids).unwrap_or_default().into_iter().map(|(_, row, _)| row).collect();
+                let gone: HashSet<i64> = match self.db.rows_for_ids(&ids) {
+                    Ok(found) => found.into_iter().map(|(_, row, _)| row).collect(),
+                    Err(e) => return queue_read_failed(&e),
+                };
                 let positions = self.queue.remove_ids(&gone);
                 self.slot = slot_after_removal(len, slot, &positions);
             }
             QueueEdit::AppendRadio { count } => {
-                let seed = self.queue_id_at(slot);
+                let seed = match self.queue_id_at(slot) {
+                    Ok(seed) => seed,
+                    Err(e) => return queue_read_failed(&e),
+                };
                 // shortcut: every queued id is read back and every catalog track scored per request; C6b bounds both.
                 let rows: Vec<i64> = (0..len).filter_map(|i| self.queue.row_at(i)).collect();
                 let queued = self.db.ids_for_rows(&rows).unwrap_or_default();
                 let seed_track = seed.as_deref().and_then(|id| self.track(id));
                 let picks = pick_radio_from(self.library_tracks(), seed_track.as_ref(), &queued, seed.as_deref(), count as usize);
-                let (entries, _) = self.queue_entries(&picks);
+                let (entries, _) = match self.queue_entries(&picks) {
+                    Ok(found) => found,
+                    Err(e) => return queue_read_failed(&e),
+                };
                 if !entries.is_empty() {
                     self.queue.save_undo(slot);
                     self.queue.append(entries);
@@ -160,14 +177,18 @@ impl OrbisCore {
     /// Plays (or stops at) `slot`. Without `force`, an already-loaded current track keeps playing where it is and only
     /// the preload moves, so an edit around it has no audible gap; an empty queue stops.
     pub(crate) fn load_current_at(&mut self, start_sec: f64, force: bool) -> OrbisResponse {
-        // A queued track that left the library is skipped when reached (the queue was fixed at Play).
-        if self.current_track().is_none()
-            && let Some(next) = (self.slot..self.queue.len()).find(|&i| self.queue_track_at(i).is_some())
-        {
-            self.slot = next;
-        }
-        match self.current_track() {
-            Some(tr) => {
+        // A queued track that left the library is skipped when reached (the queue was fixed at Play); a read error stops
+        // here with the slot and the playing track left as they are.
+        let found = match self.playable_from(self.slot) {
+            Ok(found) => found,
+            Err(e) => {
+                self.emit_state_and_ledger();
+                return queue_read_failed(&e);
+            }
+        };
+        match found {
+            Some((slot, tr)) => {
+                self.slot = slot;
                 if force || self.loaded_track_id.as_deref() != Some(tr.id.as_str()) {
                     self.audio.load(tr.audio_path, start_sec, tr.duration, self.playing);
                     self.loaded_track_id = Some(tr.id);

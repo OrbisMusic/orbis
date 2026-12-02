@@ -83,7 +83,10 @@ impl OrbisCore {
             }
             OrbisCommand::QueueWindow { start, limit } => OrbisResponse::QueueWindow { start, ids: self.queue_ids(self.queue.window(start, limit)) },
             OrbisCommand::EnqueueTrack { track_id } => {
-                let (entries, rejected) = self.queue_entries(&[track_id]);
+                let (entries, rejected) = match self.queue_entries(&[track_id]) {
+                    Ok(found) => found,
+                    Err(e) => return crate::queue_ops::queue_read_failed(&e),
+                };
                 self.queue.append(entries);
                 self.preload_next_slot();
                 self.emit_state_and_ledger();

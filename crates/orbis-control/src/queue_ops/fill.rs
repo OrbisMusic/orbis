@@ -1,6 +1,6 @@
 //! Commands that fill the queue: Play from a list or a query, play one track, Orbit Radio.
 
-use super::with_rejected;
+use super::{queue_read_failed, with_rejected};
 use crate::core_bus::OrbisCore;
 use orbis_analysis::OrbitIndex;
 use orbis_db::queue_store::QueueEntry;
@@ -8,7 +8,10 @@ use orbis_types::{OrbisResponse, PlaybackPolicy, QueueFill};
 
 impl OrbisCore {
     pub(crate) fn handle_play_track(&mut self, track_id: String, policy: PlaybackPolicy) -> OrbisResponse {
-        let Some((_, row, dur)) = self.db.rows_for_ids(&[track_id]).ok().and_then(|mut found| found.pop()) else {
+        let Some((_, row, dur)) = (match self.db.rows_for_ids(&[track_id]) {
+            Ok(mut found) => found.pop(),
+            Err(e) => return queue_read_failed(&e),
+        }) else {
             return with_rejected(OrbisResponse::Snapshot(self.snapshot()), 1);
         };
         let entry = QueueEntry::new(row, dur);
@@ -36,7 +39,14 @@ impl OrbisCore {
     }
 
     pub(crate) fn handle_orbit(&mut self, seed: String, limit: usize, policy: PlaybackPolicy) -> OrbisResponse {
-        let seed_id = if seed.is_empty() { self.queue_id_at(self.slot).unwrap_or_default() } else { seed };
+        let seed_id = if seed.is_empty() {
+            match self.queue_id_at(self.slot) {
+                Ok(id) => id.unwrap_or_default(),
+                Err(e) => return queue_read_failed(&e),
+            }
+        } else {
+            seed
+        };
         // Parsing every analysed track's vector is too slow per request at 300K tracks: rebuild only on change.
         let count = self.db.analysis_count().unwrap_or(0);
         let pairs = orbis_analysis::orbit_pairs(&self.db.play_history().unwrap_or_default());
@@ -58,7 +68,10 @@ impl OrbisCore {
             }
             picks = self.library_tracks().filter(|t| t.id != seed_id && t.primary_genre().eq_ignore_ascii_case(&seed_genre)).take(cap).map(|t| t.id).collect();
         }
-        let (entries, _) = self.queue_entries(&picks);
+        let (entries, _) = match self.queue_entries(&picks) {
+            Ok(found) => found,
+            Err(e) => return queue_read_failed(&e),
+        };
         if self.playing && policy == PlaybackPolicy::EnqueueNext {
             // Each lands at slot + 1, so the last pick goes in first.
             for entry in entries.into_iter().rev() {
@@ -86,7 +99,10 @@ impl OrbisCore {
     pub(crate) fn handle_replace_queue(&mut self, fill: QueueFill, autoplay: bool, start_sec: f64) -> OrbisResponse {
         let (entries, pos, seed, rejected) = match fill {
             QueueFill::Ids { ids, pos, shuffle_seed } => {
-                let (entries, rejected) = self.queue_entries(&ids);
+                let (entries, rejected) = match self.queue_entries(&ids) {
+                    Ok(found) => found,
+                    Err(e) => return queue_read_failed(&e),
+                };
                 (entries, pos, shuffle_seed, rejected)
             }
             QueueFill::Query { query, start_id, shuffle_seed } => {
@@ -94,7 +110,10 @@ impl OrbisCore {
                     Ok(e) => e,
                     Err(e) => return OrbisResponse::Error { code: "queue_query_failed".into(), message: e.to_string() },
                 };
-                let start_row = start_id.and_then(|id| self.db.rows_for_ids(&[id]).ok()?.pop()).map(|(_, row, _)| row);
+                let start_row = match start_id.map(|id| self.db.rows_for_ids(&[id])).transpose() {
+                    Ok(found) => found.and_then(|mut f| f.pop()).map(|(_, row, _)| row),
+                    Err(e) => return queue_read_failed(&e),
+                };
                 let at = start_row.and_then(|row| entries.iter().position(|e| e.row == row));
                 let pos = match (at, shuffle_seed) {
                     (Some(p), _) => p as u64,

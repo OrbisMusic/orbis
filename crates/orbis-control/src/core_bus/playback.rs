@@ -8,15 +8,23 @@ use std::time::{Duration, Instant};
 impl OrbisCore {
     /// The catalog's track `id`, from the cache of recent ones or the reader.
     pub(crate) fn track(&self, id: &str) -> Option<Track> {
+        self.try_track(id).ok().flatten()
+    }
+
+    /// `track`, with a read error kept apart from "no such track".
+    pub(crate) fn try_track(&self, id: &str) -> orbis_db::Result<Option<Track>> {
         let mut cache = self.track_cache.borrow_mut();
         let hit = cache.iter().position(|t| t.id == id);
         let track = match hit.and_then(|i| cache.remove(i)) {
             Some(hit) => hit,
-            None => self.db.tracks(&[id.to_owned()]).ok()?.pop()?,
+            None => match self.db.tracks(&[id.to_owned()])?.pop() {
+                Some(t) => t,
+                None => return Ok(None),
+            },
         };
         cache.push_front(track.clone());
         cache.truncate(TRACK_CACHE);
-        Some(track)
+        Ok(Some(track))
     }
 
     /// Drops the cached tracks after a write that may have changed rows (ingest, tag edits, removal, UI writes).
@@ -24,8 +32,9 @@ impl OrbisCore {
         self.track_cache.borrow_mut().clear();
     }
 
+    /// For display and guards; what to play is decided with `queue_track_at` / `playable_from`, which keep read errors.
     pub(crate) fn current_track(&self) -> Option<Track> {
-        self.queue_track_at(self.slot)
+        self.queue_track_at(self.slot).ok().flatten()
     }
 
     pub(crate) fn snapshot(&self) -> CoreSnapshot {
@@ -86,7 +95,7 @@ impl OrbisCore {
     }
 
     pub(crate) fn preload_next_slot(&self) {
-        if let Some(tr) = self.queue_track_at(self.slot + 1) {
+        if let Ok(Some(tr)) = self.queue_track_at(self.slot + 1) {
             let same_album = self.current_track().is_some_and(|cur| cur.cluster_key() == tr.cluster_key());
             self.audio.preload_next(tr.audio_path.clone(), tr.duration, same_album);
         }
@@ -122,7 +131,8 @@ impl OrbisCore {
             && let Some(next) = gapless_slot(self.queue.len(), self.slot)
         {
             self.slot = next;
-            self.loaded_track_id = self.queue_id_at(self.slot);
+            // A read error leaves no loaded id: the next edit reloads the playing track rather than keep a wrong one.
+            self.loaded_track_id = self.queue_id_at(self.slot).ok().flatten();
             self.sync_dsp();
             self.preload_next_slot();
             self.emit_state_and_ledger();
