@@ -16,6 +16,8 @@ pub(crate) use save::{QueueSaver, restore_queue};
 
 /// Ids after the slot that every snapshot carries.
 pub(crate) const UPCOMING: u64 = 50;
+/// Catalog rows read per query when the core walks the whole library.
+const LIBRARY_PAGE: u32 = 500;
 
 /// The slot the engine moved to on its own after a gapless transition; None at the end (the UI's `move_track` decides).
 pub(crate) fn gapless_slot(len: u64, slot: u64) -> Option<u64> {
@@ -57,9 +59,25 @@ impl OrbisCore {
     }
 
     /// The library track at queue position `pos`.
-    pub(crate) fn queue_track_at(&self, pos: u64) -> Option<&Track> {
+    pub(crate) fn queue_track_at(&self, pos: u64) -> Option<Track> {
         let id = self.queue_id_at(pos)?;
         self.track(&id)
+    }
+
+    /// Every catalog track in row order, `LIBRARY_PAGE` per read; a failed read ends the walk.
+    // shortcut: walks the whole catalog on the core thread (Orbit Radio's fallbacks), C6b bounds it to candidates.
+    pub(crate) fn library_tracks(&self) -> impl Iterator<Item = Track> + '_ {
+        let (mut after, mut page) = (Some(0_i64), Vec::new().into_iter());
+        std::iter::from_fn(move || {
+            loop {
+                if let Some(t) = page.next() {
+                    return Some(t);
+                }
+                let (tracks, last) = self.db.tracks_after(after?, LIBRARY_PAGE).ok()?;
+                after = last;
+                page = tracks.into_iter();
+            }
+        })
     }
 
     /// The ids of `entries`, aligned with them ("" for a row that left the catalog).
@@ -69,17 +87,13 @@ impl OrbisCore {
     }
 
     /// Queue entries for `ids`, in order with duplicates kept, and how many were rejected: ids without a catalog row
-    /// and, with `library_only`, ids the core's library does not hold.
-    pub(crate) fn queue_entries(&self, ids: &[String], library_only: bool) -> (Vec<QueueEntry>, u32) {
+    /// (the catalog is the library).
+    pub(crate) fn queue_entries(&self, ids: &[String]) -> (Vec<QueueEntry>, u32) {
         if ids.is_empty() {
             return (Vec::new(), 0);
         }
         let found = self.db.rows_for_ids(ids).unwrap_or_default();
-        let entries: Vec<QueueEntry> = found
-            .into_iter()
-            .filter(|(id, ..)| !library_only || self.track_index.contains_key(id))
-            .map(|(_, row, dur)| QueueEntry::new(row, dur))
-            .collect();
+        let entries: Vec<QueueEntry> = found.into_iter().map(|(_, row, dur)| QueueEntry::new(row, dur)).collect();
         let rejected = u32::try_from(ids.len().saturating_sub(entries.len())).unwrap_or(u32::MAX);
         (entries, rejected)
     }

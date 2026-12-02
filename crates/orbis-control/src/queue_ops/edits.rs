@@ -2,6 +2,7 @@
 
 use super::{slot_after_removal, with_rejected};
 use crate::core_bus::OrbisCore;
+use orbis_types::queue_rules::pick_radio_from;
 use orbis_types::{OrbisResponse, QueueEdit};
 use std::collections::HashSet;
 
@@ -24,7 +25,7 @@ impl OrbisCore {
             slot = (slot as i64 + delta.signum()).rem_euclid(n) as u64;
         }
         self.slot = slot;
-        if let Some(tr) = self.current_track().cloned() {
+        if let Some(tr) = self.current_track() {
             self.audio.load(tr.audio_path, 0.0, tr.duration, self.playing);
             self.loaded_track_id = Some(tr.id);
             self.sync_dsp();
@@ -53,12 +54,12 @@ impl OrbisCore {
         let mut rejected = 0;
         match edit {
             QueueEdit::Append { ids } => {
-                let (entries, r) = self.queue_entries(&ids, true);
+                let (entries, r) = self.queue_entries(&ids);
                 rejected = r;
                 self.queue.append(entries);
             }
             QueueEdit::InsertNext { id } => {
-                let (entries, r) = self.queue_entries(&[id], true);
+                let (entries, r) = self.queue_entries(&[id]);
                 rejected = r;
                 if let Some(entry) = entries.into_iter().next() {
                     if len == 0 {
@@ -98,12 +99,12 @@ impl OrbisCore {
             }
             QueueEdit::AppendRadio { count } => {
                 let seed = self.queue_id_at(slot);
-                // shortcut: every queued id is read back per request (as many as the queue holds); goes with the core's
-                // track list (C6).
+                // shortcut: every queued id is read back and every catalog track scored per request; C6b bounds both.
                 let rows: Vec<i64> = (0..len).filter_map(|i| self.queue.row_at(i)).collect();
                 let queued = self.db.ids_for_rows(&rows).unwrap_or_default();
-                let picks = orbis_types::queue_rules::pick_orbit_radio_tracks(&self.tracks, &queued, seed.as_deref(), count as usize);
-                let (entries, _) = self.queue_entries(&picks, false);
+                let seed_track = seed.as_deref().and_then(|id| self.track(id));
+                let picks = pick_radio_from(self.library_tracks(), seed_track.as_ref(), &queued, seed.as_deref(), count as usize);
+                let (entries, _) = self.queue_entries(&picks);
                 if !entries.is_empty() {
                     self.queue.save_undo(slot);
                     self.queue.append(entries);
@@ -165,7 +166,7 @@ impl OrbisCore {
         {
             self.slot = next;
         }
-        match self.current_track().cloned() {
+        match self.current_track() {
             Some(tr) => {
                 if force || self.loaded_track_id.as_deref() != Some(tr.id.as_str()) {
                     self.audio.load(tr.audio_path, start_sec, tr.duration, self.playing);

@@ -6,6 +6,7 @@ mod error;
 mod graph_queries;
 pub mod lens;
 mod library_query;
+mod library_reads;
 mod listing;
 pub mod metadata_store;
 mod qos;

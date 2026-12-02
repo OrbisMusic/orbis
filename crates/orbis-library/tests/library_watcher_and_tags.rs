@@ -67,8 +67,7 @@ fn fingerprint_relinks_moved_track_preserves_offline_and_stages_dry_run_tags() {
     assert_eq!(fingerprint_file(&file_b).unwrap(), fp);
     assert!(db.relink_by_fingerprint(&fp, &file_b).unwrap());
 
-    let offline_track = Track { audio_path: PathBuf::from("/Volumes/UnmountedSSD/missing.flac"), ..tr.clone() };
-    assert_eq!(reconcile_online_volumes(&db, &[offline_track]).unwrap(), 1);
+    assert_eq!(reconcile_online_volumes(&db, &[PathBuf::from("/Volumes/UnmountedSSD/missing.flac")]).unwrap(), 1);
 
     let (diffs, failures) = apply_tag_patches(
         std::slice::from_ref(&tr),

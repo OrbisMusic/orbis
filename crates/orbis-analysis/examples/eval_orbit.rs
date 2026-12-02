@@ -12,7 +12,7 @@ fn main() {
     let root = args.next().expect("music folder");
     let max: usize = args.next().and_then(|s| s.parse().ok()).unwrap_or(400);
     let mut tracks = Vec::new();
-    orbis_db::scanner::scan_music_folder(Path::new(&root), max, &Default::default(), std::time::UNIX_EPOCH, &mut |batch: Vec<Track>| tracks.extend(batch));
+    orbis_db::scanner::scan_music_folder(Path::new(&root), max, &|_| false, std::time::UNIX_EPOCH, &mut |batch: Vec<Track>| tracks.extend(batch));
     let workers = std::thread::available_parallelism().map_or(4, |n| n.get());
     let t0 = Instant::now();
     let chunk = tracks.len().div_ceil(workers).max(1);

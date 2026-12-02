@@ -2,7 +2,6 @@ use crate::Result;
 use notify::{Event, RecommendedWatcher, RecursiveMode, Watcher};
 use orbis_audio_mac::DiskVolumeWatcher;
 use orbis_db::OrbisDb;
-use orbis_types::Track;
 use std::collections::{HashMap, HashSet};
 use std::ffi::OsString;
 use std::path::{Component, Path, PathBuf};
@@ -76,11 +75,12 @@ impl MacLibraryWatcher {
 }
 
 /// Preserves user metadata when an external SSD disconnects by marking tracks `is_online = false`
-/// instead of deleting rows from SQLite. One UPDATE per `/Volumes/<name>` prefix, in one transaction.
-pub fn reconcile_online_volumes(db: &OrbisDb, tracks: &[Track]) -> Result<usize> {
+/// instead of deleting rows from SQLite. One UPDATE per `/Volumes/<name>` prefix, in one transaction. `paths` are
+/// library files (one per volume is enough, `OrbisDb::library_volumes`); returns how many of them are offline.
+pub fn reconcile_online_volumes(db: &OrbisDb, paths: &[PathBuf]) -> Result<usize> {
     let mut per_volume: HashMap<OsString, usize> = HashMap::new();
-    for tr in tracks {
-        let mut comps = tr.audio_path.components();
+    for path in paths {
+        let mut comps = path.components();
         if let (Some(Component::RootDir), Some(Component::Normal(v)), Some(Component::Normal(name))) = (comps.next(), comps.next(), comps.next())
             && v == "Volumes"
         {

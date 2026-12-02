@@ -108,15 +108,15 @@ fn scanner_skips_symlink_loops_and_unsupported_dsd_extensions() {
     fs::write(dir.join("skip.dsf"), b"DSD ").expect("write dsf");
     symlink(&dir, sub.join("loop-back")).expect("create symlink loop");
 
-    let scan = |known: &std::collections::HashSet<String>, since: std::time::SystemTime| {
+    let scan = |known: &dyn Fn(&str) -> bool, since: std::time::SystemTime| {
         let mut tracks = Vec::new();
         scan_music_folder(&dir, 50, known, since, &mut |batch: Vec<Track>| tracks.extend(batch));
         tracks
     };
-    let tracks = scan(&Default::default(), std::time::UNIX_EPOCH);
+    let tracks = scan(&|_| false, std::time::UNIX_EPOCH);
     assert_eq!(tracks.len(), 1);
     assert_eq!(tracks[0].format, "WAV");
-    let known = std::collections::HashSet::from([tracks[0].id.clone()]);
+    let known = |id: &str| id == tracks[0].id;
     let later = std::time::SystemTime::now() + std::time::Duration::from_secs(60);
     assert!(scan(&known, later).is_empty(), "known unchanged files are not re-read");
     assert_eq!(scan(&known, std::time::UNIX_EPOCH).len(), 1, "known files modified since the last scan are re-read");
@@ -133,7 +133,7 @@ fn scanner_emits_batches_of_512_and_never_holds_the_library() {
         fs::write(dir.join(format!("{i:04}.wav")), wav).unwrap();
     }
     let mut sizes = Vec::new();
-    let total = scan_music_folder(&dir, usize::MAX, &Default::default(), std::time::UNIX_EPOCH, &mut |batch: Vec<Track>| sizes.push(batch.len()));
+    let total = scan_music_folder(&dir, usize::MAX, &|_| false, std::time::UNIX_EPOCH, &mut |batch: Vec<Track>| sizes.push(batch.len()));
     assert_eq!(sizes, [512, 512, 276]);
     assert_eq!(total, 1_300);
     let _ = fs::remove_dir_all(&dir);

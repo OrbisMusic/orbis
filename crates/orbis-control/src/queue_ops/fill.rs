@@ -25,7 +25,7 @@ impl OrbisCore {
             self.slot = self.queue.len() - 1;
         }
         self.playing = true;
-        if let Some(tr) = self.current_track().cloned() {
+        if let Some(tr) = self.current_track() {
             self.audio.load(tr.audio_path, 0.0, tr.duration, true);
             self.loaded_track_id = Some(tr.id);
             self.sync_dsp();
@@ -56,10 +56,9 @@ impl OrbisCore {
             if seed_genre.is_empty() {
                 return OrbisResponse::Error { code: "orbit_no_seed".into(), message: "seed track is not analysed yet and has no genre to match".into() };
             }
-            picks =
-                self.tracks.iter().filter(|t| t.id != seed_id && t.primary_genre().eq_ignore_ascii_case(&seed_genre)).take(cap).map(|t| t.id.clone()).collect();
+            picks = self.library_tracks().filter(|t| t.id != seed_id && t.primary_genre().eq_ignore_ascii_case(&seed_genre)).take(cap).map(|t| t.id).collect();
         }
-        let (entries, _) = self.queue_entries(&picks, false);
+        let (entries, _) = self.queue_entries(&picks);
         if self.playing && policy == PlaybackPolicy::EnqueueNext {
             // Each lands at slot + 1, so the last pick goes in first.
             for entry in entries.into_iter().rev() {
@@ -70,7 +69,7 @@ impl OrbisCore {
             self.queue.replace(entries, None);
             self.slot = 0;
             self.playing = true;
-            if let Some(tr) = self.current_track().cloned() {
+            if let Some(tr) = self.current_track() {
                 self.audio.load(tr.audio_path, 0.0, tr.duration, true);
                 self.loaded_track_id = Some(tr.id);
                 self.sync_dsp();
@@ -87,11 +86,11 @@ impl OrbisCore {
     pub(crate) fn handle_replace_queue(&mut self, fill: QueueFill, autoplay: bool, start_sec: f64) -> OrbisResponse {
         let (entries, pos, seed, rejected) = match fill {
             QueueFill::Ids { ids, pos, shuffle_seed } => {
-                let (entries, rejected) = self.queue_entries(&ids, true);
+                let (entries, rejected) = self.queue_entries(&ids);
                 (entries, pos, shuffle_seed, rejected)
             }
             QueueFill::Query { query, start_id, shuffle_seed } => {
-                let entries = match self.db.fill_queue(&query, |id| self.track_index.contains_key(id)) {
+                let entries = match self.db.fill_queue(&query, |_| true) {
                     Ok(e) => e,
                     Err(e) => return OrbisResponse::Error { code: "queue_query_failed".into(), message: e.to_string() },
                 };

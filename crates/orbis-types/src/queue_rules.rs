@@ -1,6 +1,8 @@
 //! Queue edit rules shared by the UI's Vec queue and `orbis_db::queue_store::QueueModel`.
 
-use std::collections::HashSet;
+use std::borrow::Borrow;
+use std::cmp::Reverse;
+use std::collections::{BinaryHeap, HashSet};
 use std::hash::Hash;
 
 pub fn reorder_slot<T>(queue: &mut Vec<T>, current_slot: &mut usize, from: usize, to: usize) -> bool {
@@ -64,36 +66,49 @@ pub fn retain_queued<T: Eq + Hash>(base: &mut Vec<T>, queue: &[T]) {
 
 /// Orbit Radio picks: unqueued first, then the seed's genre, then other artists; the seed itself never.
 pub fn pick_orbit_radio_tracks(tracks: &[crate::Track], queue: &[impl AsRef<str>], seed_id: Option<&str>, limit: usize) -> Vec<String> {
-    if tracks.is_empty() || limit == 0 {
+    let seed = seed_id.and_then(|id| tracks.iter().find(|t| t.id == id));
+    pick_radio_from(tracks, seed, queue, seed_id, limit)
+}
+
+/// [`pick_orbit_radio_tracks`] over tracks streamed in library order, with the seed (`seed_id`'s track) found
+/// beforehand; holds only the best `limit` while they stream by.
+pub fn pick_radio_from<T: Borrow<crate::Track>>(
+    tracks: impl IntoIterator<Item = T>,
+    seed: Option<&crate::Track>,
+    queue: &[impl AsRef<str>],
+    seed_id: Option<&str>,
+    limit: usize,
+) -> Vec<String> {
+    if limit == 0 {
         return Vec::new();
     }
-    let seed = seed_id.and_then(|id| tracks.iter().find(|t| t.id == id));
     let seed_genre = seed.map(|t| t.primary_genre()).unwrap_or("");
     let seed_artist = seed.map(|t| t.artist.as_str()).unwrap_or("");
     let in_queue: HashSet<&str> = queue.iter().map(AsRef::as_ref).collect();
-    // Only the top `limit` are needed: (score desc, library position) is the old stable sort's order, picked in O(n).
-    let mut scored: Vec<(std::cmp::Reverse<u8>, usize)> = tracks
-        .iter()
-        .enumerate()
-        .filter(|(_, t)| Some(t.id.as_str()) != seed_id)
-        .map(|(i, t)| {
-            let unqueued = if in_queue.contains(t.id.as_str()) { 0 } else { 4 };
-            let genre = if !seed_genre.is_empty() && t.primary_genre().eq_ignore_ascii_case(seed_genre) { 2 } else { 0 };
-            let diff_artist = if !seed_artist.is_empty() && !t.artist.eq_ignore_ascii_case(seed_artist) { 1 } else { 0 };
-            (std::cmp::Reverse(unqueued + genre + diff_artist), i)
-        })
-        .collect();
-    if scored.len() > limit {
-        scored.select_nth_unstable(limit - 1);
-        scored.truncate(limit);
+    // (score desc, library position) is the old stable sort's order; the heap's top is the worst pick kept so far.
+    let mut best: BinaryHeap<((Reverse<u8>, usize), String)> = BinaryHeap::with_capacity(limit.min(1024) + 1);
+    for (i, t) in tracks.into_iter().enumerate() {
+        let t: &crate::Track = t.borrow();
+        if Some(t.id.as_str()) == seed_id {
+            continue;
+        }
+        let unqueued = if in_queue.contains(t.id.as_str()) { 0 } else { 4 };
+        let genre = if !seed_genre.is_empty() && t.primary_genre().eq_ignore_ascii_case(seed_genre) { 2 } else { 0 };
+        let diff_artist = if !seed_artist.is_empty() && !t.artist.eq_ignore_ascii_case(seed_artist) { 1 } else { 0 };
+        let key = (Reverse(unqueued + genre + diff_artist), i);
+        if best.len() < limit {
+            best.push((key, t.id.clone()));
+        } else if best.peek().is_some_and(|(worst, _)| key < *worst) {
+            best.pop();
+            best.push((key, t.id.clone()));
+        }
     }
-    scored.sort_unstable();
-    scored.into_iter().map(|(_, i)| tracks[i].id.clone()).collect()
+    best.into_sorted_vec().into_iter().map(|(_, id)| id).collect()
 }
 
 #[cfg(test)]
 mod radio_tests {
-    use super::pick_orbit_radio_tracks;
+    use super::{pick_orbit_radio_tracks, pick_radio_from};
     use crate::Track;
 
     fn track(i: usize) -> Track {
@@ -136,5 +151,13 @@ mod radio_tests {
             let want: Vec<String> = all.into_iter().take(limit).map(|(_, id)| id).collect();
             assert_eq!(pick_orbit_radio_tracks(&tracks, &queued, Some("t4"), limit), want, "limit {limit}");
         }
+    }
+
+    #[test]
+    fn streamed_tracks_pick_like_the_slice() {
+        let tracks: Vec<Track> = (0..50).map(track).collect();
+        let queued = ["t1", "t9"];
+        let streamed = pick_radio_from(tracks.clone(), Some(&tracks[3]), &queued, Some("t3"), 7);
+        assert_eq!(streamed, pick_orbit_radio_tracks(&tracks, &queued, Some("t3"), 7));
     }
 }

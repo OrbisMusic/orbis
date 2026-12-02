@@ -98,7 +98,7 @@ impl OrbisCore {
             self.output_pinned = false;
             if self.audio.switch_output(&targets[0].uid).is_ok() {
                 let _ = self.restore_device_profile();
-                if let Some(tr) = self.current_track().cloned() {
+                if let Some(tr) = self.current_track() {
                     self.audio.load(tr.audio_path, self.audio.elapsed(), tr.duration, false);
                 }
             }

@@ -1,7 +1,9 @@
+mod playback;
+
 use crate::core_loop;
 use crate::error::Result;
 use crate::gear_profiles::GearProfileStore;
-use crate::queue_ops::{QueueSaver, UPCOMING, gapless_slot, restore_queue};
+use crate::queue_ops::{QueueSaver, restore_queue};
 use async_channel::{Receiver, Sender};
 use orbis_analysis::{AnalysisCoordinator, OrbitIndex};
 use orbis_audio::{AudioDeviceWatcher, AudioEngine};
@@ -11,8 +13,9 @@ use orbis_deck::DeckStore;
 use orbis_dsp::MeterTap;
 use orbis_library::MacLibraryWatcher;
 use orbis_search::SearchIndex;
-use orbis_types::{CoreEvent, CoreSnapshot, DspConfig, MeterTapSnapshot, OrbisCommand, OrbisResponse, QueryHandle, Track, VolumeMode};
-use std::collections::{HashMap, HashSet};
+use orbis_types::{CoreEvent, DspConfig, MeterTapSnapshot, OrbisCommand, OrbisResponse, QueryHandle, Track, VolumeMode};
+use std::cell::RefCell;
+use std::collections::{HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::thread;
@@ -20,6 +23,8 @@ use std::time::{Duration, Instant};
 
 /// Catalog reader threads behind `CoreHandle::queries`.
 const READERS: usize = 2;
+/// Tracks the core keeps of what it read lately (the playing one, the next, the snapshot's).
+const TRACK_CACHE: usize = 64;
 
 pub type RpcRequest = (OrbisCommand, Sender<OrbisResponse>);
 /// (analysed row count, listening pairs, index) the cached Orbit Radio index was built from.
@@ -109,9 +114,10 @@ pub struct OrbisCore {
     pub known_device_uids: HashSet<String>,
     /// True once the user picks an output in Orbis; the macOS default is then no longer followed.
     pub output_pinned: bool,
-    pub tracks: Vec<Track>,
-    /// id -> position in `tracks` (tracks are only appended or replaced in place).
-    pub(crate) track_index: HashMap<String, usize>,
+    /// Library tracks read lately, newest first: the core keeps no copy of the library and reads the catalog.
+    track_cache: RefCell<VecDeque<Track>>,
+    /// `LibraryUpdated`'s count: catalog rows at start, plus what the core ingested, minus what it removed.
+    pub(crate) library_len: usize,
     /// `None` forces a rebuild on the next Orbit Radio request.
     pub(crate) orbit_cache: Option<OrbitCache>,
     pub queue: QueueModel,
@@ -133,8 +139,8 @@ pub struct OrbisCore {
 }
 
 impl OrbisCore {
-    /// `db` is the process's one writer (the caller opened it to read the catalog first). `initial_tracks` may be
-    /// the UI's shared library: the core's own copy is made on the core thread.
+    /// `db` is the process's one writer (the caller opened it to read the catalog first). `initial_tracks` (the UI's
+    /// shared library, or nothing) only seeds an empty catalog and the first queue; the core keeps no copy of it.
     pub fn start(app_dir: &Path, db: OrbisDb, initial_tracks: impl Into<Arc<Vec<Track>>>) -> Result<CoreHandle> {
         let initial_tracks: Arc<Vec<Track>> = initial_tracks.into();
         let queries = orbis_db::start_readers(db.path(), READERS)?;
@@ -159,8 +165,6 @@ impl OrbisCore {
             let default_roots: Vec<PathBuf> = orbis_types::default_music_dir().into_iter().collect();
             let watcher = MacLibraryWatcher::start(&default_roots, 800).ok();
 
-            let initial_tracks = Arc::unwrap_or_clone(initial_tracks);
-            let track_index: HashMap<String, usize> = initial_tracks.iter().enumerate().map(|(i, t)| (t.id.clone(), i)).collect();
             let known_device_uids = audio.list_targets().into_iter().map(|d| d.uid).collect();
             let device_watcher = AudioDeviceWatcher::start();
             let mut core = Self {
@@ -174,8 +178,8 @@ impl OrbisCore {
                 device_watcher,
                 known_device_uids,
                 output_pinned: false,
-                tracks: initial_tracks,
-                track_index,
+                track_cache: RefCell::default(),
+                library_len: 0,
                 orbit_cache: None,
                 queue: QueueModel::default(),
                 slot: 0,
@@ -194,12 +198,15 @@ impl OrbisCore {
                 last_reconcile: Instant::now(),
                 background: Default::default(),
             };
-            core.bootstrap_graph_and_analysis();
+            core.bootstrap_graph_and_analysis(&initial_tracks);
+            core.library_len = core.db.track_count().unwrap_or(0);
             // After the ingest above: the queue holds catalog rows, which a fresh catalog only has from there.
-            (core.queue, core.slot, core.queue_saver) = restore_queue(&core.db, &core.tracks, &core.track_index);
+            (core.queue, core.slot, core.queue_saver) = restore_queue(&core.db, &initial_tracks);
+            // The core keeps no copy of the library: from here on it reads the catalog.
+            drop(initial_tracks);
             let _ = core.restore_device_profile();
             core.spawn_reconcile();
-            if let Some(first) = core.current_track().cloned() {
+            if let Some(first) = core.current_track() {
                 core.audio.load(first.audio_path, 0.0, first.duration, false);
                 core.loaded_track_id = Some(first.id);
                 core.preload_next_slot();
@@ -222,130 +229,5 @@ impl OrbisCore {
         for s in subs.iter() {
             let _ = s.try_send(ev.clone());
         }
-    }
-
-    pub(crate) fn track(&self, id: &str) -> Option<&Track> {
-        self.track_index.get(id).map(|&i| &self.tracks[i])
-    }
-
-    pub(crate) fn current_track(&self) -> Option<&Track> {
-        self.queue_track_at(self.slot)
-    }
-
-    pub(crate) fn snapshot(&self) -> CoreSnapshot {
-        let cur = self.current_track().cloned();
-        let ledger = cur.as_ref().map(|t| self.audio.build_ledger(t, &self.dsp, self.volume_mode, self.volume));
-        let preview_active = self.preview_path.is_some();
-        let elapsed = if preview_active { self.resume_elapsed.unwrap_or(0.0) } else { self.audio.elapsed() };
-        CoreSnapshot {
-            playing: self.playing,
-            preview_active,
-            elapsed,
-            volume: self.volume,
-            volume_mode: self.volume_mode,
-            muted: self.muted,
-            current_track: cur,
-            // shortcut: the whole queue is still copied for the UI, which mirrors it until it reads windows (Task 4).
-            slot: self.slot as usize,
-            active_deck: self.active_deck.clone(),
-            dsp: self.dsp.clone(),
-            ledger,
-            target: self.audio.current_target(),
-            protocol: 2,
-            queue_len: self.queue.len(),
-            queue_rev: self.queue.rev(),
-            upcoming: self.queue_ids(self.queue.window(self.slot + 1, UPCOMING)),
-            remaining_secs: self.queue.remaining_secs(self.slot),
-            queue_can_undo: self.queue.can_undo(),
-            rejected: 0,
-        }
-    }
-
-    pub(crate) fn sync_dsp(&self) {
-        let lin = if self.muted {
-            0.0
-        } else if matches!(self.volume_mode, VolumeMode::Fixed | VolumeMode::DeviceHardware) {
-            1.0
-        } else {
-            f64::from(self.volume) / 100.0
-        };
-        let lufs_db = self.current_track().and_then(|t| self.db.track_loudness_db(&t.id, self.dsp.loudness_norm)).unwrap_or(0.0);
-        self.audio.update_dsp_full(self.dsp.clone(), lin, lufs_db, self.volume_mode, self.volume);
-    }
-
-    pub(crate) fn sync_now_playing(&self) {
-        if let Some(cur) = self.current_track() {
-            let elapsed = if self.preview_path.is_some() { self.resume_elapsed.unwrap_or(0.0) } else { self.audio.elapsed() };
-            self.audio.update_now_playing(cur, elapsed, self.playing);
-        }
-    }
-
-    pub(crate) fn emit_state_and_ledger(&self) {
-        self.sync_now_playing();
-        let snap = self.snapshot();
-        if let Some(ref l) = snap.ledger {
-            self.emit(CoreEvent::LedgerUpdated(l.clone()));
-        }
-        self.emit(CoreEvent::StateChanged(snap));
-    }
-
-    pub(crate) fn preload_next_slot(&self) {
-        if let Some(tr) = self.queue_track_at(self.slot + 1) {
-            let same_album = self.current_track().is_some_and(|cur| cur.cluster_key() == tr.cluster_key());
-            self.audio.preload_next(tr.audio_path.clone(), tr.duration, same_album);
-        }
-    }
-
-    pub(crate) fn poll_background(&mut self) {
-        if self.device_watcher.take_changed() {
-            self.handle_audio_device_hotplug();
-        }
-        if self.device_watcher.take_default_changed() {
-            self.follow_system_default_output();
-        }
-        if self.audio.sync_hal_output() {
-            self.emit_state_and_ledger();
-        }
-        if self.audio.take_load_failed() {
-            if self.preview_path.is_some() {
-                self.on_preview_load_failed();
-            } else {
-                self.playing = false;
-                self.emit(CoreEvent::LoadFailed { message: "Could not decode or open audio file".into() });
-                self.emit_state_and_ledger();
-            }
-        }
-        // Before the slot moves on, so the toast names the track that failed; a preview's failure stays silent.
-        if let Some(error) = self.audio.take_read_failed()
-            && self.preview_path.is_none()
-            && let Some(tr) = self.current_track()
-        {
-            self.emit(CoreEvent::read_failed(&tr.audio_path, error));
-        }
-        if self.preview_path.is_none()
-            && self.audio.take_gapless_advanced()
-            && let Some(next) = gapless_slot(self.queue.len(), self.slot)
-        {
-            self.slot = next;
-            self.loaded_track_id = self.queue_id_at(self.slot);
-            self.sync_dsp();
-            self.preload_next_slot();
-            self.emit_state_and_ledger();
-        } else if self.audio.take_ended() {
-            if self.preview_path.is_some() {
-                self.on_preview_ended();
-            } else {
-                self.playing = false;
-                self.emit(CoreEvent::TrackEnded);
-                self.emit_state_and_ledger();
-            }
-        }
-        let disk_ev = self.watcher.as_ref().is_some_and(|w| w.take_volume_event());
-        if disk_ev || self.last_reconcile.elapsed() >= Duration::from_secs(15) {
-            self.last_reconcile = Instant::now();
-            self.poll_watcher(disk_ev);
-        }
-        self.poll_library_jobs();
-        self.poll_queue_save(false);
     }
 }

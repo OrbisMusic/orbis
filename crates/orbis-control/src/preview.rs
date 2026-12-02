@@ -74,7 +74,7 @@ impl OrbisCore {
     pub(crate) fn reload_active_audio(&mut self) {
         if let Some(ref p) = self.preview_path {
             self.audio.load(p.clone(), self.audio.elapsed(), 0.0, true);
-        } else if let Some(tr) = self.current_track().cloned() {
+        } else if let Some(tr) = self.current_track() {
             self.audio.load(tr.audio_path, self.audio.elapsed(), tr.duration, self.playing);
         }
     }
@@ -82,7 +82,7 @@ impl OrbisCore {
     pub(crate) fn handle_seek(&mut self, seconds: f64) -> OrbisResponse {
         if self.clear_preview_state() {
             self.resume_elapsed = Some(seconds);
-            if let Some(tr) = self.current_track().cloned() {
+            if let Some(tr) = self.current_track() {
                 self.audio.load(tr.audio_path, seconds, tr.duration, false);
                 self.loaded_track_id = Some(tr.id);
             }
@@ -95,7 +95,7 @@ impl OrbisCore {
 
     pub(crate) fn sync_loaded_play_state(&mut self) {
         if self.playing
-            && let Some(tr) = self.current_track().cloned()
+            && let Some(tr) = self.current_track()
             && self.loaded_track_id.as_deref() != Some(tr.id.as_str())
         {
             let start = self.resume_elapsed.take().unwrap_or(0.0);

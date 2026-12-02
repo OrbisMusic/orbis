@@ -83,7 +83,7 @@ pub struct OrbisDb {
 pub type EmbeddingRow = (String, CurationState, bool, Vec<f32>);
 
 /// `mel_json` of a file analysis gave up on; ingest resets it to `[]` when the file's content changes.
-const ANALYSIS_FAILED: &str = "null";
+pub(crate) const ANALYSIS_FAILED: &str = "null";
 
 impl OrbisDb {
     pub fn open(db_path: &Path) -> Result<Self> {
@@ -390,8 +390,7 @@ impl OrbisDb {
     /// Ids that need no (re-)analysis: a `dim`-long vector, or a recorded failure.
     pub fn settled_analysis_ids(&self, dim: usize) -> Result<std::collections::HashSet<String>> {
         self.with_reader(|c| {
-            let mut stmt =
-                c.prepare("SELECT id FROM tracks WHERE mel_json = ?1 OR CASE WHEN json_valid(mel_json) THEN json_array_length(mel_json) END = ?2")?;
+            let mut stmt = c.prepare(&format!("SELECT id FROM tracks WHERE {}", crate::library_reads::SETTLED))?;
             let rows = stmt.query_map(params![ANALYSIS_FAILED, dim as i64], |r| r.get(0))?;
             Ok(rows.flatten().collect())
         })

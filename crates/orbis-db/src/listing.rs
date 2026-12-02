@@ -104,6 +104,37 @@ const ROW_SQL: &str = "SELECT id, IIF(disp_sig IS NULL, title, disp_title), IIF(
      IIF(disp_sig IS NULL, cover_path, disp_cover), audio_path, disp_sig IS NULL \
      FROM tracks WHERE id IN (SELECT value FROM json_each(?1))";
 
+/// The catalog rows of `ids` that also match `filter` (`""` or `" AND …"`), in the order of `ids` (duplicates kept);
+/// ids without such a row are left out.
+pub(crate) fn track_rows(conn: &Connection, ids: &[String], filter: &str) -> Result<Vec<Track>> {
+    let mut stmt = conn.prepare_cached(&format!("{ROW_SQL}{filter}"))?;
+    let found = stmt.query_map([serde_json::to_string(ids)?], |r| {
+        let mut t = Track {
+            id: r.get(0)?,
+            title: r.get(1)?,
+            album: r.get(2)?,
+            artist: r.get(3)?,
+            genre: r.get(4)?,
+            duration: r.get(5)?,
+            sample_rate: r.get(6)?,
+            bit_depth: r.get(7)?,
+            format: r.get(8)?,
+            is_lossy: r.get(9)?,
+            is_dsd: r.get(10)?,
+            wave: Vec::new(),
+            cover_path: r.get::<_, Option<String>>(11)?.map(PathBuf::from),
+            audio_path: PathBuf::from(r.get::<_, String>(12)?),
+        };
+        // Like `load_catalog`: raw titles get their capitalization; mirrored ones already have it.
+        if r.get(13)? {
+            crate::scanner::capitalize_words(&mut t.title);
+        }
+        Ok((t.id.clone(), t))
+    })?;
+    let by_id: HashMap<String, Track> = found.collect::<rusqlite::Result<_>>()?;
+    Ok(ids.iter().filter_map(|id| by_id.get(id).cloned()).collect())
+}
+
 impl OrbisStore {
     /// Opens a listing (LRU of the newest few); its pages are read with `track_page` / `group_page`.
     pub fn open_listing(&self, listing: &Listing) -> Result<ListingInfo> {
@@ -124,31 +155,6 @@ impl OrbisStore {
 
     /// The catalog rows of `ids`, in the order of `ids`; ids without a row are left out.
     pub fn rows(&self, ids: &[String]) -> Result<Vec<Track>> {
-        let mut stmt = self.conn.prepare_cached(ROW_SQL)?;
-        let found = stmt.query_map([serde_json::to_string(ids)?], |r| {
-            let mut t = Track {
-                id: r.get(0)?,
-                title: r.get(1)?,
-                album: r.get(2)?,
-                artist: r.get(3)?,
-                genre: r.get(4)?,
-                duration: r.get(5)?,
-                sample_rate: r.get(6)?,
-                bit_depth: r.get(7)?,
-                format: r.get(8)?,
-                is_lossy: r.get(9)?,
-                is_dsd: r.get(10)?,
-                wave: Vec::new(),
-                cover_path: r.get::<_, Option<String>>(11)?.map(PathBuf::from),
-                audio_path: PathBuf::from(r.get::<_, String>(12)?),
-            };
-            // Like `load_catalog`: raw titles get their capitalization; mirrored ones already have it.
-            if r.get(13)? {
-                crate::scanner::capitalize_words(&mut t.title);
-            }
-            Ok((t.id.clone(), t))
-        })?;
-        let by_id: HashMap<String, Track> = found.collect::<rusqlite::Result<_>>()?;
-        Ok(ids.iter().filter_map(|id| by_id.get(id).cloned()).collect())
+        track_rows(&self.conn, ids, "")
     }
 }

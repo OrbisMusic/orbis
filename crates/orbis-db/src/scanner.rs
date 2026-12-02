@@ -4,7 +4,6 @@ use lofty::mp4::{Mp4Codec, Mp4File};
 use lofty::probe::Probe;
 use lofty::tag::{Accessor, ItemKey};
 use orbis_types::Track;
-use std::collections::HashSet;
 use std::fs::{self, File};
 use std::io::Read;
 use std::path::Path;
@@ -31,10 +30,10 @@ fn pace(busy_since: &mut Instant) {
 }
 
 /// Scans up to `max_files` new audio files recursively on the calling thread, without following symlinks (including
-/// `.dsf`/`.dff`), at `SCAN_CPU_SHARE` of one core. Files whose track id is in `known` and that were not modified since
-/// `unchanged_since` are skipped without reading their tags. The tracks go to `sink` `SCAN_BATCH` at a time (the work
-/// `sink` does is paced too); returns how many it got.
-pub fn scan_music_folder(root: &Path, max_files: usize, known: &HashSet<String>, unchanged_since: SystemTime, sink: &mut dyn FnMut(Vec<Track>)) -> usize {
+/// `.dsf`/`.dff`), at `SCAN_CPU_SHARE` of one core. Files not modified since `unchanged_since` whose track id `known`
+/// accepts are skipped without reading their tags. The tracks go to `sink` `SCAN_BATCH` at a time (the work `sink`
+/// does is paced too); returns how many it got.
+pub fn scan_music_folder(root: &Path, max_files: usize, known: &dyn Fn(&str) -> bool, unchanged_since: SystemTime, sink: &mut dyn FnMut(Vec<Track>)) -> usize {
     let (mut batch, mut total, mut picked) = (Vec::with_capacity(SCAN_BATCH), 0_usize, 0_usize);
     let mut busy_since = Instant::now();
     let mut stack = vec![root.to_path_buf()];
@@ -63,7 +62,7 @@ pub fn scan_music_folder(root: &Path, max_files: usize, known: &HashSet<String>,
             if !SUPPORTED_EXTS.contains(&ext.as_str()) {
                 continue;
             }
-            if known.contains(&format!("local-{:x}", fnv1a_path(&path))) && entry.metadata().and_then(|m| m.modified()).is_ok_and(|t| t < unchanged_since) {
+            if entry.metadata().and_then(|m| m.modified()).is_ok_and(|t| t < unchanged_since) && known(&track_id_for_path(&path)) {
                 continue;
             }
             picked += 1;
@@ -197,7 +196,7 @@ fn read_track_metadata(path: &Path, ext: &str) -> Option<Track> {
     }
 
     capitalize_words(&mut title);
-    let id = format!("local-{:x}", fnv1a_path(path));
+    let id = track_id_for_path(path);
     Some(Track {
         id,
         title,
@@ -227,8 +226,9 @@ pub(crate) fn find_folder_cover(dir: Option<&Path>) -> Option<std::path::PathBuf
     None
 }
 
-pub(crate) fn fnv1a_path(path: &Path) -> u64 {
-    crate::fnv1a(path.to_string_lossy().as_bytes())
+/// The id a scanned file gets: the same path always maps to the same track.
+pub fn track_id_for_path(path: &Path) -> String {
+    format!("local-{:x}", crate::fnv1a(path.to_string_lossy().as_bytes()))
 }
 
 pub(crate) fn pseudo_waveform_from_file(path: &Path) -> Vec<u8> {
@@ -259,7 +259,7 @@ fn read_dsd_metadata(path: &Path, ext: &str) -> Option<Track> {
     capitalize_words(&mut title);
     let album = path.parent().and_then(|p| p.file_name()).map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| "DSD Album".into());
     Some(Track {
-        id: format!("local-{:x}", fnv1a_path(path)),
+        id: track_id_for_path(path),
         title,
         album,
         artist: "DSD Master".into(),

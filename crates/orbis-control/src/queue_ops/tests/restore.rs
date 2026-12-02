@@ -39,8 +39,10 @@ fn restore_drops_tracks_that_left_the_library() {
     set_queue(&core, &["t1", "t2", "t3"], 2);
     let saved = saved_after_shutdown(&dir, core, &["t1", "t2", "t3"], 2);
     assert_eq!(saved.len(), 3);
-    // t2 is gone from the library at the next start: the slot stays on t3.
-    let core = OrbisCore::start(&dir, open_db(&dir), tracks(&["t1", "t3"])).unwrap();
+    // t2 is gone from the library (its catalog row) at the next start: the slot stays on t3.
+    let db = open_db(&dir);
+    assert_eq!(db.forget_tracks(vec!["t2".into()]).unwrap(), 1);
+    let core = OrbisCore::start(&dir, db, tracks(&["t1", "t3"])).unwrap();
     let s = snap(&core, OrbisCommand::GetSnapshot);
     assert_eq!((s.queue_len, s.slot, current(&s)), (2, 1, "t3"));
     let _ = std::fs::remove_dir_all(&dir);

@@ -2,18 +2,18 @@
 //! (`OrbisCommand::ScanFolders`) and the missing-file check (`orbis_db::reconcile_missing`).
 
 use crate::core_bus::OrbisCore;
-use crate::core_ops::ingest_into_db;
+use crate::core_ops::{ingest_into_db, ingested_by_id};
 use orbis_db::OrbisDb;
 use orbis_db::scanner::{MAX_SCAN_FILES, scan_music_folder};
 use orbis_types::{CoreEvent, OrbisResponse, StoreWrite, Track};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 use std::time::{Duration, UNIX_EPOCH};
 
 enum ScanMsg {
-    /// Saved and ingested; the core adopts it like `IngestTracks`.
-    Batch(Vec<Track>),
+    /// Saved and ingested; the core adopts it like `IngestTracks`, with the rows it had ingested before the save.
+    Batch(Vec<Track>, HashMap<String, Track>),
     Done { saved: bool },
 }
 
@@ -37,9 +37,7 @@ impl OrbisCore {
     /// Starts a scan unless one runs, then hands over what it imported since the last call.
     pub(crate) fn handle_scan_folders(&mut self, paths: Vec<String>, unchanged_since: u64, skip_ids: Vec<String>) -> OrbisResponse {
         if self.background.scan.is_none() {
-            // shortcut: a copy of every library id for the scan thread, upgrade to a catalog lookup once the core drops `tracks`.
-            let known: HashSet<String> = self.track_index.keys().cloned().collect();
-            match start_scan(self.db.clone(), distinct_roots(paths), known, unchanged_since, skip_ids.into_iter().collect()) {
+            match start_scan(self.db.clone(), distinct_roots(paths), unchanged_since, skip_ids.into_iter().collect()) {
                 Ok(job) => self.background.scan = Some(job),
                 Err(e) => return OrbisResponse::Error { code: "scan_failed".into(), message: e.to_string() },
             }
@@ -84,7 +82,8 @@ impl OrbisCore {
                 Ok(changed) => {
                     self.background.reconcile = None;
                     if changed > 0 {
-                        self.emit(CoreEvent::LibraryUpdated { track_count: self.tracks.len() });
+                        self.forget_cached_tracks();
+                        self.emit(CoreEvent::LibraryUpdated { track_count: self.library_len });
                     }
                 }
                 Err(TryRecvError::Disconnected) => self.background.reconcile = None,
@@ -95,9 +94,9 @@ impl OrbisCore {
         let mut batches = Vec::new();
         loop {
             match job.rx.try_recv() {
-                Ok(ScanMsg::Batch(batch)) => {
+                Ok(ScanMsg::Batch(batch, known)) => {
                     job.found.extend_from_slice(&batch);
-                    batches.push(batch);
+                    batches.push((batch, known));
                 }
                 Ok(ScanMsg::Done { saved }) => {
                     job.done = true;
@@ -114,20 +113,22 @@ impl OrbisCore {
                 }
             }
         }
-        for batch in batches {
-            let _ = self.handle_ingest_tracks(batch, true, false);
+        for (batch, known) in batches {
+            let _ = self.handle_ingest_tracks(batch, known, true, false);
         }
     }
 }
 
 /// The scan thread: each batch is saved to the catalog and ingested through the writer, then handed to the core. A
 /// batch that fails to save is dropped (and the scan reports `saved: false`).
-fn start_scan(db: OrbisDb, roots: Vec<PathBuf>, known: HashSet<String>, unchanged_since: u64, skip: HashSet<String>) -> std::io::Result<ScanJob> {
+fn start_scan(db: OrbisDb, roots: Vec<PathBuf>, unchanged_since: u64, skip: HashSet<String>) -> std::io::Result<ScanJob> {
     let (tx, rx) = mpsc::channel();
     let since = UNIX_EPOCH + Duration::from_secs(unchanged_since);
     std::thread::Builder::new().name("orbis-scan".into()).spawn(move || {
         orbis_analysis::set_utility_qos();
         let (mut saved, mut total) = (true, 0_usize);
+        // Files the catalog lists that did not change since the last scan are not read again.
+        let known = |id: &str| db.rows_for_ids(&[id.to_owned()]).is_ok_and(|rows| !rows.is_empty());
         for root in &roots {
             let left = MAX_SCAN_FILES.saturating_sub(total);
             if left == 0 {
@@ -138,12 +139,13 @@ fn start_scan(db: OrbisDb, roots: Vec<PathBuf>, known: HashSet<String>, unchange
                 if batch.is_empty() {
                     return;
                 }
+                let ingested = ingested_by_id(&db, &batch);
                 if db.store(StoreWrite::UserTracks(batch.clone())).is_err() {
                     saved = false;
                     return;
                 }
                 ingest_into_db(&db, &batch);
-                let _ = tx.send(ScanMsg::Batch(batch));
+                let _ = tx.send(ScanMsg::Batch(batch, ingested));
             });
         }
         if total >= MAX_SCAN_FILES {

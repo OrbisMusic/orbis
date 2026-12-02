@@ -6,7 +6,7 @@ use orbis_db::OrbisDb;
 use orbis_db::queue_store::{QueueEntry, QueueModel};
 use orbis_types::library_query::{LibraryQuery, QuerySort};
 use orbis_types::{OrbisResponse, Track};
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 use std::sync::{Arc, mpsc};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
@@ -73,20 +73,21 @@ pub(super) fn run_save_jobs(
     }
 }
 
-/// Saved rows whose track left the catalog or the library, read back in batches; a failed read prunes nothing.
-fn unknown_rows(db: &OrbisDb, queue: &QueueModel, index: &HashMap<String, usize>) -> HashSet<i64> {
+/// Saved rows whose track left the catalog, read back in batches; a failed read prunes nothing.
+fn unknown_rows(db: &OrbisDb, queue: &QueueModel) -> HashSet<i64> {
     let mut unknown = HashSet::new();
     for start in (0..queue.len()).step_by(RESTORE_BATCH as usize) {
         let rows: Vec<i64> = (start..queue.len().min(start + RESTORE_BATCH)).filter_map(|i| queue.row_at(i)).collect();
-        let ids = db.ids_for_rows(&rows).unwrap_or_default();
-        unknown.extend(rows.iter().zip(&ids).filter(|(_, id)| !index.contains_key(id.as_str())).map(|(&row, _)| row));
+        let Ok(ids) = db.ids_for_rows(&rows) else { continue };
+        unknown.extend(rows.iter().zip(&ids).filter(|(_, id)| id.is_empty()).map(|(&row, _)| row));
     }
     unknown
 }
 
-/// The saved queue and slot, without tracks that left the library; else the library in library order. No saver when
-/// the database cannot be opened or read, so a failed read never overwrites the saved queue.
-pub(crate) fn restore_queue(db: &OrbisDb, tracks: &[Track], index: &HashMap<String, usize>) -> (QueueModel, u64, Option<QueueSaver>) {
+/// The saved queue and slot, without tracks that left the catalog; else the library in library order (`tracks`, the
+/// start's library, when the catalog lists nothing yet). No saver when the database cannot be opened or read, so a
+/// failed read never overwrites the saved queue.
+pub(crate) fn restore_queue(db: &OrbisDb, tracks: &[Track]) -> (QueueModel, u64, Option<QueueSaver>) {
     let library_queue = || {
         let ids: Vec<String> = tracks.iter().map(|t| t.id.clone()).collect();
         let mut q = QueueModel::default();
@@ -101,7 +102,7 @@ pub(crate) fn restore_queue(db: &OrbisDb, tracks: &[Track], index: &HashMap<Stri
             return (library_queue(), 0, None);
         }
     };
-    let unknown = unknown_rows(db, &queue, index);
+    let unknown = unknown_rows(db, &queue);
     let pruned = !unknown.is_empty();
     if pruned {
         let len = queue.len();
