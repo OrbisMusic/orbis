@@ -27,7 +27,7 @@ const SORTS: [QuerySort; 9] = [
     QuerySort::Rating,
     QuerySort::Plays,
 ];
-const KINDS: [GroupKind; 3] = [GroupKind::Album, GroupKind::Artist, GroupKind::Genre];
+pub(super) const KINDS: [GroupKind; 3] = [GroupKind::Album, GroupKind::Artist, GroupKind::Genre];
 
 fn fixture(n: usize) -> Vec<Track> {
     (0..n)
@@ -53,11 +53,11 @@ fn fixture(n: usize) -> Vec<Track> {
         .collect()
 }
 
-struct Lib {
+pub(super) struct Lib {
     db: OrbisDb,
     store: OrbisStore,
     tracks: Vec<Track>,
-    dir: PathBuf,
+    pub(super) dir: PathBuf,
 }
 
 impl Drop for Lib {
@@ -67,7 +67,7 @@ impl Drop for Lib {
 }
 
 /// Saved, mirrored in display order, with likes, ratings and play counts: the state the UI keeps.
-fn lib(tag: &str, n: usize) -> Lib {
+pub(super) fn lib(tag: &str, n: usize) -> Lib {
     let dir = std::env::temp_dir().join(format!("orbis-listing-{tag}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     let (db, store, _) = crate::testing::open(&dir, "db.sqlite");

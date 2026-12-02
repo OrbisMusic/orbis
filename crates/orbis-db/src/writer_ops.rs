@@ -11,9 +11,9 @@ fn now_unix_secs() -> i64 {
 
 /// The writer's connection: WAL, a 16 MiB page cache, no mmap (per-connection RSS), the WAL capped at 64 MiB.
 pub(crate) const WRITER_PRAGMAS: &str = "PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA busy_timeout = 5000; \
-     PRAGMA cache_size = -16000; PRAGMA temp_store = MEMORY; PRAGMA optimize = 0x10002; PRAGMA journal_size_limit = 67108864;";
+     PRAGMA cache_size = -16000; PRAGMA temp_store = MEMORY; PRAGMA journal_size_limit = 67108864;";
 
-/// A read-write connection with the schema applied; only the writer actor (`OrbisDb::open`) holds one.
+/// A read-write connection with the schema applied; only the writer actor (`OrbisDb::open`) holds one. `optimize` last: it analyzes new indexes.
 pub(crate) fn open_rw_connection(db_path: &Path) -> Result<Connection> {
     let conn = Connection::open(db_path)?;
     conn.execute_batch(WRITER_PRAGMAS)?;
@@ -23,6 +23,7 @@ pub(crate) fn open_rw_connection(db_path: &Path) -> Result<Connection> {
     crate::bookmarks_and_profiles::ensure_v3_schema(&conn)?;
     crate::library_query::register_functions(&conn)?;
     crate::catalog::ensure_catalog_schema(&conn)?;
+    conn.execute_batch("PRAGMA optimize = 0x10002;")?;
     Ok(conn)
 }
 

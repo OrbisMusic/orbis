@@ -154,13 +154,8 @@ impl OrbisCore {
                 }
                 Err(e) => OrbisResponse::Error { code: "db_error".into(), message: e.to_string() },
             },
-            OrbisCommand::ListEditions { cluster_key } => match self.db.list_album_editions() {
-                Ok(mut eds) => {
-                    if let Some(ref ck) = cluster_key {
-                        eds.retain(|e| &e.cluster_key == ck);
-                    }
-                    OrbisResponse::Editions(eds)
-                }
+            OrbisCommand::ListEditions { cluster_key } => match self.db.list_album_editions(cluster_key.as_deref()) {
+                Ok(eds) => OrbisResponse::Editions(eds),
                 Err(e) => OrbisResponse::Error { code: "db_error".into(), message: e.to_string() },
             },
             OrbisCommand::GetAlbumGraph { track_ids } => match self.db.album_graph(&track_ids) {

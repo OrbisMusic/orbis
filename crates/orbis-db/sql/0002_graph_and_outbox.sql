@@ -75,9 +75,7 @@ CREATE TABLE IF NOT EXISTS search_outbox (
 );
 
 CREATE INDEX IF NOT EXISTS idx_tracks_cluster ON tracks(cluster_key);
-CREATE INDEX IF NOT EXISTS idx_tracks_genre ON tracks(genre);
 CREATE INDEX IF NOT EXISTS idx_tracks_format ON tracks(format);
 CREATE INDEX IF NOT EXISTS idx_tracks_curation ON tracks(curation_state);
 CREATE INDEX IF NOT EXISTS idx_tracks_fingerprint ON tracks(fingerprint_blake3);
 CREATE INDEX IF NOT EXISTS idx_tracks_seq ON tracks(search_seq);
-CREATE INDEX IF NOT EXISTS idx_credits_person ON credits(person);

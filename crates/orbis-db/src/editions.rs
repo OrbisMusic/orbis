@@ -32,11 +32,22 @@ fn format_label(track: &Track) -> String {
     }
 }
 
-pub fn list_album_editions(conn: &Connection) -> crate::Result<Vec<AlbumEdition>> {
+/// The edition rows of one album (`?1`, a seek on `idx_tracks_cluster`) or, when `one` is false, of every album.
+pub(crate) fn edition_rows_sql(one: bool) -> String {
+    format!(
+        "SELECT id, album, artist, cluster_key, edition_label, format, sample_rate, bit_depth, is_dsd, lra, dr_score, lufs, true_peak_dbtp \
+         FROM tracks WHERE curation_state != 'hidden'{} ORDER BY cluster_key, sample_rate DESC, id",
+        if one { " AND cluster_key = ?1" } else { "" }
+    )
+}
+
+/// The editions of the album `cluster_key`, or of every album when `None`.
+pub fn list_album_editions(conn: &Connection, cluster_key: Option<&str>) -> crate::Result<Vec<AlbumEdition>> {
     let mut preferred_map = BTreeMap::<String, String>::new();
     {
-        let mut st = conn.prepare("SELECT cluster_key, preferred_edition FROM album_clusters")?;
-        let rows = st.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?;
+        let only = if cluster_key.is_some() { " WHERE cluster_key = ?1" } else { "" };
+        let mut st = conn.prepare(&format!("SELECT cluster_key, preferred_edition FROM album_clusters{only}"))?;
+        let rows = st.query_map(rusqlite::params_from_iter(cluster_key), |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?;
         for row in rows.flatten() {
             preferred_map.insert(row.0, row.1);
         }
@@ -45,11 +56,8 @@ pub fn list_album_editions(conn: &Connection) -> crate::Result<Vec<AlbumEdition>
     let mut groups: BTreeMap<(String, String), AlbumEdition> = BTreeMap::new();
     let mut lra_acc: BTreeMap<(String, String), (f32, u32)> = BTreeMap::new();
     let mut dr_acc: BTreeMap<(String, String), (f32, u32)> = BTreeMap::new();
-    let mut stmt = conn.prepare(
-        "SELECT id, album, artist, cluster_key, edition_label, format, sample_rate, bit_depth, is_dsd, lra, dr_score, lufs, true_peak_dbtp \
-         FROM tracks WHERE curation_state != 'hidden' ORDER BY cluster_key, sample_rate DESC, id",
-    )?;
-    let rows = stmt.query_map([], |r| {
+    let mut stmt = conn.prepare(&edition_rows_sql(cluster_key.is_some()))?;
+    let rows = stmt.query_map(rusqlite::params_from_iter(cluster_key), |r| {
         Ok((
             r.get::<_, String>(0)?,
             r.get::<_, String>(1)?,

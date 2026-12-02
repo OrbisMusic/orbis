@@ -75,7 +75,11 @@ pub fn ensure_v3_schema(conn: &Connection) -> Result<()> {
     )?;
     conn.execute_batch("CREATE INDEX IF NOT EXISTS idx_movements_track ON movements(track_id);")?;
     // Covering index for `query_lens`: facet scans read these narrow columns in id order instead of wide track rows.
-    conn.execute_batch("CREATE INDEX IF NOT EXISTS idx_tracks_lens ON tracks(id, genre, format, sample_rate, lra, dr_score, curation_state, is_online);")?;
+    // `_v2` adds `musical_key`, which the lens selects: without it every matching row was a table lookup.
+    conn.execute_batch(
+        "DROP INDEX IF EXISTS idx_tracks_lens; CREATE INDEX IF NOT EXISTS idx_tracks_lens_v2 \
+         ON tracks(id, genre, format, sample_rate, lra, dr_score, curation_state, is_online, musical_key);",
+    )?;
     Ok(())
 }
 

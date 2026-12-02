@@ -148,8 +148,8 @@ pub(crate) const GROUP_KEYS: [(&str, bool); 2] = [("sort_key(g.name)", false), (
 
 /// `FROM … WHERE 1` over one grid's cards (`g.key`, `g.name`, `g.n`, `g.albums`, `g.first`, `g.fid`). `CROSS JOIN`
 /// keeps the grouped rows the outer loop: with `f` outside, the grouping re-ran once per track.
-/// shortcut: every page and anchor scan re-groups the visible tracks (one pass over the key index), upgrade to a
-/// maintained cards table if grid pages miss 100 ms at 1M.
+/// shortcut: every page and anchor scan re-groups the visible tracks (one pass over the kind's covering `idx_cards_*`
+/// index, no track row read), upgrade to a maintained cards table if grid pages miss 100 ms at 1M.
 pub(crate) fn groups_from(kind: GroupKind) -> String {
     let (key, name, albums, filter) = group_parts(kind);
     format!(
@@ -160,13 +160,13 @@ pub(crate) fn groups_from(kind: GroupKind) -> String {
     )
 }
 
-/// The columns of a `GroupRow`; the lead is the first track with a cover, else the first. `+t.lib_order` makes the
-/// lead look up the group's key index instead of walking "#" order until a match.
+/// The columns of a `GroupRow`; the lead is the first track with a cover, else the first. It walks the group's
+/// `idx_cards_*` entries in "#" order and stops at the first cover.
 pub(crate) fn group_select(kind: GroupKind) -> String {
     let (key, _, _, filter) = group_parts(kind);
     format!(
         "g.key, g.name, g.n, g.albums, COALESCE((SELECT t.id FROM tracks t WHERE t.visible = 1 AND {filter} AND {key} = g.key \
-           AND t.disp_cover IS NOT NULL ORDER BY +t.lib_order LIMIT 1), g.fid)"
+           AND t.disp_cover IS NOT NULL ORDER BY t.lib_order LIMIT 1), g.fid)"
     )
 }
 

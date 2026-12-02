@@ -5,6 +5,9 @@ mod anchors;
 mod genre_facts;
 mod genres;
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod plan_tests;
+#[cfg(test)]
 mod tests;
 
 pub(crate) use anchors::Listings;
@@ -101,6 +104,9 @@ impl Order {
     }
 }
 
+/// Visible tracks per resolved genre: a scan of the covering `idx_cards_genre` (no track row), grouped by a sort.
+pub(crate) const GENRE_FACETS: &str = "SELECT COALESCE(genre_resolved, ''), COUNT(*) FROM tracks WHERE visible = 1 GROUP BY 1";
+
 /// Catalog columns of a `Track` as the UI shows it: the display mirror once `sync_display` wrote the row.
 const ROW_SQL: &str = "SELECT id, IIF(disp_sig IS NULL, title, disp_title), IIF(disp_sig IS NULL, album, disp_album), \
      IIF(disp_sig IS NULL, artist, disp_artist), genre, duration, sample_rate, bit_depth, format, is_lossy, is_dsd, \
@@ -167,7 +173,6 @@ impl OrbisStore {
 
     /// The visible library's size, its tracks per format (upper-cased, by name) and its 10 largest resolved genres,
     /// as the Tracks page's Focus panel counted them. `lower(format)` groups on the format sort index.
-    // shortcut: the genre count scans every visible row; add an index on (visible, genre_resolved) if Focus is slow at 1M.
     pub fn library_facets(&self) -> Result<LibraryFacets> {
         let mut formats = BTreeMap::<String, u64>::new();
         let mut stmt = self.conn.prepare_cached("SELECT lower(format), COUNT(*) FROM tracks WHERE visible = 1 GROUP BY lower(format)")?;
@@ -175,7 +180,7 @@ impl OrbisStore {
             let (format, n) = row?;
             *formats.entry(format.to_uppercase()).or_default() += n as u64;
         }
-        let mut stmt = self.conn.prepare_cached("SELECT COALESCE(genre_resolved, ''), COUNT(*) FROM tracks WHERE visible = 1 GROUP BY 1")?;
+        let mut stmt = self.conn.prepare_cached(GENRE_FACETS)?;
         let mut genres = stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)? as u64)))?.collect::<rusqlite::Result<Vec<_>>>()?;
         genres.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
         genres.truncate(10);

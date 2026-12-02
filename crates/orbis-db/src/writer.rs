@@ -241,8 +241,8 @@ impl OrbisDb {
     pub fn query_lens_in(&self, criteria: &LensCriteria, ids: &[String]) -> Result<LensResult> {
         self.with_reader(|c| query_lens(c, criteria, Some(ids)))
     }
-    pub fn list_album_editions(&self) -> Result<Vec<AlbumEdition>> {
-        self.with_reader(list_album_editions)
+    pub fn list_album_editions(&self, cluster_key: Option<&str>) -> Result<Vec<AlbumEdition>> {
+        self.with_reader(|c| list_album_editions(c, cluster_key))
     }
     pub fn track_loudness_db(&self, track_id: &str, mode: LoudnessNormMode) -> Option<f64> {
         self.with_reader(|c| Ok(query_track_loudness_db(c, track_id, mode))).ok().flatten()

@@ -4,6 +4,7 @@ use orbis_types::Track;
 use orbis_types::catalog_keys::{artist_key, resolve_track_genre, sort_key};
 use rusqlite::{Connection, params};
 
+mod indexes;
 mod rows;
 
 pub(crate) use rows::ensure_monotonic_rows;
@@ -33,26 +34,6 @@ const COLUMNS: [(&str, &str); 20] = [
     ("missing", "INTEGER NOT NULL DEFAULT 0"),
 ];
 
-/// `(name, columns after visible)` of the listing indexes; `_asc` / `_desc` serve that direction of the sort.
-const SORT_INDEXES: [(&str, &str); 16] = [
-    ("title_asc", "title_sort, lib_order"),
-    ("title_desc", "title_sort, lib_order DESC"),
-    ("duration_asc", "duration, lib_order"),
-    ("duration_desc", "duration, lib_order DESC"),
-    ("artist_asc", "artist_sort, album_sort, title_sort, lib_order"),
-    ("artist_desc", "artist_sort, album_sort, title_sort, lib_order DESC"),
-    ("album_asc", "album_sort, title_sort, lib_order"),
-    ("album_desc", "album_sort, title_sort, lib_order DESC"),
-    ("genre_asc", "genre_sort, title_sort, lib_order"),
-    ("genre_desc", "genre_sort, title_sort, lib_order DESC"),
-    ("format_asc", "lower(format), sample_rate DESC, bit_depth DESC, lib_order"),
-    ("format_desc", "lower(format), sample_rate DESC, bit_depth DESC, lib_order DESC"),
-    ("rating_asc", "(rating = 0), rating DESC, lib_order"),
-    ("rating_desc", "(rating = 0), rating, lib_order"),
-    ("plays_asc", "play_count DESC, lib_order"),
-    ("plays_desc", "play_count, lib_order"),
-];
-
 /// Idempotently adds the catalog columns and sort/filter indexes to `tracks`; `scan_order` NULL means "not in the user catalog".
 pub(crate) fn ensure_catalog_schema(conn: &Connection) -> Result<()> {
     let mut stmt = conn.prepare("PRAGMA table_info(tracks)")?;
@@ -62,21 +43,7 @@ pub(crate) fn ensure_catalog_schema(conn: &Connection) -> Result<()> {
             conn.execute(&format!("ALTER TABLE tracks ADD COLUMN {name} {ty}"), [])?;
         }
     }
-    conn.execute_batch(
-        "CREATE INDEX IF NOT EXISTS idx_tracks_scan_order ON tracks(scan_order); \
-         CREATE INDEX IF NOT EXISTS idx_tracks_artist_key ON tracks(artist_key); \
-         CREATE INDEX IF NOT EXISTS idx_tracks_genre_resolved ON tracks(genre_resolved); \
-         CREATE INDEX IF NOT EXISTS idx_tracks_lib_order ON tracks(visible, lib_order); \
-         CREATE INDEX IF NOT EXISTS idx_tracks_album_key ON tracks(album_key); \
-         CREATE INDEX IF NOT EXISTS idx_tracks_year ON tracks(year, track_row, id);",
-    )?;
-    // `idx_tracks_year` serves Orbit's same-decade candidates (`radio_reads`): seeks by `(year, row)` and reads the id
-    // from the index alone. One more index to keep on every write, deliberately: a decade is a range, no other index helps.
-    // One index per sort and direction (`library_query::sort_keys`), so keyset pages never sort: "#" ties stay
-    // ascending when the column flips, which a backward scan of one index cannot give.
-    for (name, cols) in SORT_INDEXES {
-        conn.execute(&format!("CREATE INDEX IF NOT EXISTS idx_list_{name} ON tracks(visible, {cols})"), [])?;
-    }
+    indexes::ensure(conn)?;
     conn.execute_batch(crate::user_state::SCHEMA)?;
     conn.execute_batch("CREATE INDEX IF NOT EXISTS idx_likes_liked_at ON likes(liked_at);")?;
     // Column search prefilter: trigrams of the displayed title/artist/album, keyed by tracks.rowid (kept by sync_display).

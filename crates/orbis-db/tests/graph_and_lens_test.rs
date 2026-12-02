@@ -113,7 +113,7 @@ fn writer_actor_handles_concurrent_writes_editions_and_facet_lens_histograms() {
     })
     .unwrap();
 
-    let editions = db.list_album_editions().expect("list editions");
+    let editions = db.list_album_editions(None).expect("list editions");
     let kob: Vec<_> = editions.iter().filter(|e| e.artist == "Miles Davis").collect();
     assert_eq!(kob.len(), 3, "should cluster 3 distinct editions (Hi-Res, CD, DSD)");
 

@@ -22,8 +22,5 @@ CREATE TABLE IF NOT EXISTS device_profiles (
     updated_at INTEGER NOT NULL
 );
 
-CREATE INDEX IF NOT EXISTS idx_track_tags_tag ON track_tags(tag);
-CREATE INDEX IF NOT EXISTS idx_track_tags_track ON track_tags(track_id);
-
 -- gear profiles are built-in only; the table was never written.
 DROP TABLE IF EXISTS gear_profiles;
