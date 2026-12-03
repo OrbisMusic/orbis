@@ -43,7 +43,7 @@ pub(super) fn enforce_retention(dir: &Path, keep: usize) {
             Some((ts, p))
         })
         .collect();
-    locals.sort_by(|a, b| b.0.cmp(&a.0));
+    locals.sort_by_key(|a| std::cmp::Reverse(a.0));
     for (_, old) in locals.into_iter().skip(keep) {
         let _ = fs::remove_file(old);
     }

@@ -3,6 +3,13 @@
 All notable changes to Orbis Music are documented in this file.
 Update the top version heading here (`## [X.Y.Z] - YYYY-MM-DD`) to update the version across the app, CLI, macOS bundle, and update checker automatically.
 
+## [0.9.16] - 2026-12-03
+
+### Fixed
+- **Screen titles**: Removed the `"My "` prefix from library screen titles across English, Vietnamese, and Japanese locales.
+- **Favorites & Listen Later persistence**: Woke the idle event loop on `mark_persist_dirty()`, persisted `toggle_like` immediately (including from the player bar via `toggle_like_now`), and persisted + invalidated sidebar/toast immediately when saving Listen Later as a playlist.
+- **CI/CD**: Fixed `clippy` lints across `orbis-types`, `orbis-db`, `orbis-control`, and `orbis-ui`, and routed `orbis-db` backup restore through `open_read_only` to satisfy `single_writer_test`.
+
 ## [0.9.15] - 2026-12-03
 
 ### Added

@@ -68,13 +68,13 @@ impl OrbisApp {
 
     /// The tracks every item stands for (album and artist items expand), each once, in list order. The catalog reads them
     /// when asked, so `then` runs a moment later; a failed read does nothing.
-    fn with_listen_later_ids(&self, items: &[ListenLaterItem], then: impl FnOnce(&mut OrbisApp, Vec<String>) + 'static) {
+    fn with_listen_later_ids(&self, items: &[ListenLaterItem], then: impl FnOnce(&mut OrbisApp, Vec<String>, &mut gpui::Context<'_, OrbisApp>) + 'static) {
         let sources: Vec<IdSource> = items.iter().map(|it| item_query(it).map_or_else(|| IdSource::Id(it.key.clone()), IdSource::Query)).collect();
         let queries = self.pages.queries();
         let read = async move { queries.ask(|r| QueryRequest::User(UserRead::Ids(sources, r))).await };
-        self.audio.when(read, move |app, ids, _| {
+        self.audio.when(read, move |app, ids, cx| {
             if let Some(ids) = ids {
-                then(app, ids);
+                then(app, ids, cx);
             }
         });
     }
@@ -119,7 +119,7 @@ impl OrbisApp {
         self.listen_later_view.close_menus();
         let source = t(self.session.locale, "later.title").to_string();
         // shortcut: the union of tracks, albums and artists is one id list (the user's own picks), not a query.
-        self.with_listen_later_ids(&self.session.listen_later.clone(), move |app, ids| {
+        self.with_listen_later_ids(&self.session.listen_later.clone(), move |app, ids, _| {
             if shuffle {
                 app.start_shuffled_queue(ids, source, None);
             } else {
@@ -130,7 +130,10 @@ impl OrbisApp {
 
     /// Adds every item's tracks to the queue.
     pub fn enqueue_all_listen_later(&mut self) {
-        self.with_listen_later_ids(&self.session.listen_later.clone(), |app, ids| app.enqueue_listen_later_ids(ids));
+        self.with_listen_later_ids(&self.session.listen_later.clone(), |app, ids, cx| {
+            app.enqueue_listen_later_ids(ids);
+            app.invalidate(crate::region_views::Dirty::Toast, cx);
+        });
     }
 
     /// Adds one item's tracks to the queue (an album or artist by its query, without listing the tracks here).
@@ -160,15 +163,16 @@ impl OrbisApp {
 
     pub fn save_listen_later_as_playlist(&mut self) {
         self.listen_later_view.close_menus();
-        self.with_listen_later_ids(&self.session.listen_later.clone(), |app, ids| {
+        self.with_listen_later_ids(&self.session.listen_later.clone(), |app, ids, cx| {
             if ids.is_empty() {
                 return;
             }
             let key = next_playlist_key(&app.session.playlists);
             let name = t(app.session.locale, "later.title").to_string();
             app.session.playlists.push(Playlist { key, name: name.clone(), songs: ids, smart: None });
-            app.mark_persist_dirty();
+            app.persist();
             app.toast_success(tf(app.session.locale, "later.toast_saved_playlist", &[("name", &name)]));
+            app.invalidate_each([crate::region_views::Dirty::Nav, crate::region_views::Dirty::Toast], cx);
         });
     }
 }

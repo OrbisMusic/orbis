@@ -115,6 +115,8 @@ impl OrbisApp {
 
     pub fn mark_persist_dirty(&mut self) {
         self.persist_dirty = true;
+        // An idle event loop sleeps until woken; wake it so `flush_persist_if_due` runs after the debounce window.
+        let _ = self.wake_tx.try_send(());
     }
 
     pub fn flush_persist_if_due(&mut self, now: Instant, force: bool) {

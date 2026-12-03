@@ -43,7 +43,7 @@ pub fn create_backup(core: &CoreHandle, cfg: &BackupConfig, session: &PersistedS
     let stage = dir.join(format!(".stage-{now}-{}", std::process::id()));
     let _ = fs::remove_dir_all(&stage);
     fs::create_dir_all(&stage).map_err(|e| format!("stage dir: {e}"))?;
-    let res = build_staged_archive(db, &dir, &stage, cfg.scope, session, packs_dir, now, note);
+    let res = build_staged_archive(db, (&dir, &stage), cfg.scope, session, packs_dir, now, note);
     let _ = fs::remove_dir_all(&stage);
     let entry = res?;
     enforce_retention(&dir, cfg.retention.max(1));
@@ -52,8 +52,7 @@ pub fn create_backup(core: &CoreHandle, cfg: &BackupConfig, session: &PersistedS
 
 fn build_staged_archive(
     db: &orbis_db::OrbisDb,
-    dir: &Path,
-    stage: &Path,
+    (dir, stage): (&Path, &Path),
     scope: BackupScope,
     session: &PersistedSession,
     packs_dir: &Path,
@@ -126,7 +125,7 @@ pub fn list_backups(cfg: &BackupConfig, include_cloud: bool) -> Vec<BackupVersio
             out.extend(v);
         }
     }
-    out.sort_by(|a, b| b.created_unix.cmp(&a.created_unix));
+    out.sort_by_key(|a| std::cmp::Reverse(a.created_unix));
     out
 }
 

@@ -210,7 +210,7 @@ impl OrbisApp {
             self.toast_success(t(loc, "toast.fav_added"));
         }
         self.liked_rev = self.liked_rev.wrapping_add(1);
-        self.mark_persist_dirty();
+        self.persist();
     }
 
     /// [`Self::toggle_like`] from a click: redraws the hearts (rows, widgets, modals, the lens drawer, and the player

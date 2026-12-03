@@ -172,8 +172,7 @@ fn render_meta(app: &OrbisApp, cur: &Track, p: Palette, cx: &mut Context<'_, Orb
                 .hover(|s| s.bg(p.active_glass))
                 .child(icon_svg(if liked { "heart-fill" } else { "heart" }, 15.5 * p.m.zoom, if liked { p.accent } else { p.subtle }))
                 .on_click(cx.listener(move |this, _, _, cx| {
-                    this.toggle_like(&cur_id_like);
-                    this.invalidate(Dirty::Track, cx);
+                    this.toggle_like_now(&cur_id_like, cx);
                 })),
         )
         .into_any_element()

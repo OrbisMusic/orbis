@@ -3,7 +3,7 @@
 use crate::user_state::SyncedState;
 use crate::writer::WriteOp;
 use crate::{OrbisDb, Result};
-use rusqlite::{Connection, OpenFlags};
+use rusqlite::Connection;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::Sender;
@@ -51,7 +51,7 @@ pub(super) fn exec_vacuum_into(conn: &Connection, dest: &Path) -> Result<()> {
 }
 
 pub(super) fn exec_restore_from(conn: &mut Connection, src_path: &Path) -> Result<()> {
-    let src = Connection::open_with_flags(src_path, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+    let src = crate::readers::open_read_only(src_path)?;
     {
         let backup = rusqlite::backup::Backup::new(&src, conn)?;
         backup.run_to_completion(256, Duration::from_millis(5), None)?;

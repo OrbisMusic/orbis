@@ -76,10 +76,10 @@ pub(super) fn render_backup_card(app: &OrbisApp, p: Palette, cx: &mut Context<'_
         .flex()
         .items_center()
         .gap(p.px(6.0))
-        .child(pill_btn("bkp-sched", format!("Schedule: {}", cfg.schedule.label()).into(), false, p, |a, cx| a.cycle_backup_schedule(cx), cx))
+        .child(pill_btn("bkp-sched", format!("Schedule: {}", cfg.schedule.label()), false, p, |a, cx| a.cycle_backup_schedule(cx), cx))
         .child(pill_btn(
             "bkp-ret",
-            format!("Keep: {}", cfg.retention).into(),
+            format!("Keep: {}", cfg.retention),
             false,
             p,
             move |a, cx| {
@@ -95,7 +95,7 @@ pub(super) fn render_backup_card(app: &OrbisApp, p: Palette, cx: &mut Context<'_
         .flex()
         .items_center()
         .gap(p.px(6.0))
-        .child(b_field("bkp-gd-cid", AiInputField::BackupGdriveClientId, cfg.gdrive_client_id.clone(), "Google OAuth Client ID", false, active, p, cx))
+        .child(b_field(("bkp-gd-cid", AiInputField::BackupGdriveClientId), cfg.gdrive_client_id.clone(), "Google OAuth Client ID", false, active, p, cx))
         .when(!app.backup_ui.gdrive_connected, |el| el.child(pill_btn("bkp-gd-conn", "Connect".into(), true, p, |a, cx| a.connect_gdrive_backup(cx), cx)))
         .when(app.backup_ui.gdrive_connected, |el| {
             el.child(pill_btn("bkp-gd-disc", "Disconnect".into(), false, p, |a, cx| a.disconnect_gdrive_backup(cx), cx))
@@ -106,13 +106,12 @@ pub(super) fn render_backup_card(app: &OrbisApp, p: Palette, cx: &mut Context<'_
         .flex_wrap()
         .items_center()
         .gap(p.px(6.0))
-        .child(b_field("bkp-s3-ep", AiInputField::BackupS3Endpoint, cfg.s3_endpoint.clone(), "Endpoint (blank = AWS)", false, active, p, cx))
-        .child(b_field("bkp-s3-rg", AiInputField::BackupS3Region, cfg.s3_region.clone(), "Region", false, active, p, cx))
-        .child(b_field("bkp-s3-bk", AiInputField::BackupS3Bucket, cfg.s3_bucket.clone(), "Bucket", false, active, p, cx))
-        .child(b_field("bkp-s3-ak", AiInputField::BackupS3AccessKey, cfg.s3_access_key.clone(), "Access Key", false, active, p, cx))
+        .child(b_field(("bkp-s3-ep", AiInputField::BackupS3Endpoint), cfg.s3_endpoint.clone(), "Endpoint (blank = AWS)", false, active, p, cx))
+        .child(b_field(("bkp-s3-rg", AiInputField::BackupS3Region), cfg.s3_region.clone(), "Region", false, active, p, cx))
+        .child(b_field(("bkp-s3-bk", AiInputField::BackupS3Bucket), cfg.s3_bucket.clone(), "Bucket", false, active, p, cx))
+        .child(b_field(("bkp-s3-ak", AiInputField::BackupS3AccessKey), cfg.s3_access_key.clone(), "Access Key", false, active, p, cx))
         .child(b_field(
-            "bkp-s3-sk",
-            AiInputField::BackupS3SecretKey,
+            ("bkp-s3-sk", AiInputField::BackupS3SecretKey),
             app.backup_ui.s3_secret_draft.clone(),
             if app.backup_ui.s3_has_secret { "Secret saved" } else { "Secret Key" },
             true,
@@ -163,12 +162,11 @@ pub(super) fn render_backup_card(app: &OrbisApp, p: Palette, cx: &mut Context<'_
         rows.push(render_version_row(i, i + 1 == total.min(12), ver, app.backup_ui.gdrive_connected, app.backup_ui.s3_has_secret, p, cx));
     }
 
-    section_card("Backup & Restore".into(), rows, p)
+    section_card("Backup & Restore", rows, p)
 }
 
 fn b_field(
-    id: &'static str,
-    f: AiInputField,
+    (id, f): (&'static str, AiInputField),
     val: String,
     ph: &'static str,
     secret: bool,

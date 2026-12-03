@@ -30,7 +30,7 @@ fn paint_glow_disc(cx: f32, cy: f32, r: f32, color: gpui::Rgba, peak_alpha: f32,
     }
 }
 
-fn paint_orbit_ring(cx: f32, cy: f32, rx: f32, ry: f32, tilt: f32, phase: f32, color: gpui::Rgba, alpha: f32, window: &mut gpui::Window) {
+fn paint_orbit_ring((cx, cy): (f32, f32), (rx, ry): (f32, f32), tilt: f32, phase: f32, color: gpui::Rgba, alpha: f32, window: &mut gpui::Window) {
     let (st, ct) = tilt.sin_cos();
     let mut b = PathBuilder::stroke(px(1.25));
     let steps = 72;
@@ -53,7 +53,7 @@ fn paint_orbit_ring(cx: f32, cy: f32, rx: f32, ry: f32, tilt: f32, phase: f32, c
     window.paint_quad(fill(gpui::Bounds { origin: point(px(nx - 2.5), px(ny - 2.5)), size: size(px(5.0), px(5.0)) }, with_alpha(color, 0.92)));
 }
 
-fn paint_wave_ribbon(w: f32, base_y: f32, amp: f32, freq: f32, phase: f32, color: gpui::Rgba, alpha: f32, window: &mut gpui::Window) {
+fn paint_wave_ribbon(w: f32, base_y: f32, (amp, freq, phase): (f32, f32, f32), color: gpui::Rgba, alpha: f32, window: &mut gpui::Window) {
     let mut b = PathBuilder::stroke(px(1.5));
     let steps = 64;
     for i in 0..=steps {
@@ -97,14 +97,14 @@ pub fn render_orbital_canvas(anim_t: f32, step_idx: usize, p: Palette) -> AnyEle
 
                     let (ox, oy) = (w * 0.5, h * 0.48);
                     let r_base = w.min(h) * 0.36;
-                    paint_orbit_ring(ox, oy, r_base * 1.15, r_base * 0.48, -0.32, anim_t * 0.38, accent, 0.24, window);
-                    paint_orbit_ring(ox, oy, r_base * 0.88, r_base * 0.36, 0.28, -anim_t * 0.52 + 1.8, accent2, 0.20, window);
-                    paint_orbit_ring(ox, oy, r_base * 1.38, r_base * 0.62, -0.14, anim_t * 0.24 + 3.4, ring_tint, 0.32, window);
+                    paint_orbit_ring((ox, oy), (r_base * 1.15, r_base * 0.48), -0.32, anim_t * 0.38, accent, 0.24, window);
+                    paint_orbit_ring((ox, oy), (r_base * 0.88, r_base * 0.36), 0.28, -anim_t * 0.52 + 1.8, accent2, 0.20, window);
+                    paint_orbit_ring((ox, oy), (r_base * 1.38, r_base * 0.62), -0.14, anim_t * 0.24 + 3.4, ring_tint, 0.32, window);
 
                     let wave_y = h * 0.84;
-                    paint_wave_ribbon(w, wave_y, 18.0, 2.2, anim_t * 0.9, accent, 0.24, window);
-                    paint_wave_ribbon(w, wave_y + 10.0, 14.0, 3.1, -anim_t * 0.65 + 1.2, accent2, 0.18, window);
-                    paint_wave_ribbon(w, wave_y + 20.0, 10.0, 4.0, anim_t * 0.45 + 2.4, accent, 0.12, window);
+                    paint_wave_ribbon(w, wave_y, (18.0, 2.2, anim_t * 0.9), accent, 0.24, window);
+                    paint_wave_ribbon(w, wave_y + 10.0, (14.0, 3.1, -anim_t * 0.65 + 1.2), accent2, 0.18, window);
+                    paint_wave_ribbon(w, wave_y + 20.0, (10.0, 4.0, anim_t * 0.45 + 2.4), accent, 0.12, window);
                 },
             )
             .size_full(),

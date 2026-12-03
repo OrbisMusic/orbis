@@ -114,7 +114,7 @@ impl LibraryPages {
             home: home::HomeRead::default(),
             genre_page: genre::GenrePage::default(),
             artist_page: artist::ArtistPage::default(),
-            user_revs: None,
+            user_revs: Some((0, 0)),
         }
     }
 
