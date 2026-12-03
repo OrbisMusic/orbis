@@ -12,7 +12,10 @@ pub(crate) use auto_enrich::AutoEnrichSession;
 use orbis_mcp::metadata_online::ReleaseCandidate;
 use orbis_types::{AlbumMetadata, ArtistMetadata, ParsedLyrics, QueryHandle, QueryRequest, TrackMetadata, parse_lrc};
 use std::collections::{HashMap, HashSet};
-use std::sync::Arc;
+use std::sync::{
+    Arc,
+    atomic::{AtomicBool, Ordering},
+};
 
 #[derive(Default)]
 pub struct MetadataUiState {
@@ -29,6 +32,7 @@ pub struct MetadataUiState {
     pub measured: Option<(String, Option<f32>, Option<String>)>,
     /// "Wrong match?" candidates: (cluster key, `None` while loading).
     pub release_picker: Option<(String, Option<Vec<ReleaseCandidate>>)>,
+    pub cancels: HashMap<String, (Arc<AtomicBool>, u64, Vec<String>)>,
 }
 
 impl MetadataUiState {
@@ -80,5 +84,43 @@ async fn with_measured(queries: &QueryHandle, profiles: &mut [TrackMetadata]) {
         if let Some(Some((bpm, key))) = queries.ask(|r| QueryRequest::Measured(m.track_id.clone(), r)).await {
             m.apply_measured(bpm, key);
         }
+    }
+}
+
+async fn lyrics_of(queries: &QueryHandle, batch: &[orbis_types::Track]) -> HashMap<String, (String, String)> {
+    let mut found = HashMap::new();
+    for t in batch {
+        if let Some(l) = queries.ask(|r| QueryRequest::LocalLyrics(t.audio_path.clone(), r)).await {
+            found.insert(t.id.clone(), l);
+        }
+    }
+    found
+}
+
+impl crate::state::OrbisApp {
+    fn stop_metadata_ai(&mut self, cancel_key: &str, cx: &mut gpui::Context<'_, Self>) {
+        if let Some((flag, toast_id, extra_tracks)) = self.engine_ui.meta.cancels.remove(cancel_key) {
+            flag.store(true, Ordering::Relaxed);
+            for id in extra_tracks {
+                self.engine_ui.meta.busy_tracks.remove(&id);
+            }
+            self.resolve_toast(toast_id, crate::toast::ToastKind::Blank, crate::i18n::t(self.session.locale, "common.cancel"));
+        }
+        self.invalidate_each(crate::region_views::Dirty::meta(), cx);
+    }
+
+    pub fn stop_track_metadata_ai(&mut self, track_id: &str, cx: &mut gpui::Context<'_, Self>) {
+        self.engine_ui.meta.busy_tracks.remove(track_id);
+        self.stop_metadata_ai(&format!("track:{track_id}"), cx);
+    }
+
+    pub fn stop_album_metadata_ai(&mut self, cluster_key: &str, cx: &mut gpui::Context<'_, Self>) {
+        self.engine_ui.meta.busy_albums.remove(cluster_key);
+        self.stop_metadata_ai(&format!("album:{cluster_key}"), cx);
+    }
+
+    pub fn stop_artist_metadata_ai(&mut self, key: &str, cx: &mut gpui::Context<'_, Self>) {
+        self.engine_ui.meta.busy_artists.remove(key);
+        self.stop_metadata_ai(&format!("artist:{key}"), cx);
     }
 }

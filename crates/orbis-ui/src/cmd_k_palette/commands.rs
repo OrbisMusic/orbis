@@ -196,7 +196,7 @@ impl OrbisApp {
                 if let Some(id) = first {
                     app.close_modal();
                     app.start_track_from_shelf(&id);
-                } else {
+                } else if app.is_ai_configured() {
                     app.dispatch_ai_prompt(raw, cx);
                 }
                 app.invalidate_each(Dirty::modal(), cx);

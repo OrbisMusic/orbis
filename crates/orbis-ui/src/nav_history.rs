@@ -83,18 +83,25 @@ impl NavLocation {
     }
 }
 
+/// One history slot: the page location and its own scroll handle so Back/Forward restore the scroll position.
+#[derive(Debug, Clone)]
+struct NavEntry {
+    loc: NavLocation,
+    scroll: gpui::ScrollHandle,
+}
+
 /// Linear back/forward stack; visiting a new page drops the forward branch (browser semantics).
 #[derive(Debug, Default)]
 pub struct NavHistory {
-    stack: Vec<NavLocation>,
+    stack: Vec<NavEntry>,
     idx: usize,
 }
 
 impl NavHistory {
     /// Points entries for a renamed album / artist at its new key, so Back never opens a page that is gone.
     pub fn rename_detail(&mut self, nav: &ActiveNav, old: &str, new: &str) {
-        for l in self.stack.iter_mut().filter(|l| l.nav == *nav && l.detail.as_deref() == Some(old)) {
-            l.detail = Some(new.to_string());
+        for e in self.stack.iter_mut().filter(|e| e.loc.nav == *nav && e.loc.detail.as_deref() == Some(old)) {
+            e.loc.detail = Some(new.to_string());
         }
     }
 
@@ -105,16 +112,21 @@ impl NavHistory {
         if !self.stack.is_empty() {
             self.stack.truncate(self.idx + 1);
         }
-        self.stack.push(loc);
+        self.stack.push(NavEntry { loc, scroll: gpui::ScrollHandle::new() });
         if self.stack.len() > MAX_HISTORY {
             self.stack.remove(0);
         }
         self.idx = self.stack.len() - 1;
     }
 
+    /// Scroll handle for the active history entry so leaving and returning via Back/Forward keeps the scroll offset.
+    pub fn current_scroll(&self) -> gpui::ScrollHandle {
+        self.stack.get(self.idx).map(|e| e.scroll.clone()).unwrap_or_default()
+    }
+
     /// Whether `loc` is the page the history cursor (and so the titlebar's arrows and star) last saw.
     pub fn is_current(&self, loc: &NavLocation) -> bool {
-        self.stack.get(self.idx) == Some(loc)
+        self.stack.get(self.idx).is_some_and(|e| e.loc == *loc)
     }
 
     pub fn can_back(&self) -> bool {
@@ -126,11 +138,11 @@ impl NavHistory {
 
     /// Nearest entry behind (`back`) or ahead of the cursor that still passes `ok`; the cursor does not move.
     pub fn find(&self, back: bool, ok: impl Fn(&NavLocation) -> bool) -> Option<usize> {
-        if back { (0..self.idx).rev().find(|&i| ok(&self.stack[i])) } else { (self.idx + 1..self.stack.len()).find(|&i| ok(&self.stack[i])) }
+        if back { (0..self.idx).rev().find(|&i| ok(&self.stack[i].loc)) } else { (self.idx + 1..self.stack.len()).find(|&i| ok(&self.stack[i].loc)) }
     }
 
     pub fn jump(&mut self, i: usize) -> Option<NavLocation> {
-        let loc = self.stack.get(i).cloned()?;
+        let loc = self.stack.get(i)?.loc.clone();
         self.idx = i;
         Some(loc)
     }

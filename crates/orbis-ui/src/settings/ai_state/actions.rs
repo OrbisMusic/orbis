@@ -30,12 +30,17 @@ impl OrbisApp {
                     app.ai_ui.api_keys = snap.api_keys;
                 }
                 app.ai_ui.scanning = false;
+                let first_scan = !app.ai_ui.scanned_once;
                 app.ai_ui.scanned_once = true;
                 if show_toast {
                     let n = found.to_string();
                     app.toast_success(tf(app.session.locale, "settings.ai_toast_detected", &[("n", &n)]));
                 }
-                app.invalidate_each([Dirty::settings_page(), Dirty::Toast], cx);
+                if first_scan {
+                    app.invalidate_each([Dirty::All, Dirty::Toast], cx);
+                } else {
+                    app.invalidate_each([Dirty::settings_page(), Dirty::Toast], cx);
+                }
             });
         })
         .detach();

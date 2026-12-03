@@ -15,7 +15,7 @@ pub fn render_album_metadata_section(app: &OrbisApp, cluster_key: &str, p: Palet
     let loc = app.session.locale;
 
     if let Some(m) = meta {
-        return Some(render_dossier_card(m, busy, anim_secs, ck_regen, loc, p, cx));
+        return Some(render_dossier_card(m, busy, app.is_ai_configured(), ck_regen, loc, p, cx));
     }
 
     Some(
@@ -47,14 +47,14 @@ pub fn render_album_metadata_section(app: &OrbisApp, cluster_key: &str, p: Palet
 fn render_dossier_card(
     m: &AlbumMetadata,
     busy: bool,
-    anim_secs: f32,
+    ai_ready: bool,
     ck_regen: String,
     loc: orbis_types::LocaleId,
     p: Palette,
     cx: &mut Context<'_, OrbisApp>,
 ) -> AnyElement {
     let ck_pick = ck_regen.clone();
-    let header = dossier_header(m, busy, anim_secs, ck_pick, ck_regen, loc, p, cx);
+    let header = dossier_header(m, busy, ai_ready, ck_pick, ck_regen, loc, p, cx);
     let specs = specs(m, loc, p);
     let tag_chips = tag_chips(m, p);
     // Awards and chart peaks are the facts most often guessed: say so when no catalog backs them.

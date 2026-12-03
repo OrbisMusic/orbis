@@ -157,30 +157,32 @@ pub fn render_album_detail_body(app: &OrbisApp, id: &str, p: Palette, cx: &mut C
                             this.invalidate_each(Dirty::modal(), cx);
                         })),
                 )
-                .child(
-                    div()
-                        .id("alb-modal-ai-meta")
-                        .h(p.px(38.0))
-                        .px(p.px(14.0))
-                        .rounded(p.r(999.0))
-                        .bg(p.badge_bg)
-                        .border(p.bw())
-                        .border_color(p.badge_border)
-                        .flex()
-                        .items_center()
-                        .gap(p.px(6.0))
-                        .cursor_pointer()
-                        .hover(|s| s.border_color(p.accent))
-                        .child(icon_svg("sparkles", 13.5 * p.m.zoom, p.accent))
-                        .child(div().text_size(p.text(12.6)).font_weight(FontWeight::SEMIBOLD).text_color(p.accent).child(t(loc, "album.ai_metadata")))
-                        // Full dossier + AI actions live on the album page; the modal stays a track list.
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            this.close_modal();
-                            this.open_albums();
-                            this.selected_album = Some(album_key.clone());
-                            this.invalidate(Dirty::Nav, cx);
-                        })),
-                ),
+                .when(app.is_ai_configured(), |el| {
+                    el.child(
+                        div()
+                            .id("alb-modal-ai-meta")
+                            .h(p.px(38.0))
+                            .px(p.px(14.0))
+                            .rounded(p.r(999.0))
+                            .bg(p.badge_bg)
+                            .border(p.bw())
+                            .border_color(p.badge_border)
+                            .flex()
+                            .items_center()
+                            .gap(p.px(6.0))
+                            .cursor_pointer()
+                            .hover(|s| s.border_color(p.accent))
+                            .child(icon_svg("sparkles", 13.5 * p.m.zoom, p.accent))
+                            .child(div().text_size(p.text(12.6)).font_weight(FontWeight::SEMIBOLD).text_color(p.accent).child(t(loc, "album.ai_metadata")))
+                            // Full dossier + AI actions live on the album page; the modal stays a track list.
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.close_modal();
+                                this.open_albums();
+                                this.selected_album = Some(album_key.clone());
+                                this.invalidate(Dirty::Nav, cx);
+                            })),
+                    )
+                }),
         )
         .child(div().w_full().min_w(p.px(0.0)).flex().flex_col().children(rows))
         .child(div().w_full().min_w(p.px(0.0)).text_size(p.text(12.2)).text_color(p.muted).child(spec_line))

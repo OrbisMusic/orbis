@@ -144,7 +144,7 @@ pub fn render_karaoke_overlay(app: &OrbisApp, p: Palette, cx: &mut Context<'_, O
     let stage_body = match parsed_opt {
         Some((_, parsed)) if parsed.synced => render_synced_karaoke(app, &cur.id, parsed, elapsed, cur.duration, p, cx),
         Some((_, parsed)) => render_plain_lyrics(parsed, p),
-        None => render_no_lyrics(&cur.id, busy, app.session.locale, p, cx),
+        None => render_no_lyrics(&cur.id, busy, app.is_ai_configured(), app.session.locale, p, cx),
     };
     let left = if app.layout.sidebar_pinned() { app.layout.sidebar_w } else { 0.0 };
     let edge_fade = |top: bool| {

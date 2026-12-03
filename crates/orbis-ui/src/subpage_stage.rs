@@ -26,6 +26,7 @@ pub(crate) fn render_subpage_stage(app: &OrbisApp, nav: &ActiveNav, p: Palette, 
         .size_full()
         .bg(p.canvas)
         .px(p.px(app.layout.main_pad_x))
+        .when(*nav == app.nav && !matches!(nav, ActiveNav::Settings), |el| el.track_scroll(&app.nav_history.current_scroll()))
         .when(filter_bar.is_some(), |el| el.pb(p.px(56.0)));
     let page = match nav {
         ActiveNav::Tracks => base.overflow_y_scroll().child(render_tracks_page(app, p, cx)).into_any_element(),

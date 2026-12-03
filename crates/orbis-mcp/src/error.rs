@@ -166,6 +166,8 @@ pub enum Error {
     WhisperNotLocal,
     #[error("No local Whisper server ({0}) or whisper-cli available")]
     NoWhisper(String),
+    #[error("Cancelled")]
+    Cancelled,
 }
 
 pub type Result<T> = std::result::Result<T, Error>;

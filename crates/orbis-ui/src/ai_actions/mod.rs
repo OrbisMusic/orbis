@@ -40,6 +40,10 @@ pub(crate) fn compact_ai_preview(raw: &str, max_chars: usize) -> String {
 }
 
 impl OrbisApp {
+    pub fn is_ai_configured(&self) -> bool {
+        !matches!(self.ai_ui.active_backend(&self.session.ai), ActiveBackend::Offline)
+    }
+
     pub fn active_ai_label(&self) -> String {
         match self.ai_ui.active_backend(&self.session.ai) {
             ActiveBackend::Cli(k) => match self.session.ai.cli_model(k) {

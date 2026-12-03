@@ -1,4 +1,4 @@
-use crate::assets::{icon_svg, render_spinner};
+use crate::assets::icon_svg;
 use crate::cover::{hero_height, render_hero_backdrop, render_track_cover};
 use crate::i18n::{t, tf};
 use crate::library_logic::AlbumGroup;
@@ -62,6 +62,12 @@ pub(super) fn render_album_hero(
             .gap(p.px(6.0))
             .cursor_pointer()
             .hover(|s| s.bg(rgba(0x0b0a14a6)))
+    };
+    let hero_ai_pill = |id: &'static str, icon: &'static str, label: String| {
+        glass_pill(id)
+            .when(stacked, |el| el.icon_tip(label.clone(), p))
+            .child(icon_svg(icon, 13.5 * p.m.zoom, white))
+            .when(!stacked, |el| el.child(div().text_size(p.text(12.2)).font_weight(FontWeight::SEMIBOLD).text_color(white).child(label)))
     };
 
     div()
@@ -172,78 +178,59 @@ pub(super) fn render_album_hero(
                         ),
                 ),
         )
-        .child(
-            div()
-                .absolute()
-                .top(p.px(16.0))
-                .left(p.px(if stacked { 16.0 } else { 20.0 }))
-                .right(p.px(if stacked { 16.0 } else { 20.0 }))
-                .flex()
-                .items_center()
-                .justify_end()
-                .gap(p.px(8.0))
-                // AI actions only appear on hero hover; stay visible while album metadata is generating.
-                .when(!ai_meta_busy, |el| el.opacity(0.0).group_hover("alb-hero", |s| s.opacity(1.0)))
-                .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap(p.px(8.0))
-                        .child(
-                            glass_pill("alb-detail-ai-curate")
-                                .when(stacked, |el| el.icon_tip(t(loc, "album.ai_curate"), p))
-                                .child(icon_svg("sparkles", 13.5 * p.m.zoom, white))
-                                .when(!stacked, |el| {
-                                    el.child(div().text_size(p.text(12.2)).font_weight(FontWeight::SEMIBOLD).text_color(white).child(t(loc, "album.ai_curate")))
-                                })
+        .when(app.is_ai_configured() || ai_meta_busy, |el| {
+            let ai_ready = app.is_ai_configured();
+            el.child(
+                div()
+                    .absolute()
+                    .top(p.px(16.0))
+                    .left(p.px(if stacked { 16.0 } else { 20.0 }))
+                    .right(p.px(if stacked { 16.0 } else { 20.0 }))
+                    .flex()
+                    .items_center()
+                    .justify_end()
+                    .gap(p.px(8.0))
+                    .when(!ai_meta_busy, |el| el.opacity(0.0).group_hover("alb-hero", |s| s.opacity(1.0)))
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(p.px(8.0))
+                            .when(ai_ready && !ai_meta_busy, |el| {
+                                el.child(hero_ai_pill("alb-detail-ai-curate", "sparkles", t(loc, "album.ai_curate").into()).on_click(cx.listener(
+                                    move |this, _, _, cx| {
+                                        this.ask_ai_with_prompt(ai_curate_prompt.clone(), true, cx);
+                                        this.invalidate_each(
+                                            [crate::region_views::Dirty::Layer(crate::render_counters::LayerKind::Modal), crate::region_views::Dirty::Toast],
+                                            cx,
+                                        );
+                                    },
+                                )))
+                            })
+                            .child(
+                                hero_ai_pill(
+                                    "alb-detail-ai-meta",
+                                    if ai_meta_busy { "stop-fill" } else { "sparkles" },
+                                    t(loc, if ai_meta_busy { "radio.stop" } else { "album.ai_metadata" }).into(),
+                                )
                                 .on_click(cx.listener(move |this, _, _, cx| {
-                                    this.ask_ai_with_prompt(ai_curate_prompt.clone(), true, cx);
-                                    this.invalidate_each(
-                                        [crate::region_views::Dirty::Layer(crate::render_counters::LayerKind::Modal), crate::region_views::Dirty::Toast],
-                                        cx,
-                                    );
-                                })),
-                        )
-                        .child(
-                            glass_pill("alb-detail-ai-meta")
-                                .when(stacked, |el| el.icon_tip(t(loc, "album.ai_metadata"), p))
-                                .child(if ai_meta_busy {
-                                    render_spinner(13.5, app.engine_ui.anim_epoch.elapsed().as_secs_f32(), rgba(0xffffff40), white)
-                                } else {
-                                    icon_svg("sparkles", 13.5 * p.m.zoom, white).into_any_element()
-                                })
-                                .when(!stacked, |el| {
-                                    el.child(div().text_size(p.text(12.2)).font_weight(FontWeight::SEMIBOLD).text_color(white).child(if ai_meta_busy {
-                                        t(loc, "meta.generating")
+                                    if this.engine_ui.meta.busy_albums.contains(&cluster_key_ai) {
+                                        this.stop_album_metadata_ai(&cluster_key_ai, cx);
                                     } else {
-                                        t(loc, "album.ai_metadata")
-                                    }))
-                                })
-                                .on_click(cx.listener(move |this, _, _, cx| {
-                                    this.generate_album_metadata_ai(cluster_key_ai.clone(), cx);
-                                    this.invalidate_each(crate::region_views::Dirty::meta(), cx);
+                                        this.generate_album_metadata_ai(cluster_key_ai.clone(), cx);
+                                        this.invalidate_each(crate::region_views::Dirty::meta(), cx);
+                                    }
                                 })),
-                        )
-                        .when(!ai_meta_busy, |el| {
-                            el.child(
-                                glass_pill("alb-detail-ai-all-tracks")
-                                    .when(stacked, |el| el.icon_tip(t(loc, "album.ai_all_tracks"), p))
-                                    .child(icon_svg("sparkles", 13.5 * p.m.zoom, white))
-                                    .when(!stacked, |el| {
-                                        el.child(
-                                            div()
-                                                .text_size(p.text(12.2))
-                                                .font_weight(FontWeight::SEMIBOLD)
-                                                .text_color(white)
-                                                .child(t(loc, "album.ai_all_tracks")),
-                                        )
-                                    })
-                                    .on_click(cx.listener(move |this, _, _, cx| {
+                            )
+                            .when(ai_ready && !ai_meta_busy, |el| {
+                                el.child(hero_ai_pill("alb-detail-ai-all-tracks", "sparkles", t(loc, "album.ai_all_tracks").into()).on_click(cx.listener(
+                                    move |this, _, _, cx| {
                                         this.generate_album_tracks_ai(cluster_key_all.clone(), cx);
                                         this.invalidate_each(crate::region_views::Dirty::meta(), cx);
-                                    })),
-                            )
-                        }),
-                ),
-        )
+                                    },
+                                )))
+                            }),
+                    ),
+            )
+        })
 }

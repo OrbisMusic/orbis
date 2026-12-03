@@ -1,13 +1,14 @@
 pub use crate::ai_api_stream::{ParsedAiResponse, call_api_stream, extract_provider_text, extract_sse_delta, parse_ai_response_json, visible_stream_markdown};
 pub use crate::ai_cli_runner::{
-    CliStreamChunk, build_cli_invocation, build_mcp_register_command, call_cli_stream, call_cli_text, parse_cli_stream_line, register_mcp_in_cli,
+    CliStreamChunk, build_cli_invocation, build_mcp_register_command, call_cli_stream, call_cli_stream_cancellable, call_cli_text, parse_cli_stream_line,
+    register_mcp_in_cli,
 };
 use crate::ai_engine::{ActiveBackend, DetectedCli, resolve_active_backend, resolve_provider_key};
 use crate::ai_guard::guard_ai_command_strict;
 use orbis_control::{CoreHandle, parse_slash_command};
 use orbis_types::{AiApiProvider, AiEngineConfig, AiEngineMode, LensResult, OrbisCommand, OrbisResponse, SearchHit};
 use serde_json::json;
-use std::sync::Arc;
+use std::sync::{Arc, atomic::AtomicBool};
 use std::time::Duration;
 
 #[derive(Debug, Clone, Default)]
@@ -120,10 +121,21 @@ pub async fn run_ai_turn_stream(
     input: &str,
     emit: Arc<dyn Fn(AiStreamEvent) + Send + Sync>,
 ) {
+    run_ai_turn_stream_cancellable(core, cfg, clis, ctx, input, None, emit).await;
+}
+
+pub async fn run_ai_turn_stream_cancellable(
+    core: &CoreHandle,
+    cfg: &AiEngineConfig,
+    clis: &[DetectedCli],
+    ctx: &AiLiveContext,
+    input: &str,
+    cancel: Option<Arc<AtomicBool>>,
+    emit: Arc<dyn Fn(AiStreamEvent) + Send + Sync>,
+) {
     let trimmed = input.trim();
     if let Some(cmd) = parse_slash_command(trimmed) {
-        let resp = core.send(cmd).await;
-        let search_hits = match resp {
+        let search_hits = match core.send(cmd).await {
             OrbisResponse::Search(h) => Some(h),
             _ => None,
         };
@@ -142,6 +154,7 @@ pub async fn run_ai_turn_stream(
     let active = resolve_active_backend(cfg, clis, key_pair.is_some());
     let mut llm_res: Option<(String, crate::Result<String>)> = None;
     let mut primary_err: Option<(String, crate::Error)> = None;
+    let is_cancelled = || cancel.as_ref().is_some_and(|c| c.load(std::sync::atomic::Ordering::Relaxed));
 
     if let ActiveBackend::Cli(kind) = active
         && let Some(bin) = clis.iter().find(|c| c.kind == kind).and_then(|c| c.binary_path.clone())
@@ -153,17 +166,22 @@ pub async fn run_ai_turn_stream(
         };
         emit(AiStreamEvent::Started { backend_label: display_backend.clone() });
         let full = format!("{sys}\n\nUSER REQUEST:\n{trimmed}");
-        let cb = Arc::clone(&emit);
-        let res = tokio::task::spawn_blocking(move || call_cli_stream(kind, &bin, &full, pref.as_ref(), |d| cb(AiStreamEvent::Delta(d.to_string()))))
-            .await
-            .unwrap_or_else(|e| Err(e.into()));
+        let (cb, cancel_bg) = (Arc::clone(&emit), cancel.clone());
+        let res = tokio::task::spawn_blocking(move || {
+            call_cli_stream_cancellable(kind, &bin, &full, pref.as_ref(), cancel_bg, |d| cb(AiStreamEvent::Delta(d.to_string())))
+        })
+        .await
+        .unwrap_or_else(|e| Err(e.into()));
+        if matches!(res, Err(crate::Error::Cancelled)) || is_cancelled() {
+            return;
+        }
         match res {
             Ok(out) => llm_res = Some((display_backend, Ok(out))),
             Err(err) if cfg.mode == AiEngineMode::Cli => llm_res = Some((display_backend, Err(err))),
             Err(err) => primary_err = Some((display_backend, err)),
         }
     }
-    if llm_res.is_none() && (matches!(active, ActiveBackend::Api(_)) || (cfg.mode == AiEngineMode::Auto && key_pair.is_some())) {
+    if llm_res.is_none() && !is_cancelled() && (matches!(active, ActiveBackend::Api(_)) || (cfg.mode == AiEngineMode::Auto && key_pair.is_some())) {
         emit(AiStreamEvent::Started { backend_label: cfg.api_provider.label().into() });
         let key = key_pair.as_ref().map(|(k, _)| k.as_str());
         let res = call_api_stream(cfg.api_provider, cfg.effective_endpoint(), cfg.effective_model(), key, &sys, trimmed, Duration::from_secs(30), |d| {
@@ -172,7 +190,7 @@ pub async fn run_ai_turn_stream(
         .await;
         llm_res = Some((cfg.api_provider.label().into(), res));
     }
-    if llm_res.is_none() && cfg.mode == AiEngineMode::Auto {
+    if llm_res.is_none() && cfg.mode == AiEngineMode::Auto && !is_cancelled() {
         let res = call_api_stream(
             AiApiProvider::Custom,
             AiApiProvider::Custom.default_endpoint(),

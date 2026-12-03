@@ -188,30 +188,39 @@ pub(super) fn render_artist_hero(
                 &[("credit", &credit)],
             )))
         })
-        .child(
-            div()
-                .id("art-detail-ai-bio")
-                .absolute()
-                .top(p.px(16.0))
-                .right(p.px(if stacked { 16.0 } else { 20.0 }))
-                .h(p.px(30.0))
-                .px(p.px(12.0))
-                .rounded(p.r(999.0))
-                .bg(rgba(0x0b0a1466))
-                .border(p.bw())
-                .border_color(rgba(0xffffff33))
-                .flex()
-                .items_center()
-                .gap(p.px(6.0))
-                .cursor_pointer()
-                .hover(|s| s.bg(rgba(0x0b0a14a6)))
-                .when(busy, |el| el.opacity(0.6))
-                .child(icon_svg("sparkles", 13.5 * p.m.zoom, white))
-                .child(div().text_size(p.text(12.2)).font_weight(FontWeight::SEMIBOLD).text_color(white).child(profile_lbl))
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    // Built on click, not per frame: it copies every album and title of the artist.
-                    this.request_artist_metadata_ai(gen_key.clone(), gen_name.clone(), gen_genres.clone(), cx);
-                    this.invalidate_each(crate::region_views::Dirty::meta(), cx);
-                })),
-        )
+        .when(app.is_ai_configured() || busy, |el| {
+            el.child(
+                div()
+                    .id("art-detail-ai-bio")
+                    .absolute()
+                    .top(p.px(16.0))
+                    .right(p.px(if stacked { 16.0 } else { 20.0 }))
+                    .h(p.px(30.0))
+                    .px(p.px(12.0))
+                    .rounded(p.r(999.0))
+                    .bg(rgba(0x0b0a1466))
+                    .border(p.bw())
+                    .border_color(rgba(0xffffff33))
+                    .flex()
+                    .items_center()
+                    .gap(p.px(6.0))
+                    .cursor_pointer()
+                    .hover(|s| s.bg(rgba(0x0b0a14a6)))
+                    .child(icon_svg(if busy { "stop-fill" } else { "sparkles" }, 13.5 * p.m.zoom, white))
+                    .child(div().text_size(p.text(12.2)).font_weight(FontWeight::SEMIBOLD).text_color(white).child(if busy {
+                        t(loc, "radio.stop")
+                    } else {
+                        profile_lbl
+                    }))
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        if this.engine_ui.meta.busy_artists.contains(&gen_key) {
+                            this.stop_artist_metadata_ai(&gen_key, cx);
+                        } else {
+                            // Built on click, not per frame: it copies every album and title of the artist.
+                            this.request_artist_metadata_ai(gen_key.clone(), gen_name.clone(), gen_genres.clone(), cx);
+                            this.invalidate_each(crate::region_views::Dirty::meta(), cx);
+                        }
+                    })),
+            )
+        })
 }

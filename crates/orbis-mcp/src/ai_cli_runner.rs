@@ -7,7 +7,7 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::time::{Duration, Instant};
-pub use stream::{CliStreamChunk, call_cli_stream, call_cli_text, parse_cli_stream_line};
+pub use stream::{CliStreamChunk, call_cli_stream, call_cli_stream_cancellable, call_cli_text, parse_cli_stream_line};
 
 pub(super) const MAX_CLI_STDERR_BYTES: u64 = 128 * 1024;
 const MAX_CLI_PROMPT_ARG_BYTES: usize = 32 * 1024;

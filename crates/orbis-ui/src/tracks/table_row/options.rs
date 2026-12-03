@@ -39,7 +39,7 @@ pub(super) fn render_options_cell(
         .justify_center()
         .gap(p.px(4.0))
         // Hidden once the track has AI metadata; regenerate lives in the metadata modal.
-        .when(!has_ai, |el| {
+        .when(!has_ai && app.is_ai_configured(), |el| {
             el.child(opt_icon_btn(format!("tr-ai-{uid}"), "sparkles", false, p).icon_tip(t(app.session.locale, "meta.ai_track_option"), p).on_click(
                 cx.listener(move |this, _, _, cx| {
                     cx.stop_propagation();

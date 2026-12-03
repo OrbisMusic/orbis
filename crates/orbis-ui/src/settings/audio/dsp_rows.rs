@@ -173,35 +173,6 @@ pub(super) fn render_ir_control(app: &OrbisApp, p: Palette, cx: &mut Context<'_,
         .into_any_element()
 }
 
-pub(super) fn render_ai_eq_control(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
-    let loc = app.session.locale;
-    let ai_eq_chips: Vec<AnyElement> = [
-        ("set-ai-eq-hd650", "HD 650 Harman", "Calibrate 5-band 64-bit PEQ for Sennheiser HD 650 to Harman target with safe anti-clip preamp and apply_dsp"),
-        ("set-ai-eq-warm", t(loc, "settings.ai_eq_warm"), "Calibrate a warm, intimate late-night 5-band PEQ with gentle bass warmth, smooth 3.6kHz presence, crossfeed on, and safe negative preamp via apply_dsp"),
-        ("set-ai-eq-vocal", t(loc, "settings.ai_eq_vocal"), "Calibrate a 5-band PEQ emphasizing midrange vocal clarity and acoustic air with safe negative preamp via apply_dsp"),
-    ]
-    .into_iter()
-    .map(|(id, label, prompt)| {
-        div()
-            .id(id)
-            .h(p.px(28.0)).px(p.px(10.0)).rounded(p.r(999.0)).bg(p.canvas).border(p.bw()).border_color(p.edge)
-            .flex().items_center().gap(p.px(5.0)).cursor_pointer().hover(|s| s.border_color(p.accent).bg(p.active_glass))
-            .text_size(p.text(11.5)).font_weight(FontWeight::MEDIUM).text_color(p.ink)
-            .child(icon_svg("sparkles", 11.5 * p.m.zoom, p.accent))
-            .child(label)
-            .on_click(cx.listener(move |this, _, _, cx| {
-                this.ask_ai_with_prompt(prompt.to_string(), false, cx);
-                this.invalidate_each(
-                    [crate::region_views::Dirty::Layer(crate::render_counters::LayerKind::Modal), crate::region_views::Dirty::Toast],
-                    cx,
-                );
-            }))
-            .into_any_element()
-    })
-    .collect();
-    div().flex().items_center().gap(p.px(6.0)).children(ai_eq_chips).into_any_element()
-}
-
 pub(super) fn stepper_btn(
     id: &'static str,
     ico: &'static str,

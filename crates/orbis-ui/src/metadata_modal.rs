@@ -2,14 +2,14 @@ mod details;
 
 pub(crate) use details::{render_empty_prompt, render_lyrics_preview, render_rich_details};
 
-use crate::assets::{icon_svg, render_spinner};
+use crate::assets::icon_svg;
 use crate::cover::render_track_cover;
 use crate::i18n::t;
 use crate::region_views::Dirty;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
 use gpui::{
-    AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, Rgba, SharedString, StatefulInteractiveElement, Styled, div, prelude::*,
+    AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString, StatefulInteractiveElement, Styled, div, prelude::*,
 };
 use orbis_types::{Track, format_clock};
 
@@ -21,7 +21,6 @@ pub(crate) enum MetaActionHost {
 
 pub(crate) fn render_track_meta_actions(app: &OrbisApp, tr: &Track, host: MetaActionHost, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let busy = app.engine_ui.meta.busy_tracks.contains(&tr.id);
-    let anim_secs = app.engine_ui.anim_epoch.elapsed().as_secs_f32();
     let meta = app.engine_ui.meta.track_meta.get(&tr.id);
     let has_lyrics = app.track_parsed_lyrics(&tr.id).is_some();
     let can_apply_tag = meta.and_then(|m| m.genre.as_deref()).is_some_and(|g| !g.trim().is_empty() && g != tr.genre);
@@ -38,37 +37,39 @@ pub(crate) fn render_track_meta_actions(app: &OrbisApp, tr: &Track, host: MetaAc
         .flex_wrap()
         .items_center()
         .gap(p.px(8.0))
-        .child(
-            div()
-                .id(SharedString::from(format!("{pfx}-ai-gen")))
-                .h(p.px(h))
-                .px(p.px(13.5))
-                .rounded(p.r(999.0))
-                .bg(if primary { p.primary_btn } else { p.badge_bg })
-                .when(!primary, |el| el.border(p.bw()).border_color(p.badge_border))
-                .text_color(fg)
-                .flex()
-                .items_center()
-                .gap(p.px(6.0))
-                .cursor_pointer()
-                .hover(move |s| if primary { s.opacity(0.9) } else { s.border_color(p.accent) })
-                .child(if busy {
-                    render_spinner(13.0, anim_secs, Rgba { a: 0.30, ..fg }, fg)
-                } else {
-                    icon_svg("sparkles", 13.0 * p.m.zoom, fg).into_any_element()
-                })
-                .child(div().text_size(p.text(12.2)).font_weight(FontWeight::SEMIBOLD).child(if busy {
-                    t(loc, "meta.generating")
-                } else if meta.is_some() {
-                    t(loc, "meta.regenerate_ai")
-                } else {
-                    t(loc, "meta.generate_track")
-                }))
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    this.generate_track_metadata_ai(tid_gen.clone(), false, cx);
-                    this.invalidate_each(Dirty::meta(), cx);
-                })),
-        )
+        .when(app.is_ai_configured() || busy, |el| {
+            el.child(
+                div()
+                    .id(SharedString::from(format!("{pfx}-ai-gen")))
+                    .h(p.px(h))
+                    .px(p.px(13.5))
+                    .rounded(p.r(999.0))
+                    .bg(if primary { p.primary_btn } else { p.badge_bg })
+                    .when(!primary, |el| el.border(p.bw()).border_color(p.badge_border))
+                    .text_color(fg)
+                    .flex()
+                    .items_center()
+                    .gap(p.px(6.0))
+                    .cursor_pointer()
+                    .hover(move |s| if primary { s.opacity(0.9) } else { s.border_color(p.accent) })
+                    .child(icon_svg(if busy { "stop-fill" } else { "sparkles" }, 13.0 * p.m.zoom, fg))
+                    .child(div().text_size(p.text(12.2)).font_weight(FontWeight::SEMIBOLD).child(if busy {
+                        t(loc, "radio.stop")
+                    } else if meta.is_some() {
+                        t(loc, "meta.regenerate_ai")
+                    } else {
+                        t(loc, "meta.generate_track")
+                    }))
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        if this.engine_ui.meta.busy_tracks.contains(&tid_gen) {
+                            this.stop_track_metadata_ai(&tid_gen, cx);
+                        } else {
+                            this.generate_track_metadata_ai(tid_gen.clone(), false, cx);
+                            this.invalidate_each(Dirty::meta(), cx);
+                        }
+                    })),
+            )
+        })
         .when(has_lyrics, |el| {
             el.child(
                 div()

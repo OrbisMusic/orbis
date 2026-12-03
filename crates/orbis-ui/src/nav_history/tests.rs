@@ -96,3 +96,25 @@ fn routes_round_trip() {
     assert_eq!(NavLocation::parse("playlist"), None);
     assert_eq!(NavLocation::parse("mix"), None);
 }
+
+#[test]
+fn history_preserves_scroll_offset_on_back_and_forward() {
+    let mut h = NavHistory::default();
+    h.record(loc(ActiveNav::Albums, None));
+    h.current_scroll().set_offset(gpui::point(gpui::px(0.0), gpui::px(-420.0)));
+
+    h.record(loc(ActiveNav::Albums, Some("album-a")));
+    assert_eq!(h.current_scroll().offset(), gpui::Point::default());
+    h.current_scroll().set_offset(gpui::point(gpui::px(0.0), gpui::px(-150.0)));
+
+    assert_eq!(back(&mut h), Some(loc(ActiveNav::Albums, None)));
+    assert_eq!(h.current_scroll().offset(), gpui::point(gpui::px(0.0), gpui::px(-420.0)));
+
+    let fwd = h.find(false, |_| true).and_then(|i| h.jump(i));
+    assert_eq!(fwd, Some(loc(ActiveNav::Albums, Some("album-a"))));
+    assert_eq!(h.current_scroll().offset(), gpui::point(gpui::px(0.0), gpui::px(-150.0)));
+
+    assert_eq!(back(&mut h), Some(loc(ActiveNav::Albums, None)));
+    h.record(loc(ActiveNav::Albums, Some("album-b")));
+    assert_eq!(h.current_scroll().offset(), gpui::Point::default());
+}

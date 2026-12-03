@@ -78,6 +78,7 @@ impl OrbisApp {
         let (tx, rx) = async_channel::bounded::<Result<TrackMetadata, String>>(1);
 
         let queries = self.queries.clone();
+        let cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
         self.remote_bridge.spawn_bg(async move {
             let local = queries.ask(|r| QueryRequest::LocalLyrics(track.audio_path.clone(), r)).await;
             let key = orbis_mcp::keychain::acoustid_key();
@@ -89,11 +90,17 @@ impl OrbisApp {
             }
             let _ = tx.send(result).await;
         });
+        let ckey = format!("track:{track_id}");
+        self.engine_ui.meta.cancels.insert(ckey.clone(), (std::sync::Arc::clone(&cancel), toast_id, Vec::new()));
 
         cx.spawn(async move |this, cx| {
             let outcome = rx.recv().await;
+            if cancel.load(std::sync::atomic::Ordering::Relaxed) {
+                return;
+            }
             // The metadata shows at once; the "ready" toast waits for the write.
             let pending = this.update(cx, |app, cx| {
+                app.engine_ui.meta.cancels.remove(&ckey);
                 app.engine_ui.meta.busy_tracks.remove(&track_id);
                 let pending = match outcome {
                     Ok(Ok(meta)) => {

@@ -47,14 +47,21 @@ impl OrbisApp {
         let (cfg, clis) = (self.session.ai.clone(), self.ai_ui.clis.clone());
         let (tx, rx) = async_channel::bounded::<Result<ArtistMetadata, String>>(1);
         let key = req.key.clone();
+        let cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
         self.remote_bridge.spawn_bg(async move {
             let ctx = ArtistContext { artist_key: &req.key, name: &req.name, genres: &req.genres, albums: &req.albums, track_titles: &req.track_titles };
             let _ = tx.send(generate_artist_metadata(&cfg, &clis, &ctx, &orbis_types::app_support_dir()).await.map_err(|e| e.to_string())).await;
         });
+        let ckey = format!("artist:{key}");
+        self.engine_ui.meta.cancels.insert(ckey.clone(), (std::sync::Arc::clone(&cancel), toast_id, Vec::new()));
         cx.spawn(async move |this, cx| {
             let outcome = rx.recv().await;
+            if cancel.load(std::sync::atomic::Ordering::Relaxed) {
+                return;
+            }
             // The profile shows at once; the "ready" toast waits for the writes.
             let pending = this.update(cx, |app, cx| {
+                app.engine_ui.meta.cancels.remove(&ckey);
                 app.engine_ui.meta.busy_artists.remove(&key);
                 let pending = match outcome {
                     Ok(Ok(meta)) => {

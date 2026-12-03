@@ -120,3 +120,10 @@ fn parses_real_cli_and_api_model_catalogs() {
     let api_v = json!({ "data": [{ "id": "deepseek-chat", "display_name": "DeepSeek Chat" }] });
     assert_eq!(parse_api_models_json(&api_v)[0].default_model_id, "deepseek-chat");
 }
+
+#[test]
+fn cli_stream_stops_immediately_when_cancelled() {
+    let cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(true));
+    let res = orbis_mcp::ai_runtime::call_cli_stream_cancellable(AiCliKind::ClaudeCode, Path::new("/bin/sleep"), "5", None, Some(cancel), |_| {});
+    assert!(matches!(res, Err(orbis_mcp::Error::Cancelled)));
+}

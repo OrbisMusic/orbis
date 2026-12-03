@@ -6,7 +6,7 @@ use crate::region_views::Dirty;
 pub(super) fn dossier_header(
     m: &AlbumMetadata,
     busy: bool,
-    anim_secs: f32,
+    ai_ready: bool,
     ck_pick: String,
     ck_regen: String,
     loc: orbis_types::LocaleId,
@@ -59,35 +59,39 @@ pub(super) fn dossier_header(
                     this.open_release_picker(ck_pick.clone(), cx);
                 })),
         )
-        .child(
-            div()
-                .id("alb-meta-regen")
-                .h(p.px(28.0))
-                .px(p.px(11.0))
-                .rounded(p.r(999.0))
-                .bg(p.canvas)
-                .border(p.bw())
-                .border_color(p.edge)
-                .flex()
-                .items_center()
-                .gap(p.px(5.0))
-                .flex_shrink_0()
-                .cursor_pointer()
-                .hover(|s| s.border_color(p.accent))
-                .child(if busy {
-                    render_spinner(12.0, anim_secs, Rgba { a: 0.25, ..p.accent }, p.accent)
-                } else {
-                    icon_svg("sparkles", 11.5 * p.m.zoom, p.accent).into_any_element()
-                })
-                .child(div().text_size(p.text(11.2)).font_weight(FontWeight::MEDIUM).text_color(p.ink).child(if busy {
-                    t(loc, "meta.generating")
-                } else {
-                    t(loc, "meta.regenerate")
-                }))
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    this.generate_album_metadata_ai(ck_regen.clone(), cx);
-                    this.invalidate_each(Dirty::meta(), cx);
-                })),
-        )
+        .when(ai_ready || busy, |el| {
+            el.child(
+                div()
+                    .id("alb-meta-regen")
+                    .h(p.px(28.0))
+                    .px(p.px(11.0))
+                    .rounded(p.r(999.0))
+                    .bg(p.canvas)
+                    .border(p.bw())
+                    .border_color(p.edge)
+                    .flex()
+                    .items_center()
+                    .gap(p.px(5.0))
+                    .flex_shrink_0()
+                    .cursor_pointer()
+                    .hover(|s| s.border_color(p.accent))
+                    .child(icon_svg(if busy { "stop-fill" } else { "sparkles" }, 11.5 * p.m.zoom, p.accent))
+                    .child(
+                        div()
+                            .text_size(p.text(11.2))
+                            .font_weight(FontWeight::MEDIUM)
+                            .text_color(p.ink)
+                            .child(t(loc, if busy { "radio.stop" } else { "meta.regenerate" })),
+                    )
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        if this.engine_ui.meta.busy_albums.contains(&ck_regen) {
+                            this.stop_album_metadata_ai(&ck_regen, cx);
+                        } else {
+                            this.generate_album_metadata_ai(ck_regen.clone(), cx);
+                            this.invalidate_each(Dirty::meta(), cx);
+                        }
+                    })),
+            )
+        })
         .into_any_element()
 }

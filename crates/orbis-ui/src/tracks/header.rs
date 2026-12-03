@@ -165,7 +165,8 @@ pub fn render_tracks_toolbar(scope: TableScope, app: &OrbisApp, p: Palette, cx: 
     }
     Some(
         div()
-            .px(p.px(12.0))
+            .pl(p.px(6.0))
+            .pr(p.px(12.0))
             .py(p.px(6.0))
             .rounded(p.r(999.0))
             .bg(p.modal)

@@ -3,7 +3,7 @@ use crate::i18n::t;
 use crate::region_views::Dirty;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
-use gpui::{AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement, Styled, div};
+use gpui::{AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement, Styled, div, prelude::*};
 use orbis_types::LocaleId;
 
 /// Title-bar "Refresh Sync" (left of the karaoke ✕): only while karaoke shows plain, unsynced lyrics.
@@ -15,6 +15,9 @@ pub fn render_refresh_sync_btn(app: &OrbisApp, p: Palette, cx: &mut Context<'_, 
     }
     let loc = app.session.locale;
     let busy = app.engine_ui.meta.busy_tracks.contains(&cur.id);
+    if !app.is_ai_configured() && !busy {
+        return None;
+    }
     let tid = cur.id.clone();
     Some(
         div()
@@ -31,21 +34,27 @@ pub fn render_refresh_sync_btn(app: &OrbisApp, p: Palette, cx: &mut Context<'_, 
             .gap(p.px(5.0))
             .cursor_pointer()
             .hover(|s| s.border_color(p.accent))
-            .child(icon_svg("sparkles", 11.5 * p.m.zoom, p.accent))
-            .child(div().text_size(p.text(11.4)).font_weight(FontWeight::MEDIUM).text_color(p.accent).child(if busy {
-                t(loc, "karaoke.syncing")
-            } else {
-                t(loc, "karaoke.refresh_sync")
-            }))
+            .child(icon_svg(if busy { "stop-fill" } else { "sparkles" }, 11.5 * p.m.zoom, p.accent))
+            .child(
+                div()
+                    .text_size(p.text(11.4))
+                    .font_weight(FontWeight::MEDIUM)
+                    .text_color(p.accent)
+                    .child(t(loc, if busy { "radio.stop" } else { "karaoke.refresh_sync" })),
+            )
             .on_click(cx.listener(move |this, _, _, cx| {
-                this.generate_track_metadata_ai(tid.clone(), false, cx);
-                this.invalidate_each(Dirty::meta(), cx);
+                if this.engine_ui.meta.busy_tracks.contains(&tid) {
+                    this.stop_track_metadata_ai(&tid, cx);
+                } else {
+                    this.generate_track_metadata_ai(tid.clone(), false, cx);
+                    this.invalidate_each(Dirty::meta(), cx);
+                }
             }))
             .into_any_element(),
     )
 }
 
-pub(super) fn render_no_lyrics(track_id: &str, busy: bool, loc: LocaleId, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
+pub(super) fn render_no_lyrics(track_id: &str, busy: bool, ai_ready: bool, loc: LocaleId, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let tid = track_id.to_string();
     div()
         .w_full()
@@ -63,30 +72,32 @@ pub(super) fn render_no_lyrics(track_id: &str, busy: bool, loc: LocaleId, p: Pal
         .child(icon_svg("mic-vocal", 30.0 * p.m.zoom, p.accent))
         .child(div().text_size(p.text(16.5)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).child(t(loc, "karaoke.none")))
         .child(div().text_size(p.text(12.8)).text_color(p.subtle).child(t(loc, "karaoke.none_hint")))
-        .child(
-            div()
-                .id("kar-fetch-btn")
-                .mt(p.px(4.0))
-                .h(p.px(36.0))
-                .px(p.px(18.0))
-                .rounded(p.r(999.0))
-                .bg(p.primary_btn)
-                .text_color(p.primary_ink)
-                .flex()
-                .items_center()
-                .gap(p.px(7.0))
-                .cursor_pointer()
-                .hover(|s| s.opacity(0.9))
-                .child(icon_svg("sparkles", 13.5 * p.m.zoom, p.primary_ink))
-                .child(div().text_size(p.text(12.8)).font_weight(FontWeight::SEMIBOLD).child(if busy {
-                    t(loc, "karaoke.fetching")
-                } else {
-                    t(loc, "karaoke.fetch")
-                }))
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    this.generate_track_metadata_ai(tid.clone(), false, cx);
-                    this.invalidate_each(Dirty::meta(), cx);
-                })),
-        )
+        .when(ai_ready || busy, |el| {
+            el.child(
+                div()
+                    .id("kar-fetch-btn")
+                    .mt(p.px(4.0))
+                    .h(p.px(36.0))
+                    .px(p.px(18.0))
+                    .rounded(p.r(999.0))
+                    .bg(p.primary_btn)
+                    .text_color(p.primary_ink)
+                    .flex()
+                    .items_center()
+                    .gap(p.px(7.0))
+                    .cursor_pointer()
+                    .hover(|s| s.opacity(0.9))
+                    .child(icon_svg(if busy { "stop-fill" } else { "sparkles" }, 13.5 * p.m.zoom, p.primary_ink))
+                    .child(div().text_size(p.text(12.8)).font_weight(FontWeight::SEMIBOLD).child(t(loc, if busy { "radio.stop" } else { "karaoke.fetch" })))
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        if this.engine_ui.meta.busy_tracks.contains(&tid) {
+                            this.stop_track_metadata_ai(&tid, cx);
+                        } else {
+                            this.generate_track_metadata_ai(tid.clone(), false, cx);
+                            this.invalidate_each(Dirty::meta(), cx);
+                        }
+                    })),
+            )
+        })
         .into_any_element()
 }

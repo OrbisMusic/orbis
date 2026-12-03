@@ -1,5 +1,5 @@
 use super::merge::{keep_known_lyrics, merge_album_rerun, merge_track_rerun};
-use super::with_measured;
+use super::{lyrics_of, with_measured};
 use crate::i18n::{t, tf};
 use crate::library_view::{album_tracks_query, read_query_tracks};
 use crate::region_views::Dirty;
@@ -8,8 +8,11 @@ use crate::toast::ToastKind;
 use futures_util::StreamExt;
 use gpui::Context;
 use orbis_mcp::metadata_gen::{AlbumIdentity, generate_album_bundle, generate_album_tracks};
-use orbis_types::{AlbumMetadata, Credit, OrbisCommand, OrbisResponse, QueryHandle, QueryRequest, Track, TrackMetadata};
-use std::collections::HashMap;
+use orbis_types::{AlbumMetadata, Credit, OrbisCommand, OrbisResponse, QueryRequest, Track, TrackMetadata};
+use std::sync::{
+    Arc,
+    atomic::{AtomicBool, Ordering},
+};
 
 /// Tracks of one album the generators read (box sets are far smaller).
 const MAX_ALBUM_TRACKS: u64 = 2_048;
@@ -40,7 +43,9 @@ impl OrbisApp {
         cx.spawn(async move |this, cx| {
             let tracks = read_query_tracks(&queries, album_tracks_query(&cluster_key), MAX_ALBUM_TRACKS).await.unwrap_or_default();
             let _ = this.update(cx, |app, cx| {
-                if tracks.is_empty() {
+                if !app.engine_ui.meta.busy_albums.contains(&cluster_key) {
+                    return;
+                } else if tracks.is_empty() {
                     app.engine_ui.meta.busy_albums.remove(&cluster_key);
                 } else {
                     app.start_album_generation(cluster_key, every_track, tracks, cx);
@@ -69,25 +74,17 @@ impl OrbisApp {
             "toast.meta_album_generating",
             &[("album", &album_tracks[0].album), ("n", &tracks_needing_meta.len().to_string())],
         ));
-
         let (cfg, clis, ck_bg) = (self.session.ai.clone(), self.ai_ui.clis.clone(), cluster_key.clone());
         let pinned = self.engine_ui.meta.album_meta.get(&cluster_key).and_then(|m| m.pinned_release.clone());
         let (tx, rx) = async_channel::unbounded::<AlbumGenEvent>();
         let queries = self.queries.clone();
+        let cancel = Arc::new(AtomicBool::new(false));
+        let cancel_bg = Arc::clone(&cancel);
         self.remote_bridge.spawn_bg(async move {
             let ids: Vec<String> = album_tracks.iter().map(|t| t.id.clone()).collect();
             let facts = queries.ask(|r| QueryRequest::TagFacts(ids.clone(), r)).await.unwrap_or_default();
             let year = queries.ask(|r| QueryRequest::MostCommonYear(ids, r)).await;
             let ident = AlbumIdentity { facts, pinned, acoustid_key: orbis_mcp::keychain::acoustid_key(), year };
-            async fn lyrics_of(queries: &QueryHandle, batch: &[Track]) -> HashMap<String, (String, String)> {
-                let mut found = HashMap::new();
-                for t in batch {
-                    if let Some(l) = queries.ask(|r| QueryRequest::LocalLyrics(t.audio_path.clone(), r)).await {
-                        found.insert(t.id.clone(), l);
-                    }
-                }
-                found
-            }
             // First batch: dossier + catalog lookup + its tracks, in one call (an empty batch makes the dossier alone).
             let mut batches = tracks_needing_meta.chunks(BATCH);
             let first = batches.next().unwrap_or(&[]);
@@ -129,7 +126,9 @@ impl OrbisApp {
                     async move { (i + 2, generate_album_tracks(cfg, clis, album, &batch, &lyrics_of(queries, &batch).await).await) }
                 })
                 .buffer_unordered(PARALLEL);
-            while let Some((n, res)) = rest.next().await {
+            while let Some((n, res)) = rest.next().await
+                && !cancel_bg.load(Ordering::Relaxed)
+            {
                 match res {
                     Ok(mut tms) => {
                         with_measured(&queries, &mut tms).await;
@@ -143,13 +142,16 @@ impl OrbisApp {
                 }
             }
         });
-
         // Credits are saved from the loop below, which waits for the core's answer off the UI thread.
+        self.engine_ui.meta.cancels.insert(format!("album:{cluster_key}"), (Arc::clone(&cancel), toast_id, busy_ids.clone()));
         let core = (!self.audio.is_remote()).then(|| self.audio.handle());
         cx.spawn(async move |this, cx| {
             let (mut album_ok, mut album_err, mut save_err, mut backend, mut lyric_hits) = (false, None::<String>, false, String::new(), 0_usize);
             let mut batch_errs: Vec<String> = Vec::new();
             while let Ok(ev) = rx.recv().await {
+                if cancel.load(Ordering::Relaxed) {
+                    break;
+                }
                 if let AlbumGenEvent::Credits(credits) = ev {
                     let resp = match &core {
                         Some(core) => core.send(OrbisCommand::SaveTrackCredits { credits }).await,
@@ -200,8 +202,7 @@ impl OrbisApp {
                             app.engine_ui.meta.insert_track_meta(tm);
                             app.engine_ui.meta.refresh_parsed_lyrics(&id);
                         }
-                        // Additive (INSERT OR REPLACE): file-tag credits stay; graph panel and Facet Lens pick these up.
-                        // Saved above, before this update.
+                        // Additive (INSERT OR REPLACE): saved above, before this update.
                         AlbumGenEvent::Credits(_) => {}
                     }
                     app.invalidate_each(Dirty::meta(), cx);
@@ -214,10 +215,12 @@ impl OrbisApp {
                 }
             }
             let _ = this.update(cx, |app, cx| {
-                app.engine_ui.meta.busy_albums.remove(&cluster_key);
-                for id in &busy_ids {
-                    app.engine_ui.meta.busy_tracks.remove(id);
+                if cancel.load(Ordering::Relaxed) {
+                    return;
                 }
+                app.engine_ui.meta.cancels.remove(&format!("album:{cluster_key}"));
+                app.engine_ui.meta.busy_albums.remove(&cluster_key);
+                busy_ids.iter().for_each(|id| _ = app.engine_ui.meta.busy_tracks.remove(id));
                 if let Some(err) = album_err {
                     app.resolve_toast(toast_id, ToastKind::Error, err);
                 } else if !album_ok {

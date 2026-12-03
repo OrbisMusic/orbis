@@ -6,7 +6,11 @@ use serde_json::Value;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::Path;
 use std::process::Stdio;
-use std::sync::mpsc;
+use std::sync::{
+    Arc,
+    atomic::{AtomicBool, Ordering},
+    mpsc,
+};
 use std::time::{Duration, Instant};
 
 const MAX_CLI_STREAM_BYTES: usize = 512 * 1024;
@@ -66,7 +70,21 @@ fn scrub_unrelated_cli_keys(kind: AiCliKind, cmd: &mut std::process::Command) {
     }
 }
 
-pub fn call_cli_stream(kind: AiCliKind, bin: &Path, prompt: &str, pref: Option<&AiCliModelPref>, mut on_delta: impl FnMut(&str)) -> crate::Result<String> {
+pub fn call_cli_stream(kind: AiCliKind, bin: &Path, prompt: &str, pref: Option<&AiCliModelPref>, on_delta: impl FnMut(&str)) -> crate::Result<String> {
+    call_cli_stream_cancellable(kind, bin, prompt, pref, None, on_delta)
+}
+
+pub fn call_cli_stream_cancellable(
+    kind: AiCliKind,
+    bin: &Path,
+    prompt: &str,
+    pref: Option<&AiCliModelPref>,
+    cancel: Option<Arc<AtomicBool>>,
+    mut on_delta: impl FnMut(&str),
+) -> crate::Result<String> {
+    if cancel.as_ref().is_some_and(|c| c.load(Ordering::Relaxed)) {
+        return Err(Error::Cancelled);
+    }
     let (exe, args, stdin_data) = build_cli_invocation(kind, bin, prompt, pref);
     let mut cmd = command_with_parent_path(&exe);
     scrub_unrelated_cli_keys(kind, &mut cmd);
@@ -128,6 +146,11 @@ pub fn call_cli_stream(kind: AiCliKind, bin: &Path, prompt: &str, pref: Option<&
     };
 
     loop {
+        if cancel.as_ref().is_some_and(|c| c.load(Ordering::Relaxed)) {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(Error::Cancelled);
+        }
         while let Ok(line) = line_rx.try_recv() {
             consume(line, &mut acc, &mut fallback_final, &mut raw_lines);
         }

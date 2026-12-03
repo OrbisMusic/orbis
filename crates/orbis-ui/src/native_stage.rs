@@ -8,7 +8,7 @@ use crate::subpage_stage::render_subpage_stage;
 use crate::theme::Palette;
 use crate::topbar::render_topbar;
 use crate::track_list::render_up_next;
-use gpui::{AnyElement, Context, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement, Styled, div};
+use gpui::{AnyElement, Context, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement, Styled, div, prelude::*};
 use orbis_types::MeterTapSnapshot;
 
 /// Renders the stage for the current `app.nav`.
@@ -46,6 +46,7 @@ fn render_home(app: &OrbisApp, p: Palette, live_meter: &MeterTapSnapshot, cx: &m
         .bg(p.canvas)
         .px(p.px(app.layout.main_pad_x))
         .overflow_y_scroll()
+        .when(app.nav == ActiveNav::Home, |el| el.track_scroll(&app.nav_history.current_scroll()))
         .flex()
         .flex_col()
         .child(render_topbar(p, app.session.locale))
