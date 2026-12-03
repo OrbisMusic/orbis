@@ -3,6 +3,11 @@
 All notable changes to Orbis Music are documented in this file.
 Update the top version heading here (`## [X.Y.Z] - YYYY-MM-DD`) to update the version across the app, CLI, macOS bundle, and update checker automatically.
 
+## [0.9.17] - 2026-12-03
+
+### Fixed
+- **CI/CD (`orbis-shell`)**: Reduced the sleep-loop iterations in `a_busy_mod_cannot_exceed_the_shell_cpu_cap` from 200 to 50 so macOS CI runner timer slack does not exceed the 3s non-blocking budget while still exercising the 250ms CPU cap.
+
 ## [0.9.16] - 2026-12-03
 
 ### Fixed

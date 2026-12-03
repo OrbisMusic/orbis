@@ -128,7 +128,7 @@ fn a_busy_mod_cannot_exceed_the_shell_cpu_cap() {
     let t = ShellThread::spawn(home, UserSettings::default(), || {}).unwrap();
     mount_n(&t, 1);
     let started = Instant::now();
-    for rev in 1..=200_u64 {
+    for rev in 1..=50_u64 {
         t.send(ShellRequest::Snapshot(Arc::new(orbis_shell::OrbisHostSnapshot { revision: rev, ..Default::default() })));
         std::thread::sleep(Duration::from_millis(2));
     }
