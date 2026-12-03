@@ -153,3 +153,40 @@ fn page_detail_change_refreshes_titlebar_history(cx: &mut TestAppContext) {
     assert!(grew.contains_key(&TITLEBAR), "{grew:?}");
     assert!(window.read_with(cx, |app, _| app.nav_history.can_back()).expect("window open"));
 }
+
+#[gpui::test]
+fn mix_page_has_made_for_you_parent_up_button(cx: &mut TestAppContext) {
+    let (window, core) = headless(cx);
+    window
+        .update(cx, |app, _, cx| {
+            app.open_made_for_you();
+            app.invalidate(Dirty::Nav, cx);
+        })
+        .expect("window open");
+    settle(cx, &core);
+    assert_eq!(window.read_with(cx, |app, _| app.parent_label()).expect("window open"), None);
+
+    window
+        .update(cx, |app, _, cx| {
+            app.open_mix("discover".into());
+            app.invalidate(Dirty::Nav, cx);
+        })
+        .expect("window open");
+    settle(cx, &core);
+    let label = window.read_with(cx, |app, _| app.parent_label()).expect("window open");
+    assert!(label.is_some());
+
+    window
+        .update(cx, |app, _, cx| {
+            app.go_parent();
+            app.invalidate(Dirty::Nav, cx);
+        })
+        .expect("window open");
+    settle(cx, &core);
+    window
+        .read_with(cx, |app, _| {
+            assert_eq!(app.nav, ActiveNav::MadeForYou);
+            assert_eq!(app.parent_label(), None);
+        })
+        .expect("window open");
+}

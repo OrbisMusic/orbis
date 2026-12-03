@@ -85,6 +85,7 @@ impl OrbisApp {
             ActiveNav::Genres if self.selected_genre.is_some() => t(loc, "genres.title").into(),
             ActiveNav::Composers if self.composers_view.selected.is_some() => t(loc, "nav.composers").into(),
             ActiveNav::Tags if self.user_tags_view.selected_tag_id.is_some() => t(loc, "nav.tags").into(),
+            ActiveNav::Mix(_) => t(loc, "nav.made_for_you").into(),
             ActiveNav::Tracks if self.tracks_view.selected_track.is_some() => match self.tracks_view.detail_return_nav.as_ref() {
                 Some(ActiveNav::Albums) => t(loc, "albums.title").into(),
                 Some(ActiveNav::Artists) => t(loc, "nav.artists").into(),
@@ -127,6 +128,7 @@ impl OrbisApp {
                 self.user_tags_view.adding_tracks = false;
             }
             ActiveNav::Tracks => self.close_track_detail(),
+            ActiveNav::Mix(_) => self.open_made_for_you(),
             _ => {}
         }
     }
