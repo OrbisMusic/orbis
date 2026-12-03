@@ -139,7 +139,7 @@ fn albums_match_old_grouping() {
     for (fname, fav_only, query) in filters {
         for sort in SORTS {
             let old = filter_and_sort_albums(&lib.tracks, liked, fav_only, query, sort, ratings, &lib.dates);
-            let q = AlbumQuery { fav_only, query: query.into(), sort };
+            let q = AlbumQuery { fav_only, query: query.into(), sort, ..Default::default() };
             let (total, leads) = listed(&lib.store, Listing::Albums(q.clone()));
             assert_eq!(total as usize, old.len(), "{fname}/{sort:?}: count");
             assert_eq!(leads, old.iter().map(|g| g.lead.id.clone()).collect::<Vec<_>>(), "{fname}/{sort:?}: cards");

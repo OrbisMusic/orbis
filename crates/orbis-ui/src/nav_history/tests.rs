@@ -1,7 +1,9 @@
 use super::*;
 
+use super::{NavFocus, NavLocation};
+
 fn loc(nav: ActiveNav, d: Option<&str>) -> NavLocation {
-    NavLocation { nav, detail: d.map(String::from) }
+    NavLocation { nav, detail: d.map(String::from), focus: NavFocus::default() }
 }
 
 fn back(h: &mut NavHistory) -> Option<NavLocation> {
@@ -88,7 +90,7 @@ fn routes_round_trip() {
         all(&n);
         let is_pl = matches!(n, ActiveNav::Playlist(_) | ActiveNav::Mix(_));
         for d in [None, Some("nara ellis/in bloom")] {
-            let l = NavLocation { nav: n.clone(), detail: if is_pl { None } else { d.map(String::from) } };
+            let l = NavLocation { nav: n.clone(), detail: if is_pl { None } else { d.map(String::from) }, focus: NavFocus::default() };
             assert_eq!(NavLocation::parse(&l.route()), Some(l));
         }
     }

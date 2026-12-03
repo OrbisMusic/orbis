@@ -6,7 +6,7 @@ use crate::state::OrbisApp;
 use crate::theme::Palette;
 use crate::tooltip::IconTip;
 use crate::volume_morph::render_volume_morph;
-use clusters::{NAV_GLYPH_INSET, render_bookmark_btn, render_karaoke_close_btn, render_nav_cluster, render_update_badge};
+use clusters::{NAV_GLYPH_INSET, render_bookmark_btn, render_karaoke_close_btn, render_lens_btn, render_nav_cluster, render_update_badge};
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, MouseButton, MouseDownEvent, ParentElement, Rgba, StatefulInteractiveElement, Styled,
     WindowControlArea, div, linear_color_stop, linear_gradient, prelude::*, rgba,
@@ -114,7 +114,7 @@ pub fn render_titlebar(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp
                                 .child(icon_svg("languages", 14.0 * p.m.zoom, p.accent))
                                 .child(div().text_size(p.text(11.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.nav_ink).child(loc.code().to_uppercase()))
                                 .on_click(cx.listener(|this, _, _, cx| {
-                                    let next = this.session.locale.next();
+                                    let next = crate::i18n::next_locale(this.session.locale);
                                     this.set_locale(next, cx);
                                     this.invalidate(Dirty::All, cx);
                                 })),
@@ -177,7 +177,13 @@ pub fn render_titlebar(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp
                                 .child(render_karaoke_close_btn(p, loc, cx))
                                 .into_any_element()
                         } else {
-                            render_bookmark_btn(app, p, cx)
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap(p.px(2.0))
+                                .child(render_lens_btn(app, p, cx))
+                                .child(render_bookmark_btn(app, p, cx))
+                                .into_any_element()
                         })
                         .child(div().pr(p.px(4.0)).child(render_volume_morph(app, eff_vol, p, cx)))
                         .when_some(render_update_badge(app, p, cx), |el, badge| el.child(badge))

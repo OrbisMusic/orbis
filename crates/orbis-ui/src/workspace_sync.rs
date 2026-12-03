@@ -20,6 +20,7 @@ pub fn startup_sync(legacy_theme: &str) -> (Option<OrbisHome>, Vec<String>) {
     };
     let rescued = sync_shipped_workspace(&home, SHIPPED_ASSETS).map(|r| r.rescued).unwrap_or_default();
     let _ = write_agent_docs(&home);
+    crate::i18n::seed_locales(&home.paths().root.join("locales"));
     migrate_session_theme(&home, legacy_theme);
     register_bundled_fonts(&home);
     (Some(home), rescued)

@@ -3,8 +3,11 @@
 use crate::state::ActiveNav;
 
 mod app_nav;
+mod focus;
 #[cfg(test)]
 mod tests;
+
+pub use focus::NavFocus;
 
 const MAX_HISTORY: usize = 100;
 
@@ -13,6 +16,7 @@ const MAX_HISTORY: usize = 100;
 pub struct NavLocation {
     pub nav: ActiveNav,
     pub detail: Option<String>,
+    pub focus: NavFocus,
 }
 
 fn nav_slug(nav: &ActiveNav) -> &'static str {
@@ -40,22 +44,30 @@ fn nav_slug(nav: &ActiveNav) -> &'static str {
 }
 
 impl NavLocation {
-    /// Stable string form persisted in bookmarks: `slug` or `slug/detail`.
+    /// Stable string form persisted in bookmarks: `slug`, `slug/detail`, or `slug?focus`.
     pub fn route(&self) -> String {
         let detail = match &self.nav {
             ActiveNav::Playlist(key) | ActiveNav::Mix(key) => Some(key.as_str()),
             _ => self.detail.as_deref(),
         };
-        match detail {
+        let base = match detail {
             Some(d) => format!("{}/{d}", nav_slug(&self.nav)),
             None => nav_slug(&self.nav).to_string(),
+        };
+        match self.focus.to_query() {
+            Some(qs) => format!("{base}?{qs}"),
+            None => base,
         }
     }
 
     pub fn parse(route: &str) -> Option<Self> {
-        let (slug, detail) = match route.split_once('/') {
+        let (base, focus) = match route.split_once('?') {
+            Some((b, qs)) => (b, NavFocus::from_query(qs)),
+            None => (route, NavFocus::default()),
+        };
+        let (slug, detail) = match base.split_once('/') {
             Some((s, d)) if !d.is_empty() => (s, Some(d.to_string())),
-            _ => (route, None),
+            _ => (base, None),
         };
         let nav = match slug {
             "home" => ActiveNav::Home,
@@ -72,14 +84,14 @@ impl NavLocation {
             "composers" => ActiveNav::Composers,
             "compositions" => ActiveNav::Compositions,
             "live-radio" => ActiveNav::LiveRadio,
-            "playlist" => return detail.map(|k| Self { nav: ActiveNav::Playlist(k), detail: None }),
+            "playlist" => return detail.map(|k| Self { nav: ActiveNav::Playlist(k), detail: None, focus }),
             "made-for-you" => ActiveNav::MadeForYou,
-            "mix" => return detail.map(|k| Self { nav: ActiveNav::Mix(k), detail: None }),
+            "mix" => return detail.map(|k| Self { nav: ActiveNav::Mix(k), detail: None, focus }),
             "settings" => ActiveNav::Settings,
             "bookmarks" => ActiveNav::Bookmarks,
             _ => return None,
         };
-        Some(Self { nav, detail })
+        Some(Self { nav, detail, focus })
     }
 }
 

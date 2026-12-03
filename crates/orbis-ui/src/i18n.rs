@@ -1,8 +1,64 @@
 use orbis_types::{IntegrityTier, LocaleId, RepeatMode};
 use std::collections::HashMap;
-use std::sync::OnceLock;
+use std::path::Path;
+use std::sync::{OnceLock, RwLock};
 
 type Dict = HashMap<String, String>;
+
+const EN_JSON: &str = include_str!("../locales/en.json");
+const VI_JSON: &str = include_str!("../locales/vi.json");
+const JA_JSON: &str = include_str!("../locales/ja.json");
+
+/// Seeds built-in locale files into `dir` when missing, preserving existing user edits.
+pub fn seed_locales(dir: &Path) {
+    if std::fs::create_dir_all(dir).is_err() {
+        return;
+    }
+    for (code, raw) in [("en", EN_JSON), ("vi", VI_JSON), ("ja", JA_JSON)] {
+        let path = dir.join(format!("{code}.json"));
+        if !path.exists() {
+            let _ = std::fs::write(path, raw);
+        }
+    }
+}
+
+fn is_valid_locale_stem(stem: &str) -> bool {
+    !stem.is_empty() && stem.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-' || b == b'_')
+}
+
+pub(crate) fn discover_locales_in(dir: &Path) -> Vec<LocaleId> {
+    let mut out = LocaleId::BUILTIN.to_vec();
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return out;
+    };
+    let mut extras: Vec<LocaleId> = entries
+        .flatten()
+        .filter_map(|e| {
+            let path = e.path();
+            if !path.is_file() || path.extension().and_then(|s| s.to_str()) != Some("json") {
+                return None;
+            }
+            let stem = path.file_stem()?.to_str()?;
+            is_valid_locale_stem(stem).then(|| LocaleId::from_code(stem))
+        })
+        .filter(|loc| !out.contains(loc))
+        .collect();
+    extras.sort_by_key(|loc| loc.code());
+    extras.dedup();
+    out.extend(extras);
+    out
+}
+
+pub fn available_locales() -> &'static [LocaleId] {
+    static LOCALES: OnceLock<Vec<LocaleId>> = OnceLock::new();
+    LOCALES.get_or_init(|| discover_locales_in(&orbis_types::OrbisPaths::current().locales))
+}
+
+pub fn next_locale(current: LocaleId) -> LocaleId {
+    let all = available_locales();
+    let idx = all.iter().position(|&l| l == current).unwrap_or(0);
+    all[(idx + 1) % all.len()]
+}
 
 fn load_bundle(code: &str, embedded: &str) -> Dict {
     let mut map: Dict = serde_json::from_str(embedded).unwrap_or_default();
@@ -17,16 +73,25 @@ fn load_bundle(code: &str, embedded: &str) -> Dict {
 
 fn en_dict() -> &'static Dict {
     static EN: OnceLock<Dict> = OnceLock::new();
-    EN.get_or_init(|| load_bundle("en", include_str!("../locales/en.json")))
+    EN.get_or_init(|| load_bundle("en", EN_JSON))
 }
 
 fn dict_for(locale: LocaleId) -> &'static Dict {
     static VI: OnceLock<Dict> = OnceLock::new();
     static JA: OnceLock<Dict> = OnceLock::new();
-    match locale {
-        LocaleId::En => en_dict(),
-        LocaleId::Vi => VI.get_or_init(|| load_bundle("vi", include_str!("../locales/vi.json"))),
-        LocaleId::Ja => JA.get_or_init(|| load_bundle("ja", include_str!("../locales/ja.json"))),
+    static CUSTOM: OnceLock<RwLock<HashMap<&'static str, &'static Dict>>> = OnceLock::new();
+    match locale.code() {
+        "en" => en_dict(),
+        "vi" => VI.get_or_init(|| load_bundle("vi", VI_JSON)),
+        "ja" => JA.get_or_init(|| load_bundle("ja", JA_JSON)),
+        code => {
+            let cache = CUSTOM.get_or_init(Default::default);
+            if let Some(&dict) = cache.read().unwrap_or_else(std::sync::PoisonError::into_inner).get(code) {
+                return dict;
+            }
+            let mut map = cache.write().unwrap_or_else(std::sync::PoisonError::into_inner);
+            *map.entry(code).or_insert_with(|| Box::leak(Box::new(load_bundle(code, "{}"))))
+        }
     }
 }
 
@@ -53,7 +118,7 @@ pub fn localize_queue_source(locale: LocaleId, source: &str) -> &str {
 }
 
 pub fn locale_name(locale: LocaleId) -> &'static str {
-    t(locale, "locale.name")
+    dict_for(locale).get("locale.name").map(String::as_str).filter(|s| !s.trim().is_empty()).unwrap_or_else(|| locale.code())
 }
 
 pub fn repeat_toast(locale: LocaleId, mode: RepeatMode) -> &'static str {
@@ -93,70 +158,5 @@ pub fn localize_dsp_preset(locale: LocaleId, name: &str) -> &str {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use std::collections::BTreeSet;
-
-    #[test]
-    fn english_base_fallback_and_translations_work() {
-        assert_eq!(t(LocaleId::En, "topbar.title"), "Listening Room");
-        assert_ne!(t(LocaleId::Vi, "topbar.title"), "Listening Room");
-        assert_ne!(t(LocaleId::Ja, "topbar.title"), "Listening Room");
-        assert_eq!(t(LocaleId::Vi, "missing.fallback.key"), "missing.fallback.key");
-        assert_eq!(tf(LocaleId::En, "shelf.albums_count", &[("n", "72")]), "72 albums");
-        assert_eq!(tier_badge(LocaleId::En, IntegrityTier::LossyDecoded), "STANDARD");
-        assert_ne!(tier_badge(LocaleId::Vi, IntegrityTier::LossyDecoded), "STANDARD");
-        assert_ne!(tier_badge(LocaleId::Ja, IntegrityTier::LossyDecoded), "STANDARD");
-        assert_ne!(tier_subtitle(LocaleId::Ja, IntegrityTier::LossyDecoded), "Perceptual Lossy Source");
-        assert_ne!(localize_dsp_preset(LocaleId::Ja, "Bypass (Bit-Exact)"), "Bypass (Bit-Exact)");
-    }
-
-    fn count_json_key_lines(raw: &str) -> usize {
-        raw.lines().filter(|l| l.trim_start().starts_with('"') && l.contains("\":")).count()
-    }
-
-    fn extract_placeholders(s: &str) -> BTreeSet<String> {
-        let mut out = BTreeSet::new();
-        let bytes = s.as_bytes();
-        let mut i = 0;
-        while i < bytes.len() {
-            if bytes[i] == b'{'
-                && let Some(rel) = s[i + 1..].find('}')
-            {
-                let name = &s[i + 1..i + 1 + rel];
-                if !name.is_empty() && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_') {
-                    out.insert(name.to_string());
-                }
-                i += rel + 2;
-                continue;
-            }
-            i += 1;
-        }
-        out
-    }
-
-    #[test]
-    fn all_embedded_locales_have_exact_key_parity_with_english() {
-        let en_raw = include_str!("../locales/en.json");
-        let vi_raw = include_str!("../locales/vi.json");
-        let ja_raw = include_str!("../locales/ja.json");
-        let en: Dict = serde_json::from_str(en_raw).expect("en.json");
-        let vi: Dict = serde_json::from_str(vi_raw).expect("vi.json");
-        let ja: Dict = serde_json::from_str(ja_raw).expect("ja.json");
-        assert_eq!(count_json_key_lines(en_raw), en.len(), "en.json has duplicate keys");
-        assert_eq!(count_json_key_lines(vi_raw), vi.len(), "vi.json has duplicate keys");
-        assert_eq!(count_json_key_lines(ja_raw), ja.len(), "ja.json has duplicate keys");
-        let en_keys: BTreeSet<&str> = en.keys().map(String::as_str).collect();
-        let vi_keys: BTreeSet<&str> = vi.keys().map(String::as_str).collect();
-        let ja_keys: BTreeSet<&str> = ja.keys().map(String::as_str).collect();
-        assert_eq!(en_keys, vi_keys, "vi.json key mismatch vs en.json");
-        assert_eq!(en_keys, ja_keys, "ja.json key mismatch vs en.json");
-        for (key, en_val) in &en {
-            let expected = extract_placeholders(en_val);
-            assert_eq!(extract_placeholders(&vi[key]), expected, "vi.json placeholder mismatch for {key}");
-            assert_eq!(extract_placeholders(&ja[key]), expected, "ja.json placeholder mismatch for {key}");
-            assert!(!vi[key].trim().is_empty(), "vi.json empty value for {key}");
-            assert!(!ja[key].trim().is_empty(), "ja.json empty value for {key}");
-        }
-    }
-}
+#[path = "i18n_tests.rs"]
+mod tests;

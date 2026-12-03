@@ -1,7 +1,6 @@
 mod detail;
 mod detail_tabs;
 mod filter_sort;
-mod focus;
 mod format_popover;
 mod header;
 pub(crate) mod hover_actions;
@@ -23,8 +22,8 @@ use crate::i18n::{t, tf};
 use crate::library_view::after_render;
 use crate::state::{ActiveNav, OrbisApp};
 use crate::theme::Palette;
+use crate::view_controls::{FocusHandlers, FocusSpec, render_focus_panel};
 pub use filter_sort::{PlayCounts, play_count};
-use focus::render_focus_panel;
 use gpui::{AnyElement, Context, InteractiveElement, IntoElement, MouseButton, ParentElement, Styled, deferred, div, prelude::*};
 use header::render_tracks_header;
 pub use header::render_tracks_toolbar;
@@ -166,7 +165,31 @@ pub fn render_tracks_page(app: &OrbisApp, p: Palette, cx: &mut Context<'_, Orbis
         .flex()
         .flex_col()
         .child(render_tracks_header(app, count, library, p, cx))
-        .when(st.focus_open, |el| el.child(render_focus_panel(app, p, cx)))
+        .children(render_focus_panel(
+            app,
+            FocusSpec {
+                id_prefix: "tracks",
+                open: st.focus_open,
+                format: st.focus_format.clone(),
+                genre: st.focus_genre.clone(),
+                min_rating: st.min_rating,
+                classical: None,
+            },
+            FocusHandlers {
+                set_format: |a, v| a.tracks_view.focus_format = v,
+                set_genre: |a, v| a.tracks_view.focus_genre = v,
+                set_rating: |a, v| a.tracks_view.min_rating = v,
+                toggle_lossless: None,
+                toggle_hires: None,
+                clear_all: |a| {
+                    a.tracks_view.focus_format = None;
+                    a.tracks_view.focus_genre = None;
+                    a.tracks_view.min_rating = 0;
+                },
+            },
+            p,
+            cx,
+        ))
         .when(empty_library, |el| el.child(render_empty_library_card(p, app, cx)))
         .child(render_table_header(TableScope::Library, app, p, cx))
         .child(body)

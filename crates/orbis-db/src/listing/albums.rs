@@ -36,16 +36,22 @@ fn keys(sort: AlbumSort) -> Vec<(&'static str, bool)> {
 /// `g.first`, `g.n`, `g.added`, `g.year`, `g.rating` and the lead's format columns), and its arguments.
 fn cards(q: &AlbumQuery) -> (String, Vec<Value>) {
     let liked = if q.fav_only { " HAVING MAX(t.id IN (SELECT track_id FROM likes)) = 1" } else { "" };
+    let mut inner_where = String::from("t.visible = 1 AND t.has_album = 1");
+    let mut args = Vec::new();
+    crate::library_query::push_track_focus(&mut inner_where, &mut args, "t", q.focus_format.as_deref(), q.focus_genre.as_deref());
     let mut sql = format!(
         " FROM (SELECT s.key, s.first, s.n, s.added, s.year, l.id AS lid, l.disp_album AS album, l.disp_artist AS artist, l.genre, l.format, \
                  l.is_lossy, l.sample_rate, l.bit_depth, COALESCE((SELECT value FROM ratings WHERE key = 'al:' || s.key), 0) AS rating \
            FROM (SELECT t.album_key AS key, COUNT(*) AS n, MIN(t.lib_order) AS first, MIN(t.rowid) AS added, MAX(t.year) AS year, \
                    COALESCE(MIN(CASE WHEN t.disp_cover IS NOT NULL THEN t.lib_order END), MIN(t.lib_order)) AS lead_order \
-                 FROM tracks t WHERE t.visible = 1 AND t.has_album = 1 GROUP BY t.album_key{liked}) s \
+                 FROM tracks t WHERE {inner_where} GROUP BY t.album_key{liked}) s \
            CROSS JOIN tracks l ON l.visible = 1 AND l.lib_order = s.lead_order) g WHERE 1"
     );
+    if q.min_rating > 0 {
+        sql.push_str(" AND g.rating >= ?");
+        args.push(Value::from(i64::from(q.min_rating)));
+    }
     let needle = q.query.trim().to_lowercase();
-    let mut args = Vec::new();
     if !needle.is_empty() {
         sql.push_str(" AND (contains_ci(g.album, ?) OR contains_ci(g.artist, ?) OR contains_ci(g.genre, ?) OR contains_ci(g.format, ?))");
         args.extend(std::iter::repeat_n(Value::from(needle), 4));
@@ -124,7 +130,7 @@ mod tests {
         raw.execute_batch("ANALYZE").unwrap();
         for sort in SORTS {
             for (fav_only, query) in [(false, ""), (true, "album 1")] {
-                let o = order(&AlbumQuery { fav_only, query: query.into(), sort });
+                let o = order(&AlbumQuery { fav_only, query: query.into(), sort, ..Default::default() });
                 for sql in o.statements("g.lid").into_iter().chain(o.statements(&o.key_columns())) {
                     let mut stmt = raw.prepare(&format!("EXPLAIN QUERY PLAN {sql}")).unwrap();
                     let mut rows = stmt.raw_query();

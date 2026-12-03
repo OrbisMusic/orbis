@@ -17,9 +17,9 @@ use crate::library_view::after_render;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
 use crate::tracks::page_rows::{row_range, windowed_rows};
-use crate::view_controls::{render_focus_chips, render_focus_fav_controls, render_play_shuffle_pill};
+use crate::view_controls::{FocusHandlers, FocusSpec, render_focus_fav_controls, render_focus_panel, render_play_shuffle_pill};
 use empty::render_empty_works;
-use gpui::{AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement, Styled, div, prelude::*};
+use gpui::{AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement, Styled, div};
 use open_work::open_work;
 use orbis_types::classical_view::normalize_composition_title;
 use orbis_types::library_query::Listing;
@@ -104,119 +104,124 @@ pub fn render_compositions_page(app: &OrbisApp, p: Palette, cx: &mut Context<'_,
         .flex()
         .flex_col()
         .child(
-            div()
-                .mt(p.px(42.0))
-                .pt(p.px(8.0))
-                .mb(p.px(18.0))
-                .flex()
-                .flex_col()
-                .gap(p.px(12.0))
-                .child(
-                    div()
-                        .flex()
-                        .flex_wrap()
-                        .items_center()
-                        .justify_between()
-                        .gap(p.px(12.0))
-                        .child(
-                            div()
-                                .flex()
-                                .items_end()
-                                .flex_wrap()
-                                .child(
-                                    div()
-                                        .text_size(p.text(32.0))
-                                        .line_height(p.px(36.0))
-                                        .font_weight(FontWeight::SEMIBOLD)
-                                        .text_color(p.ink)
-                                        .child(t(loc, title_key)),
-                                )
-                                .child(div().text_size(p.text(32.0)).line_height(p.px(36.0)).font_weight(FontWeight::BOLD).text_color(p.accent).child("."))
-                                .child(
-                                    div()
-                                        .id("compo-scope-link")
-                                        .ml(p.px(12.0))
-                                        .pb(p.px(4.5))
-                                        .cursor_pointer()
-                                        .text_size(p.text(13.5))
-                                        .line_height(p.px(16.0))
-                                        .font_weight(FontWeight::MEDIUM)
-                                        .text_color(p.accent)
-                                        .hover(|s| s.opacity(0.82))
-                                        .child(t(loc, toggle_key))
-                                        .on_click(cx.listener(|this, _, _, cx| {
-                                            this.compositions_view.classical_only = !this.compositions_view.classical_only;
-                                            this.invalidate(crate::region_views::Dirty::stage_page(), cx);
-                                        })),
-                                ),
-                        )
-                        .child(
-                            div()
-                                .flex()
-                                .flex_wrap()
-                                .items_center()
-                                .justify_end()
-                                .gap(p.px(8.0))
-                                .child(render_filter_control(
-                                    app,
-                                    FilterControlSpec {
-                                        id_prefix: "compo",
-                                        placeholder_key: "tracks.filter_placeholder",
-                                        active: st.filter_active,
-                                        query: &st.filter,
-                                        on_activate: |a| a.compositions_view.filter_active = true,
-                                        on_clear: |a| a.compositions_view.clear_filter(),
-                                    },
-                                    p,
-                                    cx,
-                                ))
-                                .child(crate::view_controls::render_sort_select(
-                                    "compo-sort",
-                                    st.sort,
-                                    crate::composers::logic::ClassicalSort::toggle,
-                                    crate::compositions::logic::sort_label_key,
-                                    |a, v| a.compositions_view.sort = v,
-                                    36.0,
-                                    app,
-                                    p,
-                                    cx,
-                                ))
-                                .child(render_focus_fav_controls(
-                                    "compo",
-                                    st.focus_open,
-                                    st.fav_only,
-                                    p,
-                                    loc,
-                                    |a| a.compositions_view.focus_open = !a.compositions_view.focus_open,
-                                    |a| a.compositions_view.fav_only = !a.compositions_view.fav_only,
-                                    cx,
-                                ))
-                                .child(render_play_shuffle_pill(
-                                    "compo-all",
-                                    None,
-                                    t(loc, "hero.play"),
-                                    t(loc, "genres.shuffle"),
-                                    can_play,
-                                    p,
-                                    |this| this.play_works(false),
-                                    |this| this.play_works(true),
-                                    cx,
-                                )),
-                        ),
-                )
-                .when(st.focus_open, |el| {
-                    el.child(render_focus_chips(
-                        "compo",
-                        st.focus_lossless,
-                        st.focus_hires,
-                        p,
-                        loc,
-                        |a| a.compositions_view.focus_lossless = !a.compositions_view.focus_lossless,
-                        |a| a.compositions_view.focus_hires = !a.compositions_view.focus_hires,
-                        cx,
-                    ))
-                }),
+            div().mt(p.px(42.0)).pt(p.px(8.0)).mb(p.px(18.0)).flex().flex_col().gap(p.px(12.0)).child(
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .items_center()
+                    .justify_between()
+                    .gap(p.px(12.0))
+                    .child(
+                        div()
+                            .flex()
+                            .items_end()
+                            .flex_wrap()
+                            .child(
+                                div()
+                                    .text_size(p.text(32.0))
+                                    .line_height(p.px(36.0))
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(p.ink)
+                                    .child(t(loc, title_key)),
+                            )
+                            .child(div().text_size(p.text(32.0)).line_height(p.px(36.0)).font_weight(FontWeight::BOLD).text_color(p.accent).child("."))
+                            .child(
+                                div()
+                                    .id("compo-scope-link")
+                                    .ml(p.px(12.0))
+                                    .pb(p.px(4.5))
+                                    .cursor_pointer()
+                                    .text_size(p.text(13.5))
+                                    .line_height(p.px(16.0))
+                                    .font_weight(FontWeight::MEDIUM)
+                                    .text_color(p.accent)
+                                    .hover(|s| s.opacity(0.82))
+                                    .child(t(loc, toggle_key))
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        this.compositions_view.classical_only = !this.compositions_view.classical_only;
+                                        this.invalidate(crate::region_views::Dirty::stage_page(), cx);
+                                    })),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .flex_wrap()
+                            .items_center()
+                            .justify_end()
+                            .gap(p.px(8.0))
+                            .child(render_filter_control(
+                                app,
+                                FilterControlSpec {
+                                    id_prefix: "compo",
+                                    placeholder_key: "tracks.filter_placeholder",
+                                    active: st.filter_active,
+                                    query: &st.filter,
+                                    on_activate: |a| a.compositions_view.filter_active = true,
+                                    on_clear: |a| a.compositions_view.clear_filter(),
+                                },
+                                p,
+                                cx,
+                            ))
+                            .child(crate::view_controls::render_sort_select(
+                                "compo-sort",
+                                st.sort,
+                                crate::composers::logic::ClassicalSort::toggle,
+                                crate::compositions::logic::sort_label_key,
+                                |a, v| a.compositions_view.sort = v,
+                                36.0,
+                                app,
+                                p,
+                                cx,
+                            ))
+                            .child(render_focus_fav_controls(
+                                "compo",
+                                st.focus_open || st.focus_lossless || st.focus_hires,
+                                st.fav_only,
+                                p,
+                                loc,
+                                |a, cx| a.toggle_focus("compo", a.compositions_view.focus_open, |app, v| app.compositions_view.focus_open = v, cx),
+                                |a| a.compositions_view.fav_only = !a.compositions_view.fav_only,
+                                cx,
+                            ))
+                            .child(render_play_shuffle_pill(
+                                "compo-all",
+                                None,
+                                t(loc, "hero.play"),
+                                t(loc, "genres.shuffle"),
+                                can_play,
+                                p,
+                                |this| this.play_works(false),
+                                |this| this.play_works(true),
+                                cx,
+                            )),
+                    ),
+            ),
         )
+        .children(render_focus_panel(
+            app,
+            FocusSpec {
+                id_prefix: "compo",
+                open: st.focus_open,
+                format: None,
+                genre: None,
+                min_rating: 0,
+                classical: Some((st.focus_lossless, st.focus_hires)),
+            },
+            FocusHandlers {
+                set_format: |_, _| {},
+                set_genre: |_, _| {},
+                set_rating: |_, _| {},
+                toggle_lossless: Some(|a| a.compositions_view.focus_lossless = !a.compositions_view.focus_lossless),
+                toggle_hires: Some(|a| a.compositions_view.focus_hires = !a.compositions_view.focus_hires),
+                clear_all: |a| {
+                    a.compositions_view.focus_lossless = false;
+                    a.compositions_view.focus_hires = false;
+                },
+            },
+            p,
+            cx,
+        ))
         .child(body)
         .into_any_element()
 }

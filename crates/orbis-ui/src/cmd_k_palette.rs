@@ -1,6 +1,7 @@
 mod ai_card;
 mod ai_panel;
 mod commands;
+mod slash_hints;
 
 use crate::assets::icon_svg;
 use crate::i18n;
@@ -17,7 +18,9 @@ pub fn render_cmd_k_body(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisA
     let is_slash = q.starts_with('/');
 
     let mut rows: Vec<AnyElement> = Vec::new();
-    if !is_slash && !app.engine_ui.search_hits.is_empty() {
+    if is_slash {
+        rows = slash_hints::render_slash_suggestions(&q, p, cx);
+    } else if !app.engine_ui.search_hits.is_empty() {
         // Track and credit hits share the library track row, one row per track; other kinds keep a plain row.
         let mut seen = std::collections::HashSet::new();
         for (i, hit) in app.engine_ui.search_hits.iter().enumerate() {

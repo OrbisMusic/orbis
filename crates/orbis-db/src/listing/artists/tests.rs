@@ -77,7 +77,7 @@ fn names(l: &Lib, q: &ArtistQuery) -> Vec<String> {
 }
 
 fn query(sort: ArtistSort, fav_only: bool, filter: &str) -> ArtistQuery {
-    ArtistQuery { sort, fav_only, filter: filter.into() }
+    ArtistQuery { sort, fav_only, filter: filter.into(), ..Default::default() }
 }
 
 #[test]

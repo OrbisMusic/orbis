@@ -22,7 +22,7 @@ pub(crate) const CASES: [(&str, ClassicalSort, bool, bool, bool, bool, &str); 9]
 
 pub(crate) fn query_of(case: &(&str, ClassicalSort, bool, bool, bool, bool, &str)) -> ClassicalQuery {
     let (_, sort, classical_only, focus_lossless, focus_hires, fav_only, filter) = *case;
-    ClassicalQuery { classical_only, focus_lossless, focus_hires, fav_only, sort, filter: filter.into(), liked_works: Vec::new() }
+    ClassicalQuery { classical_only, focus_lossless, focus_hires, fav_only, sort, filter: filter.into(), ..Default::default() }
 }
 
 #[test]

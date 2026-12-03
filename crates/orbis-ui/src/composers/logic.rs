@@ -68,7 +68,7 @@ impl ClassicalViewState {
             fav_only: self.fav_only,
             sort: self.sort,
             filter: self.filter.clone(),
-            liked_works: Vec::new(),
+            ..Default::default()
         }
     }
 }

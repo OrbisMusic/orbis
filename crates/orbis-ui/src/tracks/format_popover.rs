@@ -7,6 +7,7 @@ use crate::theme::Palette;
 use gpui::{AnyElement, Context, InteractiveElement, IntoElement, MouseButton, ParentElement, StatefulInteractiveElement, Styled, deferred, div, prelude::*};
 
 pub(super) fn render_format_select_popover(scope: TableScope, app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
+    crate::library_view::after_render(cx, |pages, cx| pages.want_facets(cx));
     let loc = app.session.locale;
     let st = app.table_view(scope);
     let q = st.format_search.trim().to_lowercase();

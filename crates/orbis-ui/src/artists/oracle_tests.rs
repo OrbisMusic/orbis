@@ -134,7 +134,7 @@ fn artists_match_old_grouping() {
                     (g.key.clone(), g.name.clone(), g.tracks.len() as u64, g.album_count as u64, tracks[g.lead].id.clone())
                 })
                 .collect();
-            let cards = sql_cards(&lib, &ArtistQuery { fav_only, filter: filter.into(), sort });
+            let cards = sql_cards(&lib, &ArtistQuery { fav_only, filter: filter.into(), sort, ..Default::default() });
             let got: Vec<_> = cards.iter().map(|c| (c.key.clone(), c.name.clone(), c.track_count, c.album_count, c.lead_id.clone())).collect();
             assert_eq!(got, want, "{sname}/{fname}");
         }
@@ -143,7 +143,7 @@ fn artists_match_old_grouping() {
     // Play queues each listed artist's tracks in library order, artist by artist.
     let order = filter_sorted(&groups, &sort_artists(&groups, ArtistSort::ByTracks, &ratings), tracks, &liked, true, "");
     let want = visible_track_ids(&groups, &order, tracks);
-    let cards = sql_cards(&lib, &ArtistQuery { fav_only: true, filter: String::new(), sort: ArtistSort::ByTracks });
+    let cards = sql_cards(&lib, &ArtistQuery { fav_only: true, filter: String::new(), sort: ArtistSort::ByTracks, ..Default::default() });
     let got: Vec<String> = cards.iter().flat_map(|c| query_ids(&lib, &artist_tracks_query(&c.key))).collect();
     assert_eq!(got, want);
 }

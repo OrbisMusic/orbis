@@ -108,7 +108,9 @@ impl OrbisApp {
         }
         let Some(d) = loc.detail.as_deref() else {
             let (icon, key) = list_page(&loc.nav);
-            return Some(info(t(l, key).into(), t(l, "bookmarks.kind_page"), None, icon, None, None));
+            let extra = (!loc.focus.is_empty()).then(|| loc.focus.summary());
+            let kind = if extra.is_some() { t(l, "albums.focus") } else { t(l, "bookmarks.kind_page") };
+            return Some(info(t(l, key).into(), kind, extra.as_deref(), icon, None, None));
         };
         match &loc.nav {
             // The catalog counts these (`want_summary`); until it answers they read as not there yet (`location_exists`).

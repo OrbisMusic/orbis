@@ -40,6 +40,7 @@ fn grouped(q: &ArtistQuery, columns: &str) -> (String, Vec<Value>) {
         // The artists of the liked tracks: a lookup per like, not a read of every track.
         kept.push_str(" AND t.artist_key IN (SELECT k.artist_key FROM likes l CROSS JOIN tracks k ON k.id = l.track_id WHERE k.visible = 1)");
     }
+    crate::library_query::push_track_focus(&mut kept, &mut args, "t", q.focus_format.as_deref(), q.focus_genre.as_deref());
     let needle = q.filter.trim().to_lowercase();
     let having = if needle.is_empty() {
         ""
@@ -53,21 +54,32 @@ fn grouped(q: &ArtistQuery, columns: &str) -> (String, Vec<Value>) {
 pub(super) fn order(q: &ArtistQuery) -> Order {
     // Only the format sort reads the quality columns, which the covering index does not hold.
     let best = if q.sort == ArtistSort::ByFormat { format!(", MAX({QUALITY}) AS best") } else { String::new() };
-    let (grouped, args) = grouped(q, &format!(", COUNT(*) AS n, COUNT(DISTINCT t.album_key) AS albums, MIN(t.lib_order) AS first{best}"));
+    let (grouped, mut args) = grouped(q, &format!(", COUNT(*) AS n, COUNT(DISTINCT t.album_key) AS albums, MIN(t.lib_order) AS first{best}"));
     let (_, name, _, _) = group_parts(GroupKind::Artist);
     let best = if best.is_empty() { "" } else { ", s.best" };
+    let rating_filter = if q.min_rating > 0 {
+        args.push(Value::from(i64::from(q.min_rating)));
+        " AND g.rating >= ?"
+    } else {
+        ""
+    };
     let from_where = format!(
         " FROM (SELECT s.key, {name} AS name, s.n, s.albums, s.first{best}, f.id AS fid, \
                  COALESCE((SELECT value FROM ratings WHERE key = 'ar:' || s.key), 0) AS rating \
-           FROM ({grouped}) s CROSS JOIN tracks f ON f.visible = 1 AND f.lib_order = s.first) g WHERE 1"
+           FROM ({grouped}) s CROSS JOIN tracks f ON f.visible = 1 AND f.lib_order = s.first) g WHERE 1{rating_filter}"
     );
     Order { from_where, args, keys: keys(q.sort) }
 }
 
 /// How many artists `q` keeps.
 pub(super) fn count(conn: &Connection, q: &ArtistQuery) -> Result<u64> {
-    if !q.fav_only && q.filter.trim().is_empty() {
+    if !q.fav_only && q.filter.trim().is_empty() && q.focus_format.is_none() && q.focus_genre.is_none() && q.min_rating == 0 {
         return group_count(conn, GroupKind::Artist);
+    }
+    if q.min_rating > 0 {
+        let Order { from_where, args, .. } = order(q);
+        let n: i64 = conn.prepare_cached(&format!("SELECT COUNT(*){from_where}"))?.query_row(params_from_iter(args), |r| r.get(0))?;
+        return Ok(n as u64);
     }
     let (grouped, args) = grouped(q, "");
     let n: i64 = conn.prepare_cached(&format!("SELECT COUNT(*) FROM ({grouped})"))?.query_row(params_from_iter(args), |r| r.get(0))?;

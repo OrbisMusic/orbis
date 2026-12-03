@@ -7,7 +7,7 @@ use crate::i18n::{locale_name, t};
 use crate::state::OrbisApp;
 use crate::theme::Palette;
 use gpui::{AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement, Styled, div, prelude::*};
-use orbis_types::{ColorMode, DeckThemeId, LocaleId};
+use orbis_types::{ColorMode, DeckThemeId};
 
 /// Theme Pack row (accent palette + surface tone); lives in Settings → Look & Feel.
 pub(super) fn render_theme_pack_row(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
@@ -70,8 +70,9 @@ pub fn render_general_tab(app: &OrbisApp, p: Palette, cx: &mut Context<'_, Orbis
         p,
     );
 
-    let lang_items = LocaleId::ALL
-        .into_iter()
+    let lang_items = crate::i18n::available_locales()
+        .iter()
+        .copied()
         .map(|l| {
             segment_btn(
                 format!("set-lang-{}", l.code()),

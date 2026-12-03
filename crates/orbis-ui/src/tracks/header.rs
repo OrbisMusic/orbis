@@ -107,8 +107,8 @@ pub fn render_tracks_header(app: &OrbisApp, visible_count: u64, total_count: u64
                         st.favorites_only,
                         p,
                         loc,
-                        |a| {
-                            a.tracks_view.focus_open = !a.tracks_view.focus_open;
+                        |a, cx| {
+                            a.toggle_focus("tracks", a.tracks_view.focus_open, |app, v| app.tracks_view.focus_open = v, cx);
                             a.tracks_view.close_popovers();
                             a.tracks_view.active_search = None;
                         },

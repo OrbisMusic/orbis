@@ -2,7 +2,7 @@ use crate::assets::icon_svg;
 use crate::i18n::t;
 use crate::region_views::Dirty;
 use crate::render_counters::LayerKind;
-use crate::state::{ActiveNav, OrbisApp};
+use crate::state::{ActiveNav, ModalKind, OrbisApp};
 use crate::theme::Palette;
 use crate::tooltip::IconTip;
 use gpui::{
@@ -98,6 +98,31 @@ pub(super) fn render_karaoke_close_btn(p: Palette, loc: LocaleId, cx: &mut Conte
             this.visualizer.open = false;
             // The page under karaoke, the titlebar and player buttons, and the spectrogram drawer karaoke hid.
             this.invalidate_each([Dirty::Nav, Dirty::Layer(LayerKind::Drawers)], cx);
+        }))
+        .into_any_element()
+}
+
+/// Opens the Facet Lens / Orbit Radio modal from the titlebar.
+pub(super) fn render_lens_btn(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
+    let open = matches!(app.modal, Some(ModalKind::FacetLens));
+    div()
+        .id("topbar-lens")
+        .icon_tip(t(app.session.locale, "queue.open_lens"), p)
+        .size(p.px(28.0))
+        .rounded(p.r(999.0))
+        .flex_shrink_0()
+        .flex()
+        .items_center()
+        .justify_center()
+        .cursor_pointer()
+        .when(open, |el| el.bg(p.active_glass))
+        .hover(|s| s.bg(p.active_glass))
+        .active(|s| s.opacity(0.7))
+        .child(icon_svg("compass", 14.5 * p.m.zoom, if open { p.accent } else { p.subtle }))
+        .on_click(cx.listener(|this, _, _, cx| {
+            this.refresh_lens();
+            this.modal = Some(ModalKind::FacetLens);
+            this.invalidate_each([Dirty::Layer(LayerKind::Titlebar), Dirty::Layer(LayerKind::Modal)], cx);
         }))
         .into_any_element()
 }

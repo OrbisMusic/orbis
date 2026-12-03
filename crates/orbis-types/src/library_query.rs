@@ -160,6 +160,9 @@ pub struct AlbumQuery {
     pub fav_only: bool,
     pub query: String,
     pub sort: AlbumSort,
+    pub focus_format: Option<String>,
+    pub focus_genre: Option<String>,
+    pub min_rating: u8,
 }
 
 /// The 27 canonical genres the Genres page can list although the library holds none of their tracks.

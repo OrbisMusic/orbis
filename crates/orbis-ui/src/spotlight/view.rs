@@ -1,13 +1,15 @@
+mod row;
 mod strip;
 
-use super::{ROW_H, STRIP_DELAY_MS, STRIP_HOLD, STRIP_SLIDE_MS, SpotlightState, VISIBLE_ROWS};
+use super::{ROW_H, STRIP_DELAY_MS, STRIP_HOLD, STRIP_SLIDE_MS, SpotlightState, VISIBLE_ROWS, parse_query};
 use crate::assets::icon_svg;
 use crate::i18n::t;
 use crate::state::OrbisApp;
 use gpui::{
     Animation, AnimationExt, Context, Entity, FocusHandle, FontWeight, InteractiveElement, IntoElement, KeyDownEvent, MouseButton, ParentElement, Render, Rgba,
-    SharedString, StatefulInteractiveElement, Styled, Window, div, ease_out_quint, prelude::FluentBuilder, px,
+    StatefulInteractiveElement, Styled, Window, div, ease_out_quint, prelude::FluentBuilder, px,
 };
+use row::render_hit_row;
 use std::time::Duration;
 use strip::render_strip;
 
@@ -64,13 +66,30 @@ impl Render for SpotlightView {
         }
         crate::text_field::sync_field(Some(&s.query));
 
+        let (mode, _) = parse_query(&s.query);
+        let mode_chip = mode.prefix().zip(mode.label_key()).map(|(prefix, key)| {
+            div()
+                .flex_shrink_0()
+                .px(px(8.0))
+                .py(px(3.0))
+                .rounded(px(7.0))
+                .bg(Rgba { a: 0.14, ..p.accent })
+                .border_1()
+                .border_color(Rgba { a: 0.35, ..p.accent })
+                .text_size(px(12.0))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(p.accent)
+                .child(format!("{prefix} {}", t(loc, key)))
+        });
+
         let input = div()
             .h(px(60.0))
             .px(px(20.0))
             .flex()
             .items_center()
-            .gap(px(14.0))
+            .gap(px(12.0))
             .child(icon_svg("orbit", 24.0, p.accent))
+            .when_some(mode_chip, |el, chip| el.child(chip))
             .child(crate::text_field::field_text(&s.query, t(loc, "spotlight.placeholder"), true, 22.0, p).text_size(px(20.0)))
             // Route the macOS input method (Vietnamese Telex/VNI…) to the query.
             .child({
@@ -85,64 +104,9 @@ impl Render for SpotlightView {
                 .size_0()
             });
 
-        let rows: Vec<_> = s
-            .hits
-            .iter()
-            .enumerate()
-            .filter_map(|(i, id)| {
-                let tr = app.track_by_id(id)?;
-                let (h, id) = (handle.clone(), id.clone());
-                Some(
-                    div()
-                        .id(SharedString::from(format!("spot-{i}")))
-                        .h(px(ROW_H))
-                        .flex_shrink_0()
-                        .px(px(12.0))
-                        .mx(px(8.0))
-                        .rounded(px(10.0))
-                        .flex()
-                        .items_center()
-                        .gap(px(12.0))
-                        .cursor_pointer()
-                        .when(i == s.sel, |el| el.bg(Rgba { a: 0.18, ..p.accent }))
-                        .hover(|el| el.bg(Rgba { a: 0.10, ..p.accent }))
-                        .child(div().size(px(36.0)).flex_shrink_0().child(crate::cover::render_track_cover(tr, px(6.0))))
-                        .child(
-                            div()
-                                .flex_1()
-                                .min_w(px(0.0))
-                                .flex()
-                                .flex_col()
-                                .child(div().w_full().text_size(px(14.0)).font_weight(FontWeight::MEDIUM).text_color(p.ink).truncate().child(tr.title.clone()))
-                                .child(div().w_full().text_size(px(12.0)).text_color(p.muted).truncate().child(format!("{} · {}", tr.artist, tr.album))),
-                        )
-                        .when(cmd_held, |el| {
-                            el.child(
-                                div()
-                                    .flex_shrink_0()
-                                    .px(px(7.0))
-                                    .py(px(2.0))
-                                    .rounded(px(6.0))
-                                    .bg(p.badge_bg)
-                                    .border_1()
-                                    .border_color(p.badge_border)
-                                    .text_size(px(11.0))
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .text_color(p.subtle)
-                                    .child(format!("⌘{}", i + 1)),
-                            )
-                        })
-                        .on_click(move |_, _, cx| {
-                            h.update(cx, |a, cx| {
-                                a.spotlight.sel = i;
-                                a.start_track_from_shelf(&id);
-                                cx.notify();
-                            })
-                        }),
-                )
-            })
-            .collect();
+        let rows: Vec<_> = s.hits.iter().enumerate().filter_map(|(i, hit)| render_hit_row(i, hit, i == s.sel, cmd_held, app, &handle, p, loc)).collect();
         let no_hits = rows.is_empty() && s.searched;
+        let show_hint = s.query.trim().is_empty() && rows.is_empty() && !no_hits;
 
         let panel = div()
             .w_full()
@@ -155,7 +119,7 @@ impl Render for SpotlightView {
             .flex()
             .flex_col()
             .child(input)
-            .when(!rows.is_empty() || no_hits, |el| el.child(div().h(px(1.0)).bg(p.hairline)))
+            .when(!rows.is_empty() || no_hits || show_hint, |el| el.child(div().h(px(1.0)).bg(p.hairline)))
             // Scrolls past VISIBLE_ROWS; a plain overflow div draws no scrollbar.
             .when(!rows.is_empty(), |el| {
                 el.child(
@@ -170,7 +134,8 @@ impl Render for SpotlightView {
                         .children(rows),
                 )
             })
-            .when(no_hits, |el| el.child(div().px(px(20.0)).py(px(14.0)).text_size(px(13.0)).text_color(p.muted).child(t(loc, "spotlight.empty"))));
+            .when(no_hits, |el| el.child(div().px(px(20.0)).py(px(14.0)).text_size(px(13.0)).text_color(p.muted).child(t(loc, "spotlight.empty"))))
+            .when(show_hint, |el| el.child(div().px(px(20.0)).py(px(10.0)).text_size(px(12.0)).text_color(p.subtle).child(t(loc, "spotlight.hint"))));
 
         let strip = render_strip(app, &handle, p, loc);
 

@@ -27,6 +27,10 @@ pub fn sort_label_key(sort: ArtistSort) -> &'static str {
 pub struct ArtistsViewState {
     pub sort: ArtistSort,
     pub fav_only: bool,
+    pub focus_open: bool,
+    pub focus_format: Option<String>,
+    pub focus_genre: Option<String>,
+    pub min_rating: u8,
     pub filter: String,
     pub filter_active: bool,
     pub selected_artist: Option<String>,
@@ -43,6 +47,10 @@ impl Default for ArtistsViewState {
         Self {
             sort: ArtistSort::default(),
             fav_only: false,
+            focus_open: false,
+            focus_format: None,
+            focus_genre: None,
+            min_rating: 0,
             filter: String::new(),
             filter_active: false,
             selected_artist: None,
@@ -57,7 +65,14 @@ impl Default for ArtistsViewState {
 impl ArtistsViewState {
     /// The artists the grid lists, as the catalog is asked for them.
     pub fn query(&self) -> ArtistQuery {
-        ArtistQuery { fav_only: self.fav_only, filter: self.filter.clone(), sort: self.sort }
+        ArtistQuery {
+            fav_only: self.fav_only,
+            filter: self.filter.clone(),
+            sort: self.sort,
+            focus_format: self.focus_format.clone(),
+            focus_genre: self.focus_genre.clone(),
+            min_rating: self.min_rating,
+        }
     }
 
     pub fn clear_filter(&mut self) {

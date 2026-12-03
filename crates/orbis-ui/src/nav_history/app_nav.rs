@@ -1,4 +1,4 @@
-use super::NavLocation;
+use super::{NavFocus, NavLocation};
 use crate::i18n::t;
 use crate::state::{ActiveNav, OrbisApp};
 
@@ -13,7 +13,36 @@ impl OrbisApp {
             ActiveNav::Tags => self.user_tags_view.selected_tag_id.clone(),
             _ => None,
         };
-        NavLocation { nav: self.nav.clone(), detail }
+        let focus = if detail.is_some() {
+            NavFocus::default()
+        } else {
+            match &self.nav {
+                ActiveNav::Tracks => NavFocus {
+                    format: self.tracks_view.focus_format.clone(),
+                    genre: self.tracks_view.focus_genre.clone(),
+                    min_rating: self.tracks_view.min_rating,
+                    ..Default::default()
+                },
+                ActiveNav::Albums => NavFocus {
+                    format: self.album_focus_format.clone(),
+                    genre: self.album_focus_genre.clone(),
+                    min_rating: self.album_min_rating,
+                    ..Default::default()
+                },
+                ActiveNav::Artists => NavFocus {
+                    format: self.artists_view.focus_format.clone(),
+                    genre: self.artists_view.focus_genre.clone(),
+                    min_rating: self.artists_view.min_rating,
+                    ..Default::default()
+                },
+                ActiveNav::Composers => NavFocus { lossless: self.composers_view.focus_lossless, hires: self.composers_view.focus_hires, ..Default::default() },
+                ActiveNav::Compositions => {
+                    NavFocus { lossless: self.compositions_view.focus_lossless, hires: self.compositions_view.focus_hires, ..Default::default() }
+                }
+                _ => NavFocus::default(),
+            }
+        };
+        NavLocation { nav: self.nav.clone(), detail, focus }
     }
 
     /// Shows `loc` without touching history (callers that move through history set the cursor first).
@@ -28,14 +57,43 @@ impl OrbisApp {
         }
         self.reset_overlays();
         let d = loc.detail.clone();
+        let has_focus = !loc.focus.is_empty();
         match &loc.nav {
-            ActiveNav::Albums => self.selected_album = d,
-            ActiveNav::Artists => self.artists_view.selected_artist = d,
+            ActiveNav::Albums => {
+                self.selected_album = d;
+                if loc.detail.is_none() && has_focus {
+                    self.album_focus_format = loc.focus.format.clone();
+                    self.album_focus_genre = loc.focus.genre.clone();
+                    self.album_min_rating = loc.focus.min_rating;
+                    self.album_focus_open = true;
+                }
+            }
+            ActiveNav::Artists => {
+                self.artists_view.selected_artist = d;
+                if loc.detail.is_none() && has_focus {
+                    self.artists_view.focus_format = loc.focus.format.clone();
+                    self.artists_view.focus_genre = loc.focus.genre.clone();
+                    self.artists_view.min_rating = loc.focus.min_rating;
+                    self.artists_view.focus_open = true;
+                }
+            }
             ActiveNav::Genres => {
                 self.selected_genre = d;
                 self.genre_bio_expanded = false;
             }
-            ActiveNav::Composers => self.composers_view.selected = d,
+            ActiveNav::Composers => {
+                self.composers_view.selected = d;
+                if loc.detail.is_none() && has_focus {
+                    self.composers_view.focus_lossless = loc.focus.lossless;
+                    self.composers_view.focus_hires = loc.focus.hires;
+                    self.composers_view.focus_open = true;
+                }
+            }
+            ActiveNav::Compositions if has_focus => {
+                self.compositions_view.focus_lossless = loc.focus.lossless;
+                self.compositions_view.focus_hires = loc.focus.hires;
+                self.compositions_view.focus_open = true;
+            }
             ActiveNav::Tags => {
                 self.user_tags_view.adding_tracks = false;
                 if d.is_none() {
@@ -46,6 +104,12 @@ impl OrbisApp {
             ActiveNav::Tracks => {
                 self.tracks_view.selected_track = None;
                 self.tracks_view.detail_return_nav = None;
+                if has_focus {
+                    self.tracks_view.focus_format = loc.focus.format.clone();
+                    self.tracks_view.focus_genre = loc.focus.genre.clone();
+                    self.tracks_view.min_rating = loc.focus.min_rating;
+                    self.tracks_view.focus_open = true;
+                }
             }
             _ => {}
         }

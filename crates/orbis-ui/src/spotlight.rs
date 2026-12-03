@@ -5,15 +5,17 @@
 //! The query is an `OrbisApp` text field (`active_text_buf`), so editing and the IME work as in-app fields.
 
 mod hotkey;
+mod mode;
+mod search;
 mod view;
+
+pub use mode::{QuickAction, SpotlightHit, SpotlightMode, parse_query};
 
 use crate::state::OrbisApp;
 use gpui::{
     AnyWindowHandle, App, AppContext, Bounds, Context, Entity, KeyDownEvent, WindowBackgroundAppearance, WindowBounds, WindowHandle, WindowKind, WindowOptions,
     point, px, size,
 };
-use orbis_types::{OrbisCommand, OrbisResponse, SearchHitKind};
-use std::time::Duration;
 use view::SpotlightView;
 
 const WIN_W: f32 = 680.0;
@@ -31,8 +33,7 @@ const STRIP_HOLD: f32 = STRIP_DELAY_MS as f32 / (STRIP_DELAY_MS + STRIP_SLIDE_MS
 pub struct SpotlightState {
     pub window: Option<AnyWindowHandle>,
     pub query: String,
-    /// Track ids of the current hits.
-    pub hits: Vec<String>,
+    pub hits: Vec<SpotlightHit>,
     pub sel: usize,
     search_gen: u64,
     /// The last search for the current query finished (so an empty `hits` means no matches).
@@ -95,9 +96,8 @@ impl OrbisApp {
         if ev.keystroke.modifiers.platform
             && let Some(n) = digit
         {
-            if let Some(id) = s.hits.get(n - 1).cloned() {
-                s.sel = n - 1;
-                self.start_track_from_shelf(&id);
+            if n <= s.hits.len() {
+                self.activate_spotlight_hit(n - 1);
             }
             cx.stop_propagation();
             self.notify_other_windows(cx);
@@ -106,9 +106,8 @@ impl OrbisApp {
         match ev.keystroke.key.as_str() {
             "escape" => self.close_spotlight(cx),
             "enter" => {
-                if let Some(id) = s.hits.get(s.sel).cloned() {
-                    self.start_track_from_shelf(&id);
-                }
+                let sel = s.sel;
+                self.activate_spotlight_hit(sel);
             }
             "up" => s.sel = s.sel.saturating_sub(1),
             "down" => s.sel = (s.sel + 1).min(s.hits.len().saturating_sub(1)),
@@ -126,55 +125,6 @@ impl OrbisApp {
         }
         cx.stop_propagation();
         self.notify_other_windows(cx);
-    }
-
-    /// Called on every query edit (keys and IME); queries the engine after a short quiet period.
-    pub(crate) fn schedule_spotlight_search(&mut self, cx: &mut Context<'_, Self>) {
-        self.spotlight.search_gen = self.spotlight.search_gen.wrapping_add(1);
-        self.spotlight.searched = false;
-        if self.spotlight.query.trim().is_empty() {
-            self.spotlight.hits.clear();
-            return;
-        }
-        let search_gen = self.spotlight.search_gen;
-        cx.spawn(async move |this, cx| {
-            gpui::Timer::after(Duration::from_millis(crate::search::SEARCH_DEBOUNCE_MS)).await;
-            let _ = this.update(cx, |app, cx| {
-                if app.spotlight.search_gen == search_gen {
-                    app.refresh_spotlight();
-                    app.notify_other_windows(cx);
-                }
-            });
-        })
-        .detach();
-    }
-
-    fn refresh_spotlight(&mut self) {
-        let query = self.spotlight.query.trim().to_string();
-        self.audio.request(OrbisCommand::Search { query: query.clone(), limit: MAX_HITS * 2 }, |app, r, _| {
-            let OrbisResponse::Search(hits) = r else { return };
-            let mut seen = std::collections::HashSet::new();
-            let ids: Vec<String> = hits
-                .into_iter()
-                .filter(|h| matches!(h.kind, SearchHitKind::Track | SearchHitKind::Credit))
-                .map(|h| h.id)
-                .filter(|id| seen.insert(id.clone()))
-                .collect();
-            // Only hits the catalog still has; their rows go to the rows by id the window draws from.
-            let queries = app.queries.clone();
-            app.audio.when(async move { queries.ask(|r| orbis_types::QueryRequest::Rows(ids, r)).await }, move |app, rows, cx| {
-                if app.spotlight.query.trim() != query {
-                    return;
-                }
-                let rows = rows.unwrap_or_default();
-                app.pages.cache.remember(&rows);
-                app.spotlight.hits = rows.into_iter().take(MAX_HITS).map(|t| t.id).collect();
-                app.spotlight.sel = 0;
-                app.spotlight.searched = true;
-                // The hits show in the Spotlight window.
-                app.notify_other_windows(cx);
-            });
-        });
     }
 }
 

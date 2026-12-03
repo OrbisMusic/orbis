@@ -88,7 +88,7 @@ impl OrbisApp {
                 return;
             }
             "/lang" => {
-                let next = self.session.locale.next();
+                let next = crate::i18n::next_locale(self.session.locale);
                 self.set_locale(next, cx);
                 self.close_modal();
                 return;

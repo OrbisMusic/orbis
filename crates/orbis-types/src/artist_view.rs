@@ -22,6 +22,9 @@ pub struct ArtistQuery {
     pub fav_only: bool,
     pub filter: String,
     pub sort: ArtistSort,
+    pub focus_format: Option<String>,
+    pub focus_genre: Option<String>,
+    pub min_rating: u8,
 }
 
 /// One album edition of an artist: its key, the track whose cover stands for it, and its track ids.

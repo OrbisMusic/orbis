@@ -18,9 +18,9 @@ use self::state::{next_sort, sort_label_key};
 use crate::album_card::{FilterControlSpec, render_filter_control};
 use crate::i18n::{t, tf};
 use crate::library_view::after_render;
-use crate::state::{ModalKind, OrbisApp};
+use crate::state::OrbisApp;
 use crate::theme::Palette;
-use crate::view_controls::{render_focus_fav_controls, render_play_shuffle_pill, render_sort_select};
+use crate::view_controls::{FocusHandlers, FocusSpec, render_focus_fav_controls, render_focus_panel, render_play_shuffle_pill, render_sort_select};
 use gpui::{AnyElement, Context, FontWeight, ParentElement, Styled, div, prelude::*};
 use orbis_types::QueueFill;
 
@@ -55,11 +55,20 @@ pub fn render_artists_page(app: &OrbisApp, p: Palette, cx: &mut Context<'_, Orbi
 
     let v = &app.artists_view;
     let shown = app.pages.artists.total().unwrap_or(0);
-    let filtered = v.fav_only || !v.filter.trim().is_empty();
+    let filtered = v.fav_only || !v.filter.trim().is_empty() || v.focus_format.is_some() || v.focus_genre.is_some() || v.min_rating > 0;
     // The library's artist count, once read, while the grid keeps fewer of them.
     let total_n = if filtered { app.pages.artist_total().unwrap_or(shown) } else { shown };
-    if filtered {
-        after_render(cx, |pages, cx| pages.want_artist_total(cx));
+    if filtered || v.focus_open {
+        let need_total = filtered;
+        let need_facets = v.focus_open || filtered;
+        after_render(cx, move |pages, cx| {
+            if need_total {
+                pages.want_artist_total(cx);
+            }
+            if need_facets {
+                pages.want_facets(cx);
+            }
+        });
     }
     let can_play = shown > 0;
     let count_arg = if shown == total_n { total_n.to_string() } else { format!("{shown} / {total_n}") };
@@ -98,20 +107,22 @@ pub fn render_artists_page(app: &OrbisApp, p: Palette, cx: &mut Context<'_, Orbi
             cx,
         ))
         .child(render_sort_select("artists-sort", app.artists_view.sort, next_sort, sort_label_key, |a, v| a.artists_view.sort = v, 36.0, app, p, cx))
-        .child(render_focus_fav_controls(
-            "artists",
-            false,
-            fav_on,
-            p,
-            loc,
-            |a| {
-                a.artists_view.filter_active = false;
-                a.refresh_lens();
-                a.modal = Some(ModalKind::FacetLens);
-            },
-            |a| a.artists_view.fav_only = !a.artists_view.fav_only,
-            cx,
-        ))
+        .child({
+            let focus_on = v.focus_open || v.focus_format.is_some() || v.focus_genre.is_some() || v.min_rating > 0;
+            render_focus_fav_controls(
+                "artists",
+                focus_on,
+                fav_on,
+                p,
+                loc,
+                |a, cx| {
+                    a.artists_view.filter_active = false;
+                    a.toggle_focus("artists", a.artists_view.focus_open, |app, v| app.artists_view.focus_open = v, cx);
+                },
+                |a| a.artists_view.fav_only = !a.artists_view.fav_only,
+                cx,
+            )
+        })
         .child(play_pill);
 
     let grid_body = render_artists_grid_body(app, fav_on, p, cx);
@@ -148,6 +159,31 @@ pub fn render_artists_page(app: &OrbisApp, p: Palette, cx: &mut Context<'_, Orbi
                 )
                 .child(header_actions),
         )
+        .children(render_focus_panel(
+            app,
+            FocusSpec {
+                id_prefix: "artists",
+                open: v.focus_open,
+                format: v.focus_format.clone(),
+                genre: v.focus_genre.clone(),
+                min_rating: v.min_rating,
+                classical: None,
+            },
+            FocusHandlers {
+                set_format: |a, val| a.artists_view.focus_format = val,
+                set_genre: |a, val| a.artists_view.focus_genre = val,
+                set_rating: |a, val| a.artists_view.min_rating = val,
+                toggle_lossless: None,
+                toggle_hires: None,
+                clear_all: |a| {
+                    a.artists_view.focus_format = None;
+                    a.artists_view.focus_genre = None;
+                    a.artists_view.min_rating = 0;
+                },
+            },
+            p,
+            cx,
+        ))
         .child(grid_body)
         .into_any_element()
 }

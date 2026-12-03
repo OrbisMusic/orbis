@@ -4,16 +4,16 @@ use crate::region_views::Dirty;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
 use gpui::{AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement, Styled, div, prelude::*};
-use orbis_types::{ColorMode, DeckThemeId, LocaleId};
+use orbis_types::{ColorMode, DeckThemeId};
 
 pub(super) fn render_welcome_step(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
     let mode = app.session.color_mode;
 
-    let lang_pills = LocaleId::ALL.into_iter().map(|l| {
+    let lang_pills = crate::i18n::available_locales().iter().copied().map(|l| {
         let active = loc == l;
         div()
-            .id(("wiz-lang", l as usize))
+            .id(gpui::SharedString::from(format!("wiz-lang-{}", l.code())))
             .px(p.px(14.0))
             .py(p.px(8.0))
             .rounded(p.r(10.0))

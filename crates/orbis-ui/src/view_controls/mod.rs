@@ -1,6 +1,8 @@
+mod focus_panel;
 mod hero_panel;
 mod sort_select;
 
+pub use focus_panel::{FocusHandlers, FocusSpec, render_focus_panel};
 pub use hero_panel::{PASTEL_INK, PASTEL_TONES, render_empty_hero_panel, render_hero_btn, render_hero_tab_pill};
 pub use sort_select::render_sort_select;
 
@@ -16,37 +18,6 @@ use gpui::{
 };
 use orbis_types::LocaleId;
 
-/// Shared Focus pill button (Lossless / Hi-Res).
-pub fn render_focus_chip(
-    id: SharedString,
-    label: &'static str,
-    active: bool,
-    p: Palette,
-    on_toggle: fn(&mut OrbisApp),
-    cx: &mut Context<'_, OrbisApp>,
-) -> AnyElement {
-    div()
-        .id(id)
-        .h(p.px(26.0))
-        .px(p.px(10.0))
-        .rounded(p.r(999.0))
-        .border(p.bw())
-        .bg(if active { p.badge_bg } else { p.card })
-        .border_color(if active { p.accent } else { p.edge })
-        .flex()
-        .items_center()
-        .cursor_pointer()
-        .text_size(p.text(11.6))
-        .font_weight(FontWeight::MEDIUM)
-        .text_color(if active { p.accent } else { p.subtle })
-        .child(label)
-        .on_click(cx.listener(move |this, _, _, cx| {
-            on_toggle(this);
-            this.invalidate(Dirty::Pages, cx);
-        }))
-        .into_any_element()
-}
-
 /// Shared "Focus | Favorites" capsule used by every library route header (Tracks, Albums, Artists, Composers, Compositions).
 #[allow(clippy::too_many_arguments)]
 pub fn render_focus_fav_controls(
@@ -55,7 +26,7 @@ pub fn render_focus_fav_controls(
     fav_only: bool,
     p: Palette,
     loc: LocaleId,
-    on_focus: fn(&mut OrbisApp),
+    on_focus: fn(&mut OrbisApp, &mut Context<'_, OrbisApp>),
     on_fav: fn(&mut OrbisApp),
     cx: &mut Context<'_, OrbisApp>,
 ) -> AnyElement {
@@ -87,7 +58,7 @@ pub fn render_focus_fav_controls(
         // overflow_hidden doesn't clip child backgrounds, so each half rounds its own outer side.
         .child(seg(format!("{id_prefix}-focus-btn"), "sliders", t(loc, "albums.focus"), focus_on).rounded_l(p.r(999.0)).on_click(cx.listener(
             move |this, _, _, cx| {
-                on_focus(this);
+                on_focus(this, cx);
                 this.invalidate(Dirty::Pages, cx);
             },
         )))
@@ -100,27 +71,6 @@ pub fn render_focus_fav_controls(
                     this.invalidate(Dirty::Pages, cx);
                 })),
         )
-        .into_any_element()
-}
-
-/// Lossless / Hi-Res chips shown under the header while the Focus toggle is open.
-#[allow(clippy::too_many_arguments)]
-pub fn render_focus_chips(
-    id_prefix: &'static str,
-    focus_lossless: bool,
-    focus_hires: bool,
-    p: Palette,
-    loc: LocaleId,
-    on_lossless: fn(&mut OrbisApp),
-    on_hires: fn(&mut OrbisApp),
-    cx: &mut Context<'_, OrbisApp>,
-) -> AnyElement {
-    div()
-        .flex()
-        .items_center()
-        .gap(p.px(8.0))
-        .child(render_focus_chip(SharedString::from(format!("{id_prefix}-f-ll")), t(loc, "tracks.focus_lossless"), focus_lossless, p, on_lossless, cx))
-        .child(render_focus_chip(SharedString::from(format!("{id_prefix}-f-hr")), t(loc, "tracks.focus_hires"), focus_hires, p, on_hires, cx))
         .into_any_element()
 }
 

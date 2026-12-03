@@ -1,25 +1,33 @@
-use crate::album_card::{AlbumCardData, FilterControlSpec, album_card, render_filter_control};
+use crate::album_card::{FilterControlSpec, render_filter_control};
 use crate::album_detail::render_album_detail;
 use crate::album_logic::AlbumSort;
 use crate::assets::icon_svg;
 use crate::i18n::{t, tf};
-use crate::library_view::{after_render, album_tracks_query};
-use crate::rating::album_key;
-use crate::state::{ModalKind, OrbisApp};
+use crate::library_view::after_render;
+use crate::state::OrbisApp;
 use crate::theme::Palette;
 use crate::tracks::page_rows::{row_range, windowed_rows};
-use crate::view_controls::{render_focus_fav_controls, render_play_shuffle_pill, render_sort_select};
+use crate::view_controls::{FocusHandlers, FocusSpec, render_focus_fav_controls, render_focus_panel, render_play_shuffle_pill, render_sort_select};
 use gpui::{AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement, Styled, div, prelude::*};
+use grid_card::render_grid_card;
+use orbis_types::QueueFill;
 use orbis_types::library_query::{AlbumQuery, Listing};
-use orbis_types::{QueueFill, Track};
 
+mod grid_card;
 #[cfg(test)]
 mod oracle_tests;
 
 impl OrbisApp {
     /// The grid's query: its favourites switch, text filter and sort.
     fn album_query(&self) -> AlbumQuery {
-        AlbumQuery { fav_only: self.album_fav_only, query: self.album_filter.clone(), sort: self.album_sort }
+        AlbumQuery {
+            fav_only: self.album_fav_only,
+            query: self.album_filter.clone(),
+            sort: self.album_sort,
+            focus_format: self.album_focus_format.clone(),
+            focus_genre: self.album_focus_genre.clone(),
+            min_rating: self.album_min_rating,
+        }
     }
 
     /// Plays every album the grid lists, album by album (Play keeps the first track first, Shuffle all does not).
@@ -40,7 +48,11 @@ pub fn render_albums_page(app: &OrbisApp, p: Palette, cx: &mut Context<'_, Orbis
     let src = &app.pages.albums;
     let count = src.total().unwrap_or(0);
     // The whole library's albums: this listing when nothing filters it, else the facets' count (until they land, this one's).
-    let filtered = app.album_fav_only || !app.album_filter.trim().is_empty();
+    let filtered = app.album_fav_only
+        || !app.album_filter.trim().is_empty()
+        || app.album_focus_format.is_some()
+        || app.album_focus_genre.is_some()
+        || app.album_min_rating > 0;
     let library = if filtered { app.pages.facets().map_or(count, |f| f.albums) } else { count };
     let count_arg = if count == library { library.to_string() } else { format!("{count} / {library}") };
     let count_text = tf(loc, "shelf.albums_count", &[("n", &count_arg)]);
@@ -70,20 +82,22 @@ pub fn render_albums_page(app: &OrbisApp, p: Palette, cx: &mut Context<'_, Orbis
             cx,
         ))
         .child(render_sort_select("albums-sort", app.album_sort, AlbumSort::next, AlbumSort::label_key, |a, v| a.album_sort = v, 36.0, app, p, cx))
-        .child(render_focus_fav_controls(
-            "albums",
-            false,
-            fav,
-            p,
-            loc,
-            |a| {
-                a.album_filter_active = false;
-                a.refresh_lens();
-                a.modal = Some(ModalKind::FacetLens);
-            },
-            |a| a.album_fav_only = !a.album_fav_only,
-            cx,
-        ))
+        .child({
+            let focus_on = app.album_focus_open || app.album_focus_format.is_some() || app.album_focus_genre.is_some() || app.album_min_rating > 0;
+            render_focus_fav_controls(
+                "albums",
+                focus_on,
+                fav,
+                p,
+                loc,
+                |a, cx| {
+                    a.album_filter_active = false;
+                    a.toggle_focus("albums", a.album_focus_open, |app, v| app.album_focus_open = v, cx);
+                },
+                |a| a.album_fav_only = !a.album_fav_only,
+                cx,
+            )
+        })
         .child(render_play_shuffle_pill(
             "albums",
             None,
@@ -108,10 +122,11 @@ pub fn render_albums_page(app: &OrbisApp, p: Palette, cx: &mut Context<'_, Orbis
     let shown = row_range(top, vh, f32::from(row_h), row_count);
     let cards = (shown.start * cols).min(card_count) as u64..(shown.end * cols).min(card_count) as u64;
     let listing = Listing::Albums(app.album_query());
+    let need_facets = filtered || app.album_focus_open;
     after_render(cx, move |pages, cx| {
         pages.albums.set_listing(listing);
         pages.albums.want(cards, cx);
-        if filtered {
+        if need_facets {
             pages.want_facets(cx);
         }
     });
@@ -212,39 +227,31 @@ pub fn render_albums_page(app: &OrbisApp, p: Palette, cx: &mut Context<'_, Orbis
                 )
                 .child(play_actions),
         )
+        .children(render_focus_panel(
+            app,
+            FocusSpec {
+                id_prefix: "albums",
+                open: app.album_focus_open,
+                format: app.album_focus_format.clone(),
+                genre: app.album_focus_genre.clone(),
+                min_rating: app.album_min_rating,
+                classical: None,
+            },
+            FocusHandlers {
+                set_format: |a, v| a.album_focus_format = v,
+                set_genre: |a, v| a.album_focus_genre = v,
+                set_rating: |a, v| a.album_min_rating = v,
+                toggle_lossless: None,
+                toggle_hires: None,
+                clear_all: |a| {
+                    a.album_focus_format = None;
+                    a.album_focus_genre = None;
+                    a.album_min_rating = 0;
+                },
+            },
+            p,
+            cx,
+        ))
         .child(grid_body)
         .into_any_element()
-}
-
-/// One grid card from its album's lead track; Play plays the album from its first track.
-fn render_grid_card(
-    pos: (usize, usize),
-    card_h: f32,
-    lead: &Track,
-    live_key: Option<&str>,
-    app: &OrbisApp,
-    p: Palette,
-    cx: &mut Context<'_, OrbisApp>,
-) -> AnyElement {
-    let key = lead.cluster_key();
-    let card = AlbumCardData {
-        key: key.clone(),
-        lead_id: lead.id.clone(),
-        album: lead.album.clone(),
-        artist: lead.artist.clone(),
-        cover_path: lead.cover_path.clone(),
-        track_ids: Vec::new().into(),
-    };
-    let (playing, rating) = (live_key == Some(key.as_str()), app.rating(&album_key(&key)));
-    let (lead_id, name) = (lead.id.clone(), lead.album.clone());
-    let on_play = move |this: &mut OrbisApp| {
-        if this.current_track().is_some_and(|c| c.cluster_key() == key) {
-            this.toggle_play();
-        } else {
-            // shortcut: with shuffle on the lead anchors it (the old first track, the lead unless it lacks a cover).
-            let start = this.session.shuffle.then(|| lead_id.clone());
-            this.start_query_queue(album_tracks_query(&key), start, false, name.clone());
-        }
-    };
-    album_card(pos, card_h, &card, (playing, rating), on_play, p, cx)
 }

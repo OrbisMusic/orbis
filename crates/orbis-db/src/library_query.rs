@@ -27,6 +27,24 @@ pub(crate) fn register_functions(conn: &Connection) -> Result<()> {
     Ok(())
 }
 
+/// Appends `focus_format` and `focus_genre` SQL clauses on track alias `alias` (`t` or `tracks`).
+pub(crate) fn push_track_focus(sql: &mut String, args: &mut Vec<Value>, alias: &str, focus_format: Option<&str>, focus_genre: Option<&str>) {
+    match focus_format {
+        Some("lossless") => sql.push_str(&format!(" AND COALESCE({alias}.is_lossy, 0) = 0")),
+        Some("hires") => sql.push_str(&format!(" AND ({alias}.sample_rate >= 88200 OR {alias}.bit_depth >= 24 OR {alias}.is_dsd = 1)")),
+        Some(f) => {
+            sql.push_str(&format!(" AND lower({alias}.format) = lower(?)"));
+            args.push(f.to_string().into());
+        }
+        None => {}
+    }
+    if let Some(g) = focus_genre {
+        // `genre_sort` is the case-folded genre: the same key the genre cards group on, and `list_genre_asc` seeks it.
+        sql.push_str(&format!(" AND {alias}.genre_sort = sort_key(?)"));
+        args.push(g.to_string().into());
+    }
+}
+
 /// `FROM … WHERE …` and its parameters for `q`.
 pub(crate) fn from_where(q: &LibraryQuery) -> (String, Vec<Value>) {
     let mut sql = String::from(" FROM tracks");
@@ -61,33 +79,27 @@ pub(crate) fn from_where(q: &LibraryQuery) -> (String, Vec<Value>) {
         // Like `group_genres`: only once the library has local tracks at all.
         push(&mut sql, "(tracks.id LIKE 'local-%' OR NOT EXISTS (SELECT 1 FROM tracks t2 WHERE t2.visible = 1 AND t2.id LIKE 'local-%'))", None);
     }
-    match q.focus_format.as_deref() {
-        Some("lossless") => push(&mut sql, "tracks.is_lossy = 0", None),
-        Some("hires") => push(&mut sql, "(tracks.sample_rate >= 88200 OR tracks.bit_depth >= 24 OR tracks.is_dsd = 1)", None),
-        Some(f) => push(&mut sql, "lower(tracks.format) = lower(?)", Some(f.to_string().into())),
-        None => {}
-    }
-    if let Some(g) = &q.focus_genre {
-        // `genre_sort` is the case-folded genre: the same key the genre cards group on, and `list_genre_asc` seeks it.
-        push(&mut sql, "tracks.genre_sort = sort_key(?)", Some(g.clone().into()));
-    }
     if q.min_rating > 0 {
-        push(&mut sql, "tracks.rating >= ?", Some(i64::from(q.min_rating).into()));
+        sql.push_str(" AND tracks.rating >= ?");
+        args.push(i64::from(q.min_rating).into());
     }
     for (col, needle) in [("disp_title", &q.title_q), ("disp_artist", &q.artist_q), ("disp_album", &q.album_q)] {
         if needle.chars().count() >= 3 {
             // Trigram prefilter keeps large libraries fast; contains_ci stays the exact check.
             let phrase = format!("\"{}\"", needle.replace('"', "\"\""));
-            push(&mut sql, &format!("tracks.rowid IN (SELECT rowid FROM tracks_fts WHERE {col} MATCH ?)"), Some(phrase.into()));
+            sql.push_str(&format!(" AND tracks.rowid IN (SELECT rowid FROM tracks_fts WHERE {col} MATCH ?)"));
+            args.push(phrase.into());
         }
         if !needle.is_empty() {
-            push(&mut sql, &format!("contains_ci(tracks.{col}, ?)"), Some(needle.clone().into()));
+            sql.push_str(&format!(" AND contains_ci(tracks.{col}, ?)"));
+            args.push(needle.clone().into());
         }
     }
     if !q.any_q.is_empty() {
         sql.push_str(&format!(" AND {}", crate::listing::search::ANY_Q));
         args.extend(std::iter::repeat_n(Value::from(q.any_q.clone()), 4));
     }
+    push_track_focus(&mut sql, &mut args, "tracks", q.focus_format.as_deref(), q.focus_genre.as_deref());
     (sql, args)
 }
 
