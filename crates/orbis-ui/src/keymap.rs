@@ -63,6 +63,16 @@ impl OrbisApp {
         if self.handle_active_text_field(ev, cx) {
             return;
         }
+        if self.wizard.active {
+            if key == "escape" && self.wizard.reopened {
+                self.wizard.active = false;
+                self.wizard.reopened = false;
+                self.wizard.name_focused = false;
+                self.invalidate(Dirty::All, cx);
+                cx.stop_propagation();
+            }
+            return;
+        }
         if let Some(modal) = self.modal.clone() {
             if matches!(modal, ModalKind::TagEditor(_)) {
                 if key == "tab" {
@@ -145,6 +155,12 @@ impl OrbisApp {
     /// Mirrors the routing in `handle_active_text_field` / `handle_extra_view_text_field` (which keep Enter/Tab).
     /// Not the Search page input (own editor) nor mod inputs (shell_input).
     pub(crate) fn active_text_buf(&mut self) -> Option<&mut String> {
+        if self.wizard.active && self.wizard.step == crate::wizard::WizardStep::Profile && self.wizard.name_focused {
+            return Some(&mut self.wizard.name_buf);
+        }
+        if matches!(self.modal, Some(ModalKind::ProfileEdit)) {
+            return Some(&mut self.wizard.name_buf);
+        }
         if self.spotlight.window.is_some() {
             return Some(&mut self.spotlight.query);
         }

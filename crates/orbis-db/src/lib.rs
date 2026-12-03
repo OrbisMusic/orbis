@@ -25,6 +25,7 @@ mod store_ops;
 pub mod tag_credits;
 #[cfg(test)]
 mod testing;
+mod user_profile;
 mod user_state;
 pub mod writer;
 mod writer_ops;

@@ -1,6 +1,6 @@
 //! The UI's writes to the store, carried by `OrbisCommand::Store` to the one writer in `orbis-db`.
 
-use crate::{AlbumMetadata, ArtistMetadata, PersistedSession, Track, TrackMetadata};
+use crate::{AlbumMetadata, ArtistMetadata, PersistedSession, Track, TrackMetadata, UserProfile};
 use serde::{Deserialize, Serialize};
 
 /// One write; the answer says whether it changed anything (`OrbisResponse::Stored`).
@@ -25,4 +25,5 @@ pub enum StoreWrite {
     },
     /// Unchanged when no tag had that name.
     DeleteUserTag(String),
+    UserProfile(UserProfile),
 }

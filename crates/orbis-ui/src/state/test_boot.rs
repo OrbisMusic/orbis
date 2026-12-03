@@ -62,6 +62,7 @@ fn test_boot(core: CoreHandle) -> Boot {
         mixes: Vec::new(),
         mirrored: async_channel::unbounded().1,
         session: PersistedSession::default(),
+        user_profile: orbis_types::UserProfile { onboarding_completed: true, ..Default::default() },
         is_remote: false,
         remote_bridge: RemoteBridge::local(core),
     }

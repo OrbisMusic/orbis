@@ -43,6 +43,7 @@ pub(crate) fn exec_store(
         StoreWrite::TrackTag { track, tag, on } => crate::bookmarks_and_profiles::exec_set_track_tag(conn, track, tag, *on).map(|()| (true, false))?,
         StoreWrite::CreateUserTag { name, color_hex } => (catalog_graph::create_user_tag(conn, name, *color_hex)?, false),
         StoreWrite::DeleteUserTag(name) => (catalog_graph::delete_user_tag(conn, name)?, false),
+        StoreWrite::UserProfile(profile) => (crate::user_profile::save_user_profile(conn, profile)?, false),
     };
     if catalog || shown.changed {
         generation.fetch_add(1, Ordering::Release);

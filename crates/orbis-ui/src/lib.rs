@@ -131,6 +131,7 @@ pub mod volume_actions;
 pub mod volume_morph;
 pub mod vu_spectrum_canvas;
 pub mod wave_canvas;
+pub mod wizard;
 pub mod workspace_sync;
 
 pub use app_launch::{run_orbis_gui, run_orbis_gui_remote};
@@ -267,7 +268,9 @@ impl Render for OrbisApp {
         if window.focused(cx).is_none() {
             window.focus(&self.focus_handle);
         }
-        self.refresh_mixes(cx);
+        if !self.wizard.active {
+            self.refresh_mixes(cx);
+        }
         let metrics = self.engine_ui.theme_metrics.clone();
         let p = self.render_palette();
         crate::cover_pattern::set_tint(&p);
@@ -279,7 +282,9 @@ impl Render for OrbisApp {
             self.compact_sidebar_open = false;
         }
         let frame = self.prepare_shell_frame(window, cx);
-        self.sync_visualizer(window);
+        if !self.wizard.active {
+            self.sync_visualizer(window);
+        }
         self.layout = LayoutMetrics::compute_zoomed(vw, vh, zoom, frame.has_sidebar, self.sidebar_width, self.compact_sidebar_open);
         let blur_on = self.mini_player.active || (self.layout.sidebar_shown() && slots.sidebar_blur);
         if self.applied_blur != blur_on {
@@ -391,6 +396,9 @@ impl Render for OrbisApp {
         };
         if mini_active {
             return root.child(self.layer_element(LayerKind::MiniPlayer, p, cx));
+        }
+        if self.wizard.active {
+            return root.child(crate::wizard::render_wizard(self, p, cx)).child(self.layer_element(LayerKind::Toast, p, cx));
         }
         // Each overlay is its own cached view: this pass only places them.
         let layers = self.open_layers(frame.has_titlebar, frame.settings_modal).into_iter().filter_map(|(l, open)| open.then_some(l));

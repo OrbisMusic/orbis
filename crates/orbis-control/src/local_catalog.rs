@@ -6,7 +6,7 @@ use crate::{CoreHandle, OrbisCore, Result};
 use async_channel::Receiver;
 use orbis_db::{OrbisDb, OrbisStore};
 use orbis_types::catalog_keys::Renames;
-use orbis_types::{AlbumMetadata, ArtistMetadata, ClassicalGraphIndex, Mix, PersistedSession, QueryHandle, Track, TrackMetadata, UserTag};
+use orbis_types::{AlbumMetadata, ArtistMetadata, ClassicalGraphIndex, Mix, PersistedSession, QueryHandle, Track, TrackMetadata, UserProfile, UserTag};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
@@ -61,6 +61,10 @@ impl LocalCatalog {
         let session = self.store.load_session(seed_ids);
         orbis_db::separators::set_extra_separators(&session.extra_separators);
         session
+    }
+
+    pub fn user_profile(&self) -> UserProfile {
+        self.store.load_user_profile()
     }
 
     /// The keys each write that changed what the library shows moved (the writer computes the display columns with

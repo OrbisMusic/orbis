@@ -52,6 +52,7 @@ pub(crate) fn ensure_catalog_schema(conn: &Connection) -> Result<()> {
     indexes::ensure(conn)?;
     conn.execute_batch(crate::classical_index::SCHEMA)?;
     conn.execute_batch(crate::user_state::SCHEMA)?;
+    conn.execute_batch(crate::user_profile::SCHEMA)?;
     conn.execute_batch("CREATE INDEX IF NOT EXISTS idx_likes_liked_at ON likes(liked_at);")?;
     // Column search prefilter: trigrams of the displayed title/artist/album, keyed by tracks.rowid (kept by `display`).
     conn.execute_batch(

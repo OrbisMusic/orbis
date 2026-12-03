@@ -194,11 +194,8 @@ pub fn render_titlebar(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp
                                 .items_center()
                                 .justify_center()
                                 .cursor_pointer()
-                                .hover(|s| s.bg(p.active_glass).border_color(p.accent))
-                                .text_size(p.text(12.0))
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .text_color(p.accent)
-                                .child("H")
+                                .hover(|s| s.border_color(p.accent))
+                                .child(crate::wizard::avatar_view::render_avatar_badge(&app.user_profile, 26.0, p))
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     this.close_notif_panel();
                                     this.avatar_menu_open = !this.avatar_menu_open;

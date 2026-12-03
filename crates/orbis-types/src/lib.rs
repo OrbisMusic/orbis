@@ -28,6 +28,7 @@ pub mod spectro_verdict;
 pub mod spectrogram;
 pub mod store_write;
 pub mod track_ids;
+pub mod user_profile;
 pub mod user_reads;
 pub mod version;
 
@@ -66,6 +67,7 @@ pub use signal::{
 pub use speaker::{DsdModulatorMode, SpeakerSetupConfig};
 pub use store_write::StoreWrite;
 pub use track_ids::{fnv1a, track_id_for_path};
+pub use user_profile::{AVATAR_PRESET_COUNT, AvatarKind, DEFAULT_PROFILE_ID, UserProfile};
 pub use version::{APP_VERSION, CHANGELOG_MD, ChangelogEntry, is_newer_version, parse_changelog_entries, parse_latest_version_from_changelog};
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]

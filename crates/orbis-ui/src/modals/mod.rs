@@ -61,6 +61,7 @@ pub fn render_modal(app: &OrbisApp, kind: &ModalKind, p: Palette, cx: &mut Conte
         ModalKind::ReleasePicker(ck) => crate::metadata_panel::render_release_picker_body(app, ck, p, cx),
         ModalKind::RemotePair => crate::remote_pair_modal::render_remote_pair_body(app, p, cx),
         ModalKind::Shortcuts => system::render_shortcuts_body(app, p, cx),
+        ModalKind::ProfileEdit => render_profile_edit_body(app, p, cx),
         ModalKind::Confirm(action) => system::render_confirm_body(app, action, p, cx),
     };
 
@@ -152,4 +153,40 @@ pub fn render_modal(app: &OrbisApp, kind: &ModalKind, p: Palette, cx: &mut Conte
                 ),
         )
         .into_any_element()
+}
+
+fn render_profile_edit_body(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>) -> (String, AnyElement) {
+    let loc = app.session.locale;
+    let body = div()
+        .w_full()
+        .flex()
+        .flex_col()
+        .gap(p.px(18.0))
+        .child(crate::wizard::step_profile::render_profile_fields(app, p, cx))
+        .child(
+            div().flex().justify_end().child(
+                div()
+                    .id("profile-edit-save")
+                    .h(p.px(38.0))
+                    .px(p.px(18.0))
+                    .rounded(p.r(10.0))
+                    .bg(p.accent)
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .text_size(p.text(13.0))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(p.accent_ink)
+                    .cursor_pointer()
+                    .child(crate::i18n::t(loc, "wizard.profile.save"))
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.user_profile.display_name = this.wizard.name_buf.trim().to_string();
+                        this.user_profile.avatar = this.wizard.avatar.clone();
+                        this.save_user_profile();
+                        this.close_modal_now(cx);
+                    })),
+            ),
+        )
+        .into_any_element();
+    (crate::i18n::t(loc, "wizard.profile.edit_title").to_string(), body)
 }

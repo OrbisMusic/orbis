@@ -96,36 +96,33 @@ pub fn render_avatar_menu(app: &OrbisApp, p: Palette, cx: &mut Context<'_, Orbis
                 .flex()
                 .items_center()
                 .gap(p.px(10.0))
+                .cursor_pointer()
+                .hover(|s| s.bg(p.active_glass))
                 .on_hover(cx.listener(|this, hovered: &bool, _, cx| {
                     if *hovered && this.avatar_submenu.is_some() {
                         this.avatar_submenu = None;
                         this.invalidate(Dirty::Layer(LayerKind::Menus), cx);
                     }
                 }))
-                .child(
-                    div()
-                        .size(p.px(30.0))
-                        .rounded(p.r(999.0))
-                        .bg(p.active_glass)
-                        .border(p.bw())
-                        .border_color(p.badge_border)
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .text_size(p.text(12.5))
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(p.accent)
-                        .child("H"),
-                )
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.close_avatar_menu();
+                    this.wizard.name_buf = this.user_profile.display_name.clone();
+                    this.wizard.avatar = this.user_profile.avatar.clone();
+                    this.wizard.name_focused = true;
+                    this.modal = Some(ModalKind::ProfileEdit);
+                    this.invalidate(Dirty::All, cx);
+                }))
+                .child(crate::wizard::avatar_view::render_avatar_badge(&app.user_profile, 30.0, p))
                 .child(
                     div()
                         .flex_1()
                         .min_w(p.px(0.0))
                         .flex()
                         .flex_col()
-                        .child(
-                            div().text_size(p.text(13.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).truncate().child(t(loc, "modal.profile_title")),
-                        )
+                        .child(div().text_size(p.text(13.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).truncate().child({
+                            let name = app.user_profile.display_name.trim();
+                            if name.is_empty() { t(loc, "modal.profile_title").to_string() } else { name.to_string() }
+                        }))
                         .child(div().text_size(p.text(11.0)).text_color(p.muted).truncate().child(tf(loc, "modal.profile_subtitle", &[("n", &n)]))),
                 ),
         )
@@ -134,6 +131,7 @@ pub fn render_avatar_menu(app: &OrbisApp, p: Palette, cx: &mut Context<'_, Orbis
         .child(action_row("av-settings", "settings", t(loc, "nav.settings"), |a, _| a.open_settings(), cx))
         .child(action_row("av-remote", "globe", t(loc, "menu.remote_pairing"), |a, _| a.open_remote_pair(), cx))
         .child(action_row("av-shortcuts", "terminal", t(loc, "modal.profile_shortcuts"), |a, _| a.modal = Some(ModalKind::Shortcuts), cx))
+        .child(action_row("av-wizard", "compass", t(loc, "wizard.reopen"), |a, cx| a.open_wizard_reopened(cx), cx))
         .child(div().h(p.px(1.0)).mx(p.px(10.0)).my(p.px(4.0)).bg(p.edge))
         .child(action_row("av-about", "info", t(loc, "menu.bar.about"), |a, _| a.open_about_modal(), cx))
         .child(action_row("av-update", "download", t(loc, "menu.bar.check_updates"), |a, cx| a.check_for_updates(true, cx), cx));

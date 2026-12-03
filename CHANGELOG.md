@@ -3,6 +3,14 @@
 All notable changes to Orbis Music are documented in this file.
 Update the top version heading here (`## [X.Y.Z] - YYYY-MM-DD`) to update the version across the app, CLI, macOS bundle, and update checker automatically.
 
+## [0.9.15] - 2026-12-03
+
+### Added
+- **Full-App Onboarding Wizard**: Added a full-window 5-step setup wizard when launching with an empty library and incomplete onboarding (Language & Theme with live preview, Listener Profile with macOS IME name input and preset/custom avatar picker, Audio Signal Path, Music Library folders & tag separators, and Ready summary / Live Radio entry), backed by a GPUI *Orbital Acoustic Field* canvas that settles to 0 Hz when idle.
+- **SQLite User Profile (`user_profile` table)**: Added `UserProfile` / `AvatarKind` in `orbis-types`, dedicated `user_profile` table and `StoreWrite::UserProfile` in `orbis-db` (automatically preserving `onboarding_completed = true` for existing libraries), and `LocalCatalog::user_profile` in `orbis-control`.
+- **Profile Integration & Editing**: Updated `topbar.rs` and `avatar_menu.rs` to display the user's real display name and avatar (replacing the hardcoded `"H"`), added `ModalKind::ProfileEdit`, and added a menu entry to reopen the setup wizard.
+- **Localization**: Added English, Vietnamese, and Japanese translations for all onboarding wizard and profile editing strings.
+
 ## [0.9.14] - 2026-12-02
 
 ### Added

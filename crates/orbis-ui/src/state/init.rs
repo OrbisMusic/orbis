@@ -32,7 +32,7 @@ use std::time::Instant;
 impl OrbisApp {
     /// The window's root state from a successful [`OrbisApp::boot`].
     pub(crate) fn new(cx: &mut Context<'_, Self>, boot: Boot) -> Self {
-        let Boot { mut toasts, catalog, decks_dir, mixes, mirrored, session, is_remote, remote_bridge } = boot;
+        let Boot { mut toasts, catalog, decks_dir, mixes, mirrored, session, user_profile, is_remote, remote_bridge } = boot;
         let history_view = HistoryViewState::from_existing(&session.play_history);
 
         let mut audio = CoreAudioFacade::from_handle(remote_bridge.core_handle(), is_remote);
@@ -118,6 +118,8 @@ impl OrbisApp {
             mixes,
             mixes_stamp: None,
             session,
+            wizard: crate::wizard::WizardState::from_profile(&user_profile, !is_remote && !user_profile.onboarding_completed),
+            user_profile,
             nav: ActiveNav::Home,
             settings_tab: SettingsTab::General,
             genre_sort: GenreSort::ByAlbums,

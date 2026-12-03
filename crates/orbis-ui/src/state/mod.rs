@@ -100,6 +100,7 @@ pub enum ModalKind {
     ReleasePicker(String),
     RemotePair,
     Shortcuts,
+    ProfileEdit,
     Confirm(ConfirmAction),
 }
 
@@ -132,6 +133,8 @@ pub struct OrbisApp {
     /// (tracks_rev, day, locale) the mixes were last built for; see `refresh_mixes`.
     pub mixes_stamp: Option<(u64, u64, u8, orbis_types::LocaleId)>,
     pub session: PersistedSession,
+    pub user_profile: orbis_types::UserProfile,
+    pub wizard: crate::wizard::WizardState,
     pub nav: ActiveNav,
     pub settings_tab: SettingsTab,
     pub genre_sort: GenreSort,

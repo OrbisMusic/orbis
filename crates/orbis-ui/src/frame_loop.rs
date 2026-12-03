@@ -79,7 +79,8 @@ impl OrbisApp {
             | on(self.step_mini_knob(now) | self.tick_mini_marquee(now), layer(LayerKind::MiniPlayer))
             | on(self.step_karaoke_glide(now), layer(LayerKind::Karaoke) | layer(LayerKind::Titlebar))
             | on(self.step_viz_bar(now), layer(LayerKind::VizOverlay));
-        self.frame_regions(layers, vol_moving, self.ui_spinners_active())
+        let wizard_anim = self.wizard.step_phase(now, self.importing);
+        self.frame_regions(layers, vol_moving, self.ui_spinners_active() || wizard_anim)
     }
 
     /// The views the next vsync frame must rebuild; empty = idle (0Hz). `layers` are the overlays mid-animation.
@@ -88,7 +89,7 @@ impl OrbisApp {
         if !should_request_next_frame(d) {
             return Region::NONE;
         }
-        if self.resizing_sidebar || self.shell.drag.is_some() {
+        if self.resizing_sidebar || self.shell.drag.is_some() || (self.wizard.active && stage_anim) {
             return Region::ALL;
         }
         let mut r = layers;
