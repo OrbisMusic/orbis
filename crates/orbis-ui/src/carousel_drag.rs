@@ -1,6 +1,7 @@
 //! Embla-style hold-and-drag for the home carousels (hero mix + shelf).
 use crate::state::OrbisApp;
 use gpui::Pixels;
+use std::time::{Duration, Instant};
 
 /// Below this many logical px a press is still a click, not a drag.
 const CLICK_SLOP: f32 = 6.0;
@@ -11,6 +12,14 @@ const HERO_FLIP_PX: f32 = 60.0;
 pub enum CarouselKind {
     Hero,
     Shelf,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct CarouselSettle {
+    pub seq: u64,
+    pub from_px: f32,
+    pub from_idx: usize,
+    pub started_at: Instant,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -27,6 +36,27 @@ impl CarouselDrag {
     }
 }
 
+/// (slide_w, gap) for the Home hero carousel; leaves a peek of the next slide when > 1 slide exists.
+pub(crate) fn hero_layout(cw: f32, mix_count: usize) -> (f32, f32) {
+    if mix_count <= 1 {
+        return (cw, 0.0);
+    }
+    let gap = 14.0;
+    let peek = if cw < 680.0 { 36.0 } else { 72.0 };
+    ((cw - peek - gap).max(200.0), gap)
+}
+
+/// Track scroll position (px) for hero slide `idx`, clamped so the last slide aligns to the right edge.
+pub(crate) fn hero_scroll_x(idx: usize, last: usize, cw: f32) -> f32 {
+    if last == 0 {
+        return 0.0;
+    }
+    let (slide_w, gap) = hero_layout(cw, last + 1);
+    let step = slide_w + gap;
+    let max_scroll = (last as f32 * step - (cw - slide_w)).max(0.0);
+    (idx as f32 * step).min(max_scroll)
+}
+
 /// Slides to move for a released drag: whole `step_px` units, but any swipe past
 /// `min_px` moves at least one (swipe left = forward).
 fn release_steps(dx: f32, step_px: f32, min_px: f32) -> isize {
@@ -41,6 +71,10 @@ pub fn visual_dx(dx: f32, at_start: bool, at_end: bool) -> f32 {
 
 impl OrbisApp {
     pub fn begin_carousel_drag(&mut self, kind: CarouselKind, x: Pixels) {
+        match kind {
+            CarouselKind::Hero => self.hero_settle = None,
+            CarouselKind::Shelf => self.shelf_settle = None,
+        }
         self.carousel_drag = Some(CarouselDrag { kind, start_x: f32::from(x), dx: 0.0 });
     }
 
@@ -50,7 +84,7 @@ impl OrbisApp {
         }
     }
 
-    /// Ends the drag and snaps to the slide it was released on. Returns true if it had moved.
+    /// Ends the drag and snaps to the slide it was released on with an ease-out settle.
     pub fn finish_carousel_drag(&mut self) -> bool {
         let Some(d) = self.carousel_drag.take() else { return false };
         if !d.moved() {
@@ -61,22 +95,77 @@ impl OrbisApp {
                 let last = self.hero_mix_indices().len().saturating_sub(1);
                 let cur = self.session.feature_index.min(last);
                 let next = cur.saturating_add_signed(release_steps(d.dx, f32::MAX, HERO_FLIP_PX)).min(last);
+                let clamped = visual_dx(d.dx, cur == 0, cur >= last);
+                let cw = self.layout.content_w;
+                let from_px = clamped + (hero_scroll_x(next, last, cw) - hero_scroll_x(cur, last, cw));
                 if next != cur {
                     self.session.feature_index = next;
                     self.persist();
                 }
+                self.push_settle(CarouselKind::Hero, from_px, cur);
             }
             CarouselKind::Shelf => {
                 let cols = self.layout.shelf_cols().max(1);
-                let max_offset =
-                    usize::try_from(self.pages.shelf.total().unwrap_or(0)).unwrap_or(usize::MAX).div_ceil(crate::shelf::SHELF_ROWS).saturating_sub(cols);
+                let rows = self.session.slots.clamped_shelf_rows();
+                let max_offset = usize::try_from(self.pages.shelf.total().unwrap_or(0)).unwrap_or(usize::MAX).div_ceil(rows).saturating_sub(cols);
                 // Measured by the shelf; falls back to the main content width before the first paint.
                 let card_w = if self.shelf_step_px > 0.0 { self.shelf_step_px } else { self.layout.content_w / cols as f32 };
                 let cur = self.shelf_offset.min(max_offset);
-                self.shelf_offset = cur.saturating_add_signed(release_steps(d.dx, card_w, card_w * 0.25)).min(max_offset);
+                let next = cur.saturating_add_signed(release_steps(d.dx, card_w, card_w * 0.25)).min(max_offset);
+                let clamped = visual_dx(d.dx, cur == 0, cur >= max_offset);
+                let from_px = clamped + (next as isize - cur as isize) as f32 * card_w;
+                self.shelf_offset = next;
+                self.push_settle(CarouselKind::Shelf, from_px, cur);
             }
         }
         true
+    }
+
+    pub fn set_hero_slide(&mut self, target: usize) {
+        let last = self.hero_mix_indices().len().saturating_sub(1);
+        let cur = self.session.feature_index.min(last);
+        let next = target.min(last);
+        if next == cur {
+            return;
+        }
+        let cw = self.layout.content_w;
+        let from_px = hero_scroll_x(next, last, cw) - hero_scroll_x(cur, last, cw);
+        self.session.feature_index = next;
+        self.persist();
+        self.push_settle(CarouselKind::Hero, from_px, cur);
+    }
+
+    pub fn step_shelf(&mut self, step: isize, max_offset: usize) -> bool {
+        let cur = self.shelf_offset.min(max_offset);
+        let next = cur.saturating_add_signed(step).min(max_offset);
+        if next == cur {
+            return false;
+        }
+        let cols = self.layout.shelf_cols().max(1);
+        let card_w = if self.shelf_step_px > 0.0 { self.shelf_step_px } else { self.layout.content_w / cols as f32 };
+        self.shelf_offset = next;
+        self.push_settle(CarouselKind::Shelf, (next as isize - cur as isize) as f32 * card_w, cur);
+        true
+    }
+
+    fn push_settle(&mut self, kind: CarouselKind, from_px: f32, from_idx: usize) {
+        if from_px.abs() < 0.5 {
+            return;
+        }
+        self.carousel_seq = self.carousel_seq.wrapping_add(1);
+        let s = Some(CarouselSettle { seq: self.carousel_seq, from_px, from_idx, started_at: Instant::now() });
+        match kind {
+            CarouselKind::Hero => self.hero_settle = s,
+            CarouselKind::Shelf => self.shelf_settle = s,
+        }
+    }
+
+    pub fn active_settle(&self, kind: CarouselKind, dur: Duration) -> Option<CarouselSettle> {
+        let s = match kind {
+            CarouselKind::Hero => self.hero_settle,
+            CarouselKind::Shelf => self.shelf_settle,
+        }?;
+        (s.started_at.elapsed() < dur).then_some(s)
     }
 
     /// Current visual drag offset for `kind`, in logical px (0 when not dragging it).
@@ -98,5 +187,17 @@ mod tests {
         assert_eq!(release_steps(-70.0, f32::MAX, 60.0), 1); // hero: one at a time
         assert!((visual_dx(100.0, true, false) - 30.0).abs() < 1e-3);
         assert_eq!(visual_dx(-100.0, true, false), -100.0);
+    }
+
+    #[test]
+    fn hero_peek_layout_leaves_gap_and_aligns_last_slide_to_right_edge() {
+        assert_eq!(hero_layout(1000.0, 1), (1000.0, 0.0));
+        let (w, gap) = hero_layout(1000.0, 4);
+        assert_eq!(gap, 14.0);
+        assert_eq!(w, 914.0);
+        assert_eq!(hero_scroll_x(0, 3, 1000.0), 0.0);
+        let step = w + gap;
+        let last_x = 3.0 * step - hero_scroll_x(3, 3, 1000.0);
+        assert!((last_x + w - 1000.0).abs() < 1e-3);
     }
 }

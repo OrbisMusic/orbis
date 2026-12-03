@@ -24,8 +24,7 @@ pub(super) fn render_hero_dots(mix_count: usize, idx: usize, p: Palette, cx: &mu
                 .cursor_pointer()
                 .child(div().h(p.px(5.5)).w(p.px(if on { 20.0 } else { 5.5 })).rounded(p.r(99.0)).bg(if on { p.accent } else { rgba(0xdcd6e677) }))
                 .on_click(cx.listener(move |this, _, _, cx| {
-                    this.session.feature_index = i;
-                    this.persist();
+                    this.set_hero_slide(i);
                     this.invalidate_each(
                         [
                             crate::region_views::Dirty::Local(crate::render_counters::ViewKey::Slot(orbis_deck::NativeSlot::Hero)),
@@ -60,7 +59,7 @@ pub(super) fn render_hero_actions(
         .gap(p.px(10.0))
         .child(
             div()
-                .id("hero-play-btn")
+                .id(("hero-play-btn", idx))
                 .h(p.px(41.0))
                 .px(p.px(20.0))
                 .rounded(p.r(999.0))
@@ -80,7 +79,7 @@ pub(super) fn render_hero_actions(
         )
         .child(
             div()
-                .id("hero-save-btn")
+                .id(("hero-save-btn", idx))
                 .icon_tip(t(loc, if is_saved { "modal.remove_favorite" } else { "modal.add_favorite" }), p)
                 .size(p.px(41.0))
                 .rounded(p.r(999.0))
@@ -108,7 +107,7 @@ pub(super) fn render_hero_actions(
         )
         .child(
             div()
-                .id("hero-see-all")
+                .id(("hero-see-all", idx))
                 .h(p.px(41.0))
                 .px(p.px(16.0))
                 .rounded(p.r(999.0))

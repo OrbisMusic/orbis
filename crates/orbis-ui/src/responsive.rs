@@ -71,15 +71,8 @@ impl LayoutMetrics {
     }
 
     pub fn shelf_cols(&self) -> usize {
-        if self.content_w >= 980.0 {
-            5
-        } else if self.content_w >= 740.0 {
-            4
-        } else if self.content_w >= 500.0 {
-            3
-        } else {
-            2
-        }
+        let gap = if self.content_w < 640.0 { 12.0 } else { 18.0 };
+        ((self.content_w + gap) / (204.0 + gap)).ceil().max(2.0) as usize
     }
 
     pub fn album_cols(&self) -> usize {
@@ -189,6 +182,9 @@ mod tests {
         assert_eq!(wide.genre_cols(), 3);
         assert!(!wide.player_compact());
         assert!(!wide.settings_stacked());
+
+        let ultrawide = LayoutMetrics::compute(1920.0, 1080.0, true, 232.0, false);
+        assert!(ultrawide.shelf_cols() > wide.shelf_cols());
 
         let narrow = LayoutMetrics::compute(760.0, 520.0, true, 232.0, false);
         assert!(!narrow.sidebar_pinned());

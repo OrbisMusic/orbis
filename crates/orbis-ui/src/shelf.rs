@@ -7,12 +7,13 @@ use crate::state::OrbisApp;
 use crate::theme::Palette;
 use crate::tooltip::IconTip;
 use gpui::{
-    AnyElement, Context, FontWeight, InteractiveElement, IntoElement, MouseButton, MouseDownEvent, ParentElement, ScrollWheelEvent, SharedString,
-    StatefulInteractiveElement, Styled, canvas, div, prelude::FluentBuilder, relative, rgb, rgba,
+    Animation, AnimationExt, AnyElement, Context, FontWeight, InteractiveElement, IntoElement, MouseButton, MouseDownEvent, ParentElement, ScrollWheelEvent,
+    SharedString, StatefulInteractiveElement, Styled, canvas, div, ease_out_quint, prelude::FluentBuilder, relative, rgb, rgba,
 };
 use header::render_shelf_header;
 use orbis_types::Track;
 use orbis_types::library_query::{AlbumQuery, Listing};
+use std::time::Duration;
 
 mod header;
 #[cfg(test)]
@@ -22,18 +23,26 @@ pub fn render_shelf(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>) 
     let src = &app.pages.shelf;
     let total = usize::try_from(src.total().unwrap_or(0)).unwrap_or(usize::MAX);
     let page_size = app.layout.shelf_cols();
+    let rows = app.session.slots.clamped_shelf_rows();
     let card_gap = if app.layout.content_w < 640.0 { 12.0 } else { 18.0 };
     let card_h = app.layout.album_card_h(page_size, card_gap);
-    // Two rows, filled column by column, so the carousel still moves one column at a time.
-    let ncols = total.div_ceil(SHELF_ROWS);
+    // Fill row 1 across the viewport before wrapping; beyond `rows` full rows, fill column-major for O(1) paging.
+    let ncols = shelf_col_count(total, page_size, rows);
     let max_offset = ncols.saturating_sub(page_size);
     let offset = app.shelf_offset.min(max_offset);
     let live_key = app.current_track().filter(|_| app.is_playing()).map(|t| t.cluster_key());
 
     // While a drag is held, render one neighbour on each side so it can slide in, Embla-style.
     let held = app.carousel_drag.is_some_and(|d| d.kind == CarouselKind::Shelf);
-    let first = if held { offset.saturating_sub(1) } else { offset };
-    let end = (offset + page_size + usize::from(held)).min(ncols);
+    let settle_dur = Duration::from_millis(340);
+    let settle = (!held).then(|| app.active_settle(CarouselKind::Shelf, settle_dur)).flatten();
+    let (first, end) = if held {
+        (offset.saturating_sub(1), (offset + page_size + 1).min(ncols))
+    } else if let Some(s) = settle {
+        (offset.min(s.from_idx), (offset.max(s.from_idx) + page_size).min(ncols))
+    } else {
+        (offset, (offset + page_size).min(ncols))
+    };
     let lead_extra = (offset - first) as f32;
     let slot = 1.0 / page_size as f32;
     let drag_dx = visual_dx(app.carousel_dx(CarouselKind::Shelf), offset == 0, offset >= max_offset);
@@ -41,7 +50,7 @@ pub fn render_shelf(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>) 
     let zoom = p.m.zoom;
 
     // Only the visible columns' albums are read, never the whole library.
-    let cards = (first * SHELF_ROWS).min(total) as u64..(end * SHELF_ROWS).min(total) as u64;
+    let cards = if total <= page_size * rows { 0..total as u64 } else { (first * rows).min(total) as u64..(end * rows).min(total) as u64 };
     let listing = Listing::Albums(AlbumQuery { sort: app.shelf_sort, ..AlbumQuery::default() });
     after_render(cx, move |pages, cx| {
         pages.shelf.set_listing(listing);
@@ -50,7 +59,8 @@ pub fn render_shelf(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>) 
 
     let mut cols = Vec::with_capacity(page_size + 2);
     for col in first..end {
-        let cards: Vec<AnyElement> = (col * SHELF_ROWS..((col + 1) * SHELF_ROWS).min(total))
+        let cards: Vec<AnyElement> = shelf_col_range(col, total, page_size, rows)
+            .into_iter()
             .map(|i| match src.row(i as u64) {
                 Some(lead) => render_card(lead, live_key.as_deref(), card_h, app, p, cx),
                 // Not read yet: the cover's box, so the column keeps its height.
@@ -105,9 +115,7 @@ pub fn render_shelf(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>) 
                     }
                     cx.stop_propagation();
                     let step = horizontal_steps(dx, &mut this.shelf_wheel_accum);
-                    let next = this.shelf_offset.min(max_offset).saturating_add_signed(step).min(max_offset);
-                    if next != this.shelf_offset {
-                        this.shelf_offset = next;
+                    if step != 0 && this.step_shelf(step, max_offset) {
                         this.invalidate_each(
                             [
                                 crate::region_views::Dirty::Local(crate::render_counters::ViewKey::Slot(orbis_deck::NativeSlot::Shelf)),
@@ -129,10 +137,25 @@ pub fn render_shelf(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>) 
                     .absolute()
                     .inset_0(),
                 )
-                .child(div().relative().left(p.px(drag_dx)).child(
-                    // Bleeds gap/2 past each edge so the slots line up with the row edges.
-                    div().mx(p.px(-card_gap / 2.0)).child(div().relative().left(relative(-lead_extra * slot)).flex().children(cols)),
-                )),
+                // Bleeds gap/2 past each edge so the slots line up with the row edges.
+                .child({
+                    let track = div().mx(p.px(-card_gap / 2.0)).child(div().relative().left(relative(-lead_extra * slot)).flex().children(cols));
+                    if held {
+                        div().relative().left(p.px(drag_dx)).child(track).into_any_element()
+                    } else if let Some(s) = settle {
+                        div()
+                            .relative()
+                            .child(track)
+                            .with_animation(
+                                SharedString::from(format!("shelf-settle-{}", s.seq)),
+                                Animation::new(settle_dur).with_easing(ease_out_quint()),
+                                move |el, t| el.left(p.px(s.from_px * (1.0 - t))),
+                            )
+                            .into_any_element()
+                    } else {
+                        track.into_any_element()
+                    }
+                }),
         )
         .into_any_element()
 }
@@ -199,7 +222,18 @@ fn render_card(lead: &Track, live_key: Option<&str>, card_h: f32, app: &OrbisApp
         .into_any_element()
 }
 
-pub(crate) const SHELF_ROWS: usize = 2;
+fn shelf_col_count(total: usize, page_size: usize, rows: usize) -> usize {
+    if total <= page_size * rows { total.min(page_size) } else { total.div_ceil(rows) }
+}
+
+fn shelf_col_range(col: usize, total: usize, page_size: usize, rows: usize) -> Vec<usize> {
+    if total <= page_size * rows {
+        (0..rows).filter_map(|r| (col + r * page_size < total).then_some(col + r * page_size)).collect()
+    } else {
+        let start = col * rows;
+        (start..(start + rows).min(total)).collect()
+    }
+}
 
 /// Pixels of horizontal swipe per one-card shift.
 const PX_PER_CARD: f32 = 60.0;

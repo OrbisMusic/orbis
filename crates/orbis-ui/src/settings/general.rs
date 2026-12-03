@@ -153,6 +153,28 @@ pub fn render_general_tab(app: &OrbisApp, p: Palette, cx: &mut Context<'_, Orbis
         }))
         .into_any_element();
 
+    let cur_shelf_rows = slots.clamped_shelf_rows();
+    let shelf_rows_ctrl = segment_group(
+        [1u8, 2, 3, 4]
+            .into_iter()
+            .map(|r| {
+                segment_btn(
+                    format!("set-shelf-rows-{r}"),
+                    r.to_string(),
+                    cur_shelf_rows == r as usize,
+                    p,
+                    move |a, _| {
+                        a.session.slots.shelf_rows = r;
+                        a.persist();
+                    },
+                    cx,
+                )
+            })
+            .collect(),
+        p,
+    );
+    surface_rows.push(setting_row(t(loc, "settings.shelf_rows"), t(loc, "settings.shelf_rows_desc"), shelf_rows_ctrl, false, p));
+
     surface_rows.push(setting_row(t(loc, "settings.reset_layout"), t(loc, "settings.reset_layout_desc"), reset_btn, true, p));
 
     div()

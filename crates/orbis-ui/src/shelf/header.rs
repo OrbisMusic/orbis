@@ -57,15 +57,16 @@ pub(super) fn render_shelf_header(app: &OrbisApp, count_str: &str, offset: usize
                         .hover(|s| s.bg(p.active_glass).border_color(p.accent))
                         .opacity(if offset == 0 { 0.38 } else { 1.0 })
                         .child(icon_svg("chevron-left", 14.0 * p.m.zoom, p.subtle))
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.shelf_offset = this.shelf_offset.saturating_sub(1);
-                            this.invalidate_each(
-                                [
-                                    crate::region_views::Dirty::Local(crate::render_counters::ViewKey::Slot(orbis_deck::NativeSlot::Shelf)),
-                                    crate::region_views::Dirty::Local(crate::render_counters::ViewKey::Slot(orbis_deck::NativeSlot::Home)),
-                                ],
-                                cx,
-                            );
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            if this.step_shelf(-1, max_offset) {
+                                this.invalidate_each(
+                                    [
+                                        crate::region_views::Dirty::Local(crate::render_counters::ViewKey::Slot(orbis_deck::NativeSlot::Shelf)),
+                                        crate::region_views::Dirty::Local(crate::render_counters::ViewKey::Slot(orbis_deck::NativeSlot::Home)),
+                                    ],
+                                    cx,
+                                );
+                            }
                         })),
                 )
                 .child(
@@ -85,14 +86,15 @@ pub(super) fn render_shelf_header(app: &OrbisApp, count_str: &str, offset: usize
                         .opacity(if offset >= max_offset { 0.38 } else { 1.0 })
                         .child(icon_svg("chevron-right", 14.0 * p.m.zoom, p.subtle))
                         .on_click(cx.listener(move |this, _, _, cx| {
-                            this.shelf_offset = (this.shelf_offset + 1).min(max_offset);
-                            this.invalidate_each(
-                                [
-                                    crate::region_views::Dirty::Local(crate::render_counters::ViewKey::Slot(orbis_deck::NativeSlot::Shelf)),
-                                    crate::region_views::Dirty::Local(crate::render_counters::ViewKey::Slot(orbis_deck::NativeSlot::Home)),
-                                ],
-                                cx,
-                            );
+                            if this.step_shelf(1, max_offset) {
+                                this.invalidate_each(
+                                    [
+                                        crate::region_views::Dirty::Local(crate::render_counters::ViewKey::Slot(orbis_deck::NativeSlot::Shelf)),
+                                        crate::region_views::Dirty::Local(crate::render_counters::ViewKey::Slot(orbis_deck::NativeSlot::Home)),
+                                    ],
+                                    cx,
+                                );
+                            }
                         })),
                 ),
         )

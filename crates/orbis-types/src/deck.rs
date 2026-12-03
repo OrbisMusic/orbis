@@ -95,6 +95,7 @@ pub struct LayoutSlots {
     pub sidebar_blur: bool,
     pub show_hero: bool,
     pub show_shelf: bool,
+    pub shelf_rows: u8,
     pub show_up_next: bool,
     pub show_menubar_marquee: bool,
     pub logo_pulse: bool,
@@ -115,6 +116,7 @@ impl Default for LayoutSlots {
             sidebar_blur: true,
             show_hero: true,
             show_shelf: true,
+            shelf_rows: 2,
             show_up_next: true,
             show_menubar_marquee: true,
             logo_pulse: false,
@@ -125,5 +127,11 @@ impl Default for LayoutSlots {
             home_stats: true,
             player_spectrogram: true,
         }
+    }
+}
+
+impl LayoutSlots {
+    pub fn clamped_shelf_rows(self) -> usize {
+        (self.shelf_rows as usize).clamp(1, 4)
     }
 }

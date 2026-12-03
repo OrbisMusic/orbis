@@ -1,17 +1,16 @@
-use crate::assets::icon_svg;
-use crate::carousel_drag::{CarouselKind, visual_dx};
-use crate::cover::render_mix_backdrop;
-use crate::i18n::{t, tf};
-use crate::made_for_you::cards::mix_title;
+use crate::carousel_drag::{CarouselKind, hero_layout, hero_scroll_x, visual_dx};
 use crate::state::OrbisApp;
 use crate::theme::{Palette, lerp_rgba};
-use actions::{render_hero_actions, render_hero_dots};
+use actions::render_hero_dots;
 use gpui::{
-    AnyElement, Context, Font, FontStyle, FontWeight, InteractiveElement, IntoElement, MouseButton, MouseDownEvent, ParentElement, Rgba, SharedString,
-    StatefulInteractiveElement, Styled, StyledText, TextRun, div, font, linear_color_stop, linear_gradient, prelude::FluentBuilder, relative, rgb, rgba,
+    Animation, AnimationExt, AnyElement, Context, Font, FontStyle, FontWeight, InteractiveElement, IntoElement, MouseButton, MouseDownEvent, ParentElement,
+    Rgba, SharedString, Styled, StyledText, TextRun, div, ease_out_quint, font, rgb,
 };
+use slide::render_hero_slide;
+use std::time::Duration;
 
 mod actions;
+mod slide;
 
 /// Accent tints for text/buttons over a mix backdrop: it is a dark photo in every mode, so mix toward white/near-black, not theme ink.
 pub(crate) fn backdrop_tints(p: Palette) -> (Rgba, Rgba) {
@@ -47,23 +46,12 @@ pub fn render_hero(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>) -
     // `feature_index` is a position in the curated slide list; `mix_idx` indexes `app.mixes`.
     let picks = app.hero_mix_indices();
     let mix_count = picks.len().max(1);
-    let idx = app.session.feature_index.min(mix_count - 1);
-    let Some(mix_idx) = picks.get(idx).copied() else {
+    let last = mix_count - 1;
+    let idx = app.session.feature_index.min(last);
+    if picks.get(idx).is_none() {
         return div().into_any_element();
-    };
-    let mix = &app.mixes[mix_idx];
-    let open_key = mix.key.clone();
-    let is_saved = app.session.saved_mix_keys.contains(&mix.key);
-    let is_mix_live = app.session.mix_key.as_deref() == Some(mix.key.as_str()) && app.is_playing();
-    let loc = app.session.locale;
-    let (accent_tint, accent_dim) = backdrop_tints(p);
-    let count_str = mix.ids.len().to_string();
-    let total_secs: f64 = mix.ids.iter().filter_map(|id| app.track_by_id(id)).map(|t| t.duration).sum();
-    let dur_str = crate::favorites::format_total_duration(total_secs);
-    let mix_seed = format!("mix-{}", mix_title(mix));
-    let play_key = mix.key.clone();
+    }
     let dots = render_hero_dots(mix_count, idx, p, cx);
-
     let cw = app.layout.content_w;
     let compact = cw < 680.0;
     let hero_h = if compact { 256.0 } else { 292.0 };
@@ -76,33 +64,50 @@ pub fn render_hero(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>) -
         30.0
     };
 
-    let raw_dx = app.carousel_dx(CarouselKind::Hero);
-    let drag_dx = visual_dx(raw_dx, idx == 0, idx + 1 >= mix_count);
-    // While dragging, the neighbour mix's backdrop slides in beside the current one.
-    let neighbour = match raw_dx {
-        d if d < 0.0 => picks.get(idx + 1).map(|&i| (&app.mixes[i], 1.0)),
-        d if d > 0.0 => idx.checked_sub(1).and_then(|i| picks.get(i)).map(|&i| (&app.mixes[i], -1.0)),
-        _ => None,
+    let (slide_w, gap) = hero_layout(cw, mix_count);
+    let step = slide_w + gap;
+    let scroll_x = hero_scroll_x(idx, last, cw);
+    let held = app.carousel_drag.is_some_and(|d| d.kind == CarouselKind::Hero);
+    let drag_dx = visual_dx(app.carousel_dx(CarouselKind::Hero), idx == 0, idx >= last);
+    let settle_dur = Duration::from_millis(360);
+    let settle = (!held).then(|| app.active_settle(CarouselKind::Hero, settle_dur)).flatten();
+
+    let (min_slide, max_slide) = if let Some(s) = settle {
+        (idx.min(s.from_idx).saturating_sub(1), (idx.max(s.from_idx) + 1).min(last))
+    } else {
+        (idx.saturating_sub(1), (idx + 1).min(last))
     };
-    let slide = div().absolute().top_0().bottom_0().w_full().left(p.px(drag_dx)).child(render_mix_backdrop(mix, &mix_seed, p.r(16.0))).when_some(
-        neighbour,
-        |el, (m, side)| {
-            el.child(div().absolute().top_0().bottom_0().w_full().left(relative(side)).child(render_mix_backdrop(
-                m,
-                &format!("mix-{}", mix_title(m)),
-                p.r(16.0),
-            )))
-        },
-    );
+
+    let mut track = div().relative().w_full().min_h(p.px(hero_h));
+    for (s_idx, &mix_idx) in picks.iter().enumerate().take(max_slide + 1).skip(min_slide) {
+        let x = s_idx as f32 * step - scroll_x;
+        let card = render_hero_slide(app, s_idx, mix_idx, compact, hero_h, pad_x, title_sz, p, cx);
+        if s_idx == idx {
+            track = track.child(div().relative().w(p.px(slide_w)).left(p.px(x)).child(card));
+        } else {
+            track = track.child(div().absolute().top_0().bottom_0().w(p.px(slide_w)).left(p.px(x)).child(card));
+        }
+    }
+    let track = if held {
+        track.left(p.px(drag_dx)).into_any_element()
+    } else if let Some(s) = settle {
+        track
+            .with_animation(SharedString::from(format!("hero-settle-{}", s.seq)), Animation::new(settle_dur).with_easing(ease_out_quint()), move |el, t| {
+                el.left(p.px(s.from_px * (1.0 - t)))
+            })
+            .into_any_element()
+    } else {
+        track.into_any_element()
+    };
+
+    let dots_right = if idx < last && mix_count > 1 { cw - slide_w + 20.0 } else { 22.0 };
 
     div()
         .relative()
         .w_full()
         .min_w(p.px(0.0))
         .min_h(p.px(hero_h))
-        .rounded(p.r(16.0))
         .overflow_hidden()
-        .bg(rgb(0x242032))
         .on_mouse_down(
             MouseButton::Left,
             cx.listener(|this, ev: &MouseDownEvent, _, _| {
@@ -123,74 +128,11 @@ pub fn render_hero(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>) -
                 );
             }
         }))
-        .child(slide)
-        .child(div().absolute().inset_0().rounded(p.r(16.0)).bg(linear_gradient(
-            90.0,
-            linear_color_stop(rgba(0x0b0a14c8), 0.0),
-            linear_color_stop(rgba(0x0b0a1418), 0.78),
-        )))
-        .child(div().absolute().inset_0().rounded(p.r(16.0)).border(p.bw()).border_color(rgba(0xffffff1a)))
-        .child(
-            div()
-                .relative()
-                .left(p.px(drag_dx))
-                .w_full()
-                .min_h(p.px(hero_h))
-                .px(p.px(pad_x))
-                .pt(p.px(24.0))
-                .pb(p.px(if compact { 44.0 } else { 26.0 }))
-                .flex()
-                .flex_col()
-                .justify_center()
-                .max_w(p.px(620.0))
-                .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap(p.px(8.0))
-                        .text_size(p.text(11.2))
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(accent_tint)
-                        .child(icon_svg("audio-lines", 14.0 * p.m.zoom, p.accent))
-                        .child(t(loc, "hero.badge")),
-                )
-                .child(
-                    div()
-                        .id("hero-title")
-                        .mt(p.px(8.0))
-                        .text_size(p.text(title_sz))
-                        .line_height(p.px(title_sz * 1.12))
-                        .font_weight(FontWeight::MEDIUM)
-                        .text_color(backdrop_ink(p, 1.0))
-                        .cursor_pointer()
-                        .hover(|s| s.opacity(0.85))
-                        .child(mix_title_text(&mix.first, &mix.last, app.engine_ui.theme_metrics.ui_font.clone(), backdrop_ink(p, 1.0), accent_tint))
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            this.open_mix(open_key.clone());
-                            this.invalidate(crate::region_views::Dirty::Nav, cx);
-                        })),
-                )
-                .child(
-                    div().mt(p.px(6.0)).text_size(p.text(if compact { 13.4 } else { 14.5 })).text_color(backdrop_ink(p, 0.88)).child(mix.description.clone()),
-                )
-                .child(
-                    div()
-                        .mt(p.px(8.0))
-                        .flex()
-                        .flex_wrap()
-                        .items_center()
-                        .gap(p.px(8.0))
-                        .text_size(p.text(12.0))
-                        .text_color(backdrop_ink(p, 0.7))
-                        .when(!mix.genre.is_empty(), |el| el.child(mix.genre.clone()).child("•"))
-                        .child(tf(loc, "hero.tracks_dur", &[("n", &count_str), ("dur", &dur_str)])),
-                )
-                .child(render_hero_actions(idx, mix_idx, play_key, is_mix_live, is_saved, compact, accent_dim, loc, p, cx)),
-        )
+        .child(track)
         .child(
             div()
                 .absolute()
-                .right(p.px(22.0))
+                .right(p.px(dots_right))
                 .bottom(p.px(14.0))
                 .flex()
                 .items_center()
