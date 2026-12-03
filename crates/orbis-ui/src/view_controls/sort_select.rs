@@ -73,6 +73,7 @@ pub fn render_sort_select<S: Copy + PartialEq + Default + 'static>(
         .text_color(if open { p.ink } else { p.subtle })
         .hover(|s| s.bg(p.active_glass).border_color(p.accent).text_color(p.ink))
         .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
+        .child(icon_svg("arrow-up-down", 13.0 * p.m.zoom, if open { p.ink } else { p.muted }))
         .child(t(loc, label_key(cur)))
         .child(icon_svg("chevron-down", 13.0 * p.m.zoom, p.muted))
         .on_hover(cx.listener(move |this, h: &bool, _, cx| select_hover(this, *h, id, cx)))
