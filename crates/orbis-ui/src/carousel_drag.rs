@@ -36,24 +36,29 @@ impl CarouselDrag {
     }
 }
 
+/// Visible width of the Home hero carousel: bleeds into the right page padding when > 1 slide exists so slide 2 sits flush against the right edge.
+pub(crate) fn hero_viewport_w(cw: f32, main_pad_x: f32, mix_count: usize) -> f32 {
+    if mix_count > 1 { cw + main_pad_x } else { cw }
+}
+
 /// (slide_w, gap) for the Home hero carousel; leaves a peek of the next slide when > 1 slide exists.
-pub(crate) fn hero_layout(cw: f32, mix_count: usize) -> (f32, f32) {
+pub(crate) fn hero_layout(hero_w: f32, mix_count: usize) -> (f32, f32) {
     if mix_count <= 1 {
-        return (cw, 0.0);
+        return (hero_w, 0.0);
     }
     let gap = 14.0;
-    let peek = if cw < 680.0 { 36.0 } else { 72.0 };
-    ((cw - peek - gap).max(200.0), gap)
+    let peek = if hero_w < 680.0 { 80.0 } else { 160.0 };
+    ((hero_w - peek - gap).max(200.0), gap)
 }
 
 /// Track scroll position (px) for hero slide `idx`, clamped so the last slide aligns to the right edge.
-pub(crate) fn hero_scroll_x(idx: usize, last: usize, cw: f32) -> f32 {
+pub(crate) fn hero_scroll_x(idx: usize, last: usize, hero_w: f32) -> f32 {
     if last == 0 {
         return 0.0;
     }
-    let (slide_w, gap) = hero_layout(cw, last + 1);
+    let (slide_w, gap) = hero_layout(hero_w, last + 1);
     let step = slide_w + gap;
-    let max_scroll = (last as f32 * step - (cw - slide_w)).max(0.0);
+    let max_scroll = (last as f32 * step - (hero_w - slide_w)).max(0.0);
     (idx as f32 * step).min(max_scroll)
 }
 
@@ -96,8 +101,8 @@ impl OrbisApp {
                 let cur = self.session.feature_index.min(last);
                 let next = cur.saturating_add_signed(release_steps(d.dx, f32::MAX, HERO_FLIP_PX)).min(last);
                 let clamped = visual_dx(d.dx, cur == 0, cur >= last);
-                let cw = self.layout.content_w;
-                let from_px = clamped + (hero_scroll_x(next, last, cw) - hero_scroll_x(cur, last, cw));
+                let hw = hero_viewport_w(self.layout.content_w, self.layout.main_pad_x, last + 1);
+                let from_px = clamped + (hero_scroll_x(next, last, hw) - hero_scroll_x(cur, last, hw));
                 if next != cur {
                     self.session.feature_index = next;
                     self.persist();
@@ -128,8 +133,8 @@ impl OrbisApp {
         if next == cur {
             return;
         }
-        let cw = self.layout.content_w;
-        let from_px = hero_scroll_x(next, last, cw) - hero_scroll_x(cur, last, cw);
+        let hw = hero_viewport_w(self.layout.content_w, self.layout.main_pad_x, last + 1);
+        let from_px = hero_scroll_x(next, last, hw) - hero_scroll_x(cur, last, hw);
         self.session.feature_index = next;
         self.persist();
         self.push_settle(CarouselKind::Hero, from_px, cur);
@@ -191,10 +196,12 @@ mod tests {
 
     #[test]
     fn hero_peek_layout_leaves_gap_and_aligns_last_slide_to_right_edge() {
+        assert_eq!(hero_viewport_w(964.0, 36.0, 1), 964.0);
+        assert_eq!(hero_viewport_w(964.0, 36.0, 4), 1000.0);
         assert_eq!(hero_layout(1000.0, 1), (1000.0, 0.0));
         let (w, gap) = hero_layout(1000.0, 4);
         assert_eq!(gap, 14.0);
-        assert_eq!(w, 914.0);
+        assert_eq!(w, 826.0);
         assert_eq!(hero_scroll_x(0, 3, 1000.0), 0.0);
         let step = w + gap;
         let last_x = 3.0 * step - hero_scroll_x(3, 3, 1000.0);

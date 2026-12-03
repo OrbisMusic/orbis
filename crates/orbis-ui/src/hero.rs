@@ -1,4 +1,4 @@
-use crate::carousel_drag::{CarouselKind, hero_layout, hero_scroll_x, visual_dx};
+use crate::carousel_drag::{CarouselKind, hero_layout, hero_scroll_x, hero_viewport_w, visual_dx};
 use crate::state::OrbisApp;
 use crate::theme::{Palette, lerp_rgba};
 use actions::render_hero_dots;
@@ -53,6 +53,7 @@ pub fn render_hero(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>) -
     }
     let dots = render_hero_dots(mix_count, idx, p, cx);
     let cw = app.layout.content_w;
+    let hero_w = hero_viewport_w(cw, app.layout.main_pad_x, mix_count);
     let compact = cw < 680.0;
     let hero_h = if compact { 256.0 } else { 292.0 };
     let pad_x = if compact { 22.0 } else { 36.0 };
@@ -64,9 +65,9 @@ pub fn render_hero(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>) -
         30.0
     };
 
-    let (slide_w, gap) = hero_layout(cw, mix_count);
+    let (slide_w, gap) = hero_layout(hero_w, mix_count);
     let step = slide_w + gap;
-    let scroll_x = hero_scroll_x(idx, last, cw);
+    let scroll_x = hero_scroll_x(idx, last, hero_w);
     let held = app.carousel_drag.is_some_and(|d| d.kind == CarouselKind::Hero);
     let drag_dx = visual_dx(app.carousel_dx(CarouselKind::Hero), idx == 0, idx >= last);
     let settle_dur = Duration::from_millis(360);
@@ -100,12 +101,12 @@ pub fn render_hero(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>) -
         track.into_any_element()
     };
 
-    let dots_right = if idx < last && mix_count > 1 { cw - slide_w + 20.0 } else { 22.0 };
+    let dots_right = if idx < last && mix_count > 1 { hero_w - slide_w + 20.0 } else { 22.0 };
 
     div()
         .relative()
-        .w_full()
-        .min_w(p.px(0.0))
+        .w(p.px(hero_w))
+        .flex_shrink_0()
         .min_h(p.px(hero_h))
         .overflow_hidden()
         .on_mouse_down(
