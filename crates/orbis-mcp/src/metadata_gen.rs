@@ -2,6 +2,7 @@ mod album;
 mod artist;
 mod identity;
 mod merge;
+mod online_enrich;
 mod track;
 
 use crate::Error;
@@ -17,6 +18,7 @@ pub use album::{generate_album_bundle, generate_album_tracks};
 pub use artist::{ArtistContext, generate_artist_metadata};
 pub use identity::{AlbumIdentity, Rung, album_track_match, local_track_count, majority_release, rungs};
 pub use merge::apply_online_track;
+pub use online_enrich::{enrich_album_online, enrich_artist_online, enrich_missing_tracks_lyrics};
 use orbis_types::{AiApiProvider, AiEngineConfig, AiEngineMode, AlbumMetadata as AlbumMeta, Credit, TrackMetadata as TrackMeta};
 #[cfg(test)]
 use orbis_types::{AlbumMetadata, CreditRole, MatchConfidence, MetadataCredit, OnlineTrackInfo, Track, TrackMetadata};

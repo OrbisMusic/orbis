@@ -91,6 +91,7 @@ impl OrbisApp {
             skip_ids: if reimport { Vec::new() } else { self.session.removed_tracks.clone() },
         };
         let core = self.audio.handle();
+        let mut enrich = self.session.auto_enrich_on_scan.then(|| crate::metadata_actions::AutoEnrichSession::start(self, cx));
         let toast_id = self.toast_loading(t(loc, "toast.scanning_music"));
         cx.spawn(async move |this, cx| {
             // The library as shown before this scan (the display mirror takes the new tracks after it).
@@ -102,6 +103,18 @@ impl OrbisApp {
                 match core.send(scan.clone()).await {
                     OrbisResponse::Scanned { tracks, done, saved } => {
                         added += tracks.len();
+                        if enrich.is_some() && (!tracks.is_empty() || done) {
+                            let _ = this.update(cx, |app, _cx| {
+                                if let Some(session) = enrich.as_mut()
+                                    && !tracks.is_empty()
+                                {
+                                    session.push_batch(app, &tracks);
+                                }
+                                if done && let Some(session) = enrich.take() {
+                                    session.finish(app);
+                                }
+                            });
+                        }
                         if reimport && !tracks.is_empty() {
                             restored_ids.extend(tracks.into_iter().map(|t| t.id));
                         }
@@ -109,7 +122,12 @@ impl OrbisApp {
                             break saved;
                         }
                     }
-                    _ => break false,
+                    _ => {
+                        if let Some(session) = enrich.take() {
+                            let _ = this.update(cx, |app, _cx| session.finish(app));
+                        }
+                        break false;
+                    }
                 }
                 cx.background_executor().timer(SCAN_POLL).await;
             };

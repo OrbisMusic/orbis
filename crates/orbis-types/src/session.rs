@@ -90,6 +90,13 @@ pub struct PersistedSession {
     /// Backup & cloud sync configuration (secrets are stored in macOS Keychain).
     #[serde(default)]
     pub backup: crate::BackupConfig,
+    /// Automatically fetch metadata and lyrics from free online sources during library scans.
+    #[serde(default = "default_true")]
+    pub auto_enrich_on_scan: bool,
+}
+
+fn default_true() -> bool {
+    true
 }
 
 /// A listen counts as a play once this much of the track was heard.
@@ -161,6 +168,7 @@ impl PersistedSession {
             artist_page_show_artist_col: false,
             album_page_show_album_col: false,
             backup: Default::default(),
+            auto_enrich_on_scan: true,
         }
     }
 }
@@ -169,4 +177,17 @@ impl PersistedSession {
 /// (playlists, likes, history all live in the same blob).
 fn lenient_theme<'de, D: serde::Deserializer<'de>>(d: D) -> std::result::Result<DeckThemeId, D::Error> {
     Ok(serde_json::from_value(serde_json::Value::deserialize(d)?).unwrap_or_default())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::PersistedSession;
+
+    #[test]
+    fn old_session_without_auto_enrich_defaults_to_enabled() {
+        let mut val = serde_json::to_value(PersistedSession::default()).expect("serialize session");
+        val.as_object_mut().expect("object").remove("auto_enrich_on_scan");
+        let parsed: PersistedSession = serde_json::from_value(val).expect("deserialize legacy session");
+        assert!(parsed.auto_enrich_on_scan);
+    }
 }

@@ -61,30 +61,34 @@ pub async fn generate_artist_metadata(cfg: &AiEngineConfig, clis: &[DetectedCli]
         meta.genres = ctx.genres.to_vec();
     }
     if let Some((a, img)) = online {
-        meta.canonical_name = Some(a.name);
-        meta.artist_type = a.artist_type;
-        meta.country = a.country;
-        meta.origin = a.origin;
-        meta.active_from = a.active_from;
-        meta.active_until = a.active_until;
-        if !a.members.is_empty() {
-            meta.members = a.members;
-        }
-        meta.online_genres = a.genres;
-        meta.official_url = a.official_url;
-        meta.musicbrainz_id = Some(a.mb_id);
-        meta.wikidata_id = a.wikidata_id;
-        meta.wiki_extract = a.wiki_extract;
-        meta.wiki_url = a.wiki_url;
-        meta.image_credit = img.as_ref().map(|_| "Wikimedia Commons".to_string());
-        meta.image_path = img.map(|p| p.to_string_lossy().into_owned());
-        meta.online_source = Some("MusicBrainz · Wikidata · Wikipedia".into());
+        apply_online_artist(&mut meta, a, img);
     }
     Ok(meta)
 }
 
+pub(super) fn apply_online_artist(meta: &mut ArtistMetadata, a: crate::metadata_online::OnlineArtist, img: Option<std::path::PathBuf>) {
+    meta.canonical_name = Some(a.name);
+    meta.artist_type = a.artist_type;
+    meta.country = a.country;
+    meta.origin = a.origin;
+    meta.active_from = a.active_from;
+    meta.active_until = a.active_until;
+    if !a.members.is_empty() {
+        meta.members = a.members;
+    }
+    meta.online_genres = a.genres;
+    meta.official_url = a.official_url;
+    meta.musicbrainz_id = Some(a.mb_id);
+    meta.wikidata_id = a.wikidata_id;
+    meta.wiki_extract = a.wiki_extract;
+    meta.wiki_url = a.wiki_url;
+    meta.image_credit = img.as_ref().map(|_| "Wikimedia Commons".to_string());
+    meta.image_path = img.map(|p| p.to_string_lossy().into_owned());
+    meta.online_source = Some("MusicBrainz · Wikidata · Wikipedia".into());
+}
+
 /// Verified catalog artist plus a downloaded portrait.
-async fn online_artist(name: &str, media_dir: &Path) -> Option<(crate::metadata_online::OnlineArtist, Option<std::path::PathBuf>)> {
+pub(super) async fn online_artist(name: &str, media_dir: &Path) -> Option<(crate::metadata_online::OnlineArtist, Option<std::path::PathBuf>)> {
     let a = lookup_artist(name).await?;
     let img = match a.image_url.as_deref() {
         Some(url) => download_image(url, &orbis_types::OrbisPaths::from_root(media_dir).artists).await,

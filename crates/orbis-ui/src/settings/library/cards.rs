@@ -98,9 +98,23 @@ pub(super) fn render_extra_cards(app: &OrbisApp, p: Palette, cx: &mut Context<'_
                 cx,
             ))
         });
+    let auto_enrich_sw = super::super::toggle_switch(
+        "set-auto-enrich",
+        app.session.auto_enrich_on_scan,
+        p,
+        |a, cx| {
+            a.session.auto_enrich_on_scan = !a.session.auto_enrich_on_scan;
+            a.persist();
+            a.invalidate_each([Dirty::settings_page()], cx);
+        },
+        cx,
+    );
     let ident_card = section_card(
         t(loc, "settings.sec.identification"),
-        vec![setting_row(t(loc, "settings.acoustid"), t(loc, "settings.acoustid_desc"), acoustid_controls.into_any_element(), true, p)],
+        vec![
+            setting_row(t(loc, "settings.auto_enrich"), t(loc, "settings.auto_enrich_desc"), auto_enrich_sw, false, p),
+            setting_row(t(loc, "settings.acoustid"), t(loc, "settings.acoustid_desc"), acoustid_controls.into_any_element(), true, p),
+        ],
         p,
     );
 

@@ -86,9 +86,44 @@ pub(super) fn keep_known_lyrics(new: &mut TrackMetadata, old: Option<&TrackMetad
     }
 }
 
+/// Preserves existing AI prose when an online-only enrichment updates catalog fields on a previously AI-profiled album.
+pub(super) fn preserve_ai_album(new: &mut AlbumMetadata, old: Option<&AlbumMetadata>) {
+    let Some(o) = old.filter(|o| !o.review_summary.trim().is_empty() && new.review_summary.trim().is_empty()) else { return };
+    (new.review_summary, new.production_notes) = (o.review_summary.clone(), o.production_notes.clone());
+    if new.cultural_context.is_none() {
+        new.cultural_context.clone_from(&o.cultural_context);
+    }
+    if new.highlights.is_empty() {
+        new.highlights.clone_from(&o.highlights);
+    }
+    if new.similar_artists.is_empty() {
+        new.similar_artists.clone_from(&o.similar_artists);
+    }
+    if new.moods.is_empty() {
+        new.moods.clone_from(&o.moods);
+    }
+    if new.styles.is_empty() {
+        new.styles.clone_from(&o.styles);
+    }
+    new.generated_by.clone_from(&o.generated_by);
+}
+
+/// Preserves existing AI sonic prose when an online-only enrichment updates track catalog fields or lyrics.
+pub(super) fn preserve_ai_track(new: &mut TrackMetadata, old: Option<&TrackMetadata>) {
+    let Some(o) = old.filter(|o| !o.sonic_profile.trim().is_empty() && new.sonic_profile.trim().is_empty()) else { return };
+    (new.sonic_profile, new.liner_notes) = (o.sonic_profile.clone(), o.liner_notes.clone());
+    if new.moods.is_empty() {
+        new.moods.clone_from(&o.moods);
+    }
+    if new.subgenres.is_empty() {
+        new.subgenres.clone_from(&o.subgenres);
+    }
+    new.generated_by.clone_from(&o.generated_by);
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{carry_user_state, keep_known_lyrics, merge_album_rerun, merge_track_rerun, should_replace};
+    use super::{carry_user_state, keep_known_lyrics, merge_album_rerun, merge_track_rerun, preserve_ai_album, preserve_ai_track, should_replace};
     use orbis_types::{AlbumMetadata, MatchConfidence, PinnedRelease, TrackMetadata};
 
     #[test]
@@ -164,5 +199,27 @@ mod tests {
         let mut found = TrackMetadata { lyrics_lrc: Some("[00:01.00] LRCLIB".into()), ..Default::default() };
         keep_known_lyrics(&mut found, Some(&old));
         assert_eq!(found.lyrics_lrc.as_deref(), Some("[00:01.00] LRCLIB"), "new lyrics win");
+    }
+
+    #[test]
+    fn online_enrich_preserves_existing_ai_prose() {
+        let old_album = AlbumMetadata {
+            review_summary: "AI review".into(),
+            production_notes: "Warm tape".into(),
+            moods: vec!["Chill".into()],
+            generated_by: "claude".into(),
+            ..Default::default()
+        };
+        let mut new_album = AlbumMetadata { online_source: Some("iTunes".into()), generated_by: "Online catalog".into(), ..Default::default() };
+        preserve_ai_album(&mut new_album, Some(&old_album));
+        assert_eq!((new_album.review_summary.as_str(), new_album.production_notes.as_str()), ("AI review", "Warm tape"));
+        assert_eq!(new_album.moods, ["Chill"]);
+        assert_eq!(new_album.generated_by, "claude");
+
+        let old_track = TrackMetadata { sonic_profile: "Crisp".into(), liner_notes: "1959".into(), generated_by: "claude".into(), ..Default::default() };
+        let mut new_track = TrackMetadata { online_source: Some("iTunes".into()), generated_by: "Online catalog".into(), ..Default::default() };
+        preserve_ai_track(&mut new_track, Some(&old_track));
+        assert_eq!((new_track.sonic_profile.as_str(), new_track.liner_notes.as_str()), ("Crisp", "1959"));
+        assert_eq!(new_track.generated_by, "claude");
     }
 }

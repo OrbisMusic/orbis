@@ -1,11 +1,13 @@
 mod album_gen;
 mod artist_gen;
+mod auto_enrich;
 mod merge;
 mod release_picker;
 mod renames;
 mod track_gen;
 
 pub use artist_gen::ArtistGenRequest;
+pub(crate) use auto_enrich::AutoEnrichSession;
 
 use orbis_mcp::metadata_online::ReleaseCandidate;
 use orbis_types::{AlbumMetadata, ArtistMetadata, ParsedLyrics, QueryHandle, QueryRequest, TrackMetadata, parse_lrc};
