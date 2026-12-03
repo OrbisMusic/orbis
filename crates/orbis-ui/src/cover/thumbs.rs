@@ -4,9 +4,9 @@ use std::hash::Hash;
 use std::sync::Arc;
 
 /// Crops are held once in RAM (`RenderImage`) and once in the GPU atlas, so real cost is ~2x this.
-const MAX_CROP_BYTES: usize = 64 * 1024 * 1024;
+const MAX_CROP_BYTES: usize = 32 * 1024 * 1024;
 /// Count cap on top of the byte cap: many small crops must not pile up either (1M-track budget).
-pub(super) const THUMB_TEXTURES: usize = 160;
+pub(super) const THUMB_TEXTURES: usize = 96;
 
 /// One window's cover textures, bounded by count and bytes. GPUI keeps decoded sprites in the atlas
 /// forever, and a cached view replays its old sprite without painting, so nothing is released inside
@@ -89,7 +89,7 @@ mod tests {
     }
 
     #[test]
-    fn thumbs_never_hold_more_than_160_after_a_flush() {
+    fn thumbs_never_hold_more_than_cap_after_a_flush() {
         let mut t = filled(THUMB_TEXTURES + 40);
         t.mark();
         let mut released = 0;

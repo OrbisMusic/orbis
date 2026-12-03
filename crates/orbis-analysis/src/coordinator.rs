@@ -7,15 +7,18 @@ use crate::tempo_key::{TEMPO_RATE, TEMPO_SECONDS, tempo_key_chroma};
 use orbis_db::OrbisDb;
 use orbis_decoder::AudioSource;
 use orbis_types::TrackAnalysis;
+use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
-use std::sync::mpsc::{self, Sender};
+use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 const ANALYSIS_RATE: u32 = 44_100;
 const MAX_ANALYSIS_SECONDS: usize = 300;
+const BACKFILL_BATCH: usize = 256;
+const LAUNCH_BACKFILL_DELAY: Duration = Duration::from_secs(5);
 
 /// Streams a file chunk-by-chunk and computes real EBU R128 loudness, 256-band waveform, BPM/key and the
 /// 83-D Orbit features; tempo/key see only the 30 s ending at 120 s (22.05 kHz mono, at most ~5 MB held).
@@ -70,21 +73,76 @@ fn analyze_capped(track_id: &str, path: &Path, max_samples: usize) -> Result<Tra
     })
 }
 
+enum Job {
+    Track(String, PathBuf),
+    Backfill,
+}
+
+fn sleep_interruptible(total: Duration, stop: &AtomicBool) {
+    let deadline = Instant::now() + total;
+    while !stop.load(Ordering::Relaxed) {
+        let rem = deadline.saturating_duration_since(Instant::now());
+        if rem.is_zero() {
+            break;
+        }
+        thread::sleep(rem.min(Duration::from_millis(50)));
+    }
+}
+
+fn next_job(rx: &Receiver<Job>, db: &OrbisDb, cursor: &mut Option<i64>, buf: &mut VecDeque<(String, PathBuf)>) -> Option<(String, PathBuf)> {
+    loop {
+        match rx.try_recv() {
+            Ok(Job::Track(id, path)) => return Some((id, path)),
+            Ok(Job::Backfill) => {
+                if cursor.is_none() {
+                    *cursor = Some(0);
+                }
+            }
+            Err(_) => {
+                if let Some(item) = buf.pop_front() {
+                    return Some(item);
+                }
+                if let Some(after) = *cursor {
+                    match db.pending_analysis_after(crate::EMBEDDING_DIM, after, BACKFILL_BATCH) {
+                        Ok(rows) if !rows.is_empty() => {
+                            *cursor = rows.last().map(|(r, ..)| *r);
+                            buf.extend(rows.into_iter().map(|(_, id, path)| (id, path)));
+                            continue;
+                        }
+                        _ => *cursor = None,
+                    }
+                }
+                match rx.recv() {
+                    Ok(Job::Track(id, path)) => return Some((id, path)),
+                    Ok(Job::Backfill) => {
+                        if cursor.is_none() {
+                            *cursor = Some(0);
+                        }
+                    }
+                    Err(_) => return None,
+                }
+            }
+        }
+    }
+}
+
 /// QoS-throttled background analysis coordinator (`QOS_CLASS_UTILITY` on macOS).
-/// Automatically pauses when real-time DSP headroom drops below `5.0x`.
+/// Automatically pauses when real-time DSP headroom drops below `5.0x` and paces CPU to `25%` of one core.
 pub struct AnalysisCoordinator {
-    tx: Sender<(String, PathBuf)>,
+    tx: Sender<Job>,
     stop: Arc<AtomicBool>,
 }
 
 impl AnalysisCoordinator {
     pub fn start(db: OrbisDb, headroom_bits: Arc<AtomicU32>) -> Self {
-        let (tx, rx) = mpsc::channel::<(String, PathBuf)>();
+        let (tx, rx) = mpsc::channel::<Job>();
         let stop = Arc::new(AtomicBool::new(false));
         let stop_bg = Arc::clone(&stop);
         thread::spawn(move || {
             set_utility_qos();
-            while let Ok((id, path)) = rx.recv() {
+            let mut cursor = None;
+            let mut buf = VecDeque::new();
+            while let Some((id, path)) = next_job(&rx, &db, &mut cursor, &mut buf) {
                 if stop_bg.load(Ordering::Relaxed) {
                     break;
                 }
@@ -94,16 +152,33 @@ impl AnalysisCoordinator {
                     }
                     thread::sleep(Duration::from_millis(50));
                 }
+                if !path.exists() {
+                    continue;
+                }
+                let started = Instant::now();
                 analyze_and_store(&db, &id, &path);
+                sleep_interruptible(orbis_db::scanner::throttle(started.elapsed()), &stop_bg);
             }
         });
         Self { tx, stop }
     }
 
     pub fn enqueue(&self, track_id: String, path: PathBuf) {
-        if self.tx.send((track_id, path)).is_err() {
+        if self.tx.send(Job::Track(track_id, path)).is_err() {
             eprintln!("orbis: analysis thread is gone; not analysing");
         }
+    }
+
+    /// Streams pending tracks from the catalog in small keyset batches after a short launch grace period.
+    pub fn start_backfill(&self) {
+        let tx = self.tx.clone();
+        let stop = Arc::clone(&self.stop);
+        thread::spawn(move || {
+            sleep_interruptible(LAUNCH_BACKFILL_DELAY, &stop);
+            if !stop.load(Ordering::Relaxed) {
+                let _ = tx.send(Job::Backfill);
+            }
+        });
     }
 }
 
@@ -148,84 +223,5 @@ pub fn set_utility_qos() {
 pub fn set_utility_qos() {}
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used)]
-mod tests {
-    #[test]
-    fn undecodable_file_is_marked_failed_not_retried_at_boot() {
-        let dir = std::env::temp_dir().join(format!("orbis-an-fail-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        let bad = dir.join("bad.flac");
-        std::fs::write(&bad, b"not audio at all").unwrap();
-        let db = orbis_db::OrbisDb::open(&dir.join("t.sqlite")).unwrap();
-        let track = orbis_types::Track {
-            id: "b".into(),
-            title: "B".into(),
-            album: "A".into(),
-            artist: "X".into(),
-            genre: String::new(),
-            duration: 1.0,
-            sample_rate: 44_100,
-            bit_depth: 16,
-            format: "FLAC".into(),
-            is_lossy: false,
-            is_dsd: false,
-            wave: Vec::new(),
-            cover_path: None,
-            audio_path: bad.clone(),
-        };
-        db.ingest_batch(vec![orbis_db::IngestTrack {
-            facts: Default::default(),
-            track,
-            label: String::new(),
-            fingerprint_blake3: "fp".into(),
-            curation: orbis_types::CurationState::Standard,
-            credits: Vec::new(),
-            year: None,
-        }])
-        .unwrap();
-        super::analyze_and_store(&db, "b", &bad);
-        assert!(db.settled_analysis_ids(crate::EMBEDDING_DIM).unwrap().contains("b"));
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-
-    #[test]
-    fn waveform_spans_full_track_beyond_loudness_cap() {
-        // 2 s WAV: first second silent, second second loud; loudness cap = 1 s.
-        let wav = std::env::temp_dir().join(format!("orbis-wave-cap-{}.wav", std::process::id()));
-        let frames = 2 * super::ANALYSIS_RATE;
-        let mut b = Vec::new();
-        for chunk in [
-            &b"RIFF"[..],
-            &(36 + frames * 4).to_le_bytes(),
-            b"WAVEfmt ",
-            &16_u32.to_le_bytes(),
-            &1_u16.to_le_bytes(),
-            &2_u16.to_le_bytes(),
-            &super::ANALYSIS_RATE.to_le_bytes(),
-            &(super::ANALYSIS_RATE * 4).to_le_bytes(),
-            &4_u16.to_le_bytes(),
-            &16_u16.to_le_bytes(),
-            b"data",
-            &(frames * 4).to_le_bytes(),
-        ] {
-            b.extend_from_slice(chunk);
-        }
-        for i in 0..frames {
-            let s = if i < super::ANALYSIS_RATE {
-                0
-            } else if i % 50 < 25 {
-                16_000_i16
-            } else {
-                -16_000
-            };
-            b.extend_from_slice(&s.to_le_bytes());
-            b.extend_from_slice(&s.to_le_bytes());
-        }
-        std::fs::write(&wav, b).unwrap();
-        let a = super::analyze_capped("t", &wav, super::ANALYSIS_RATE as usize * 2).unwrap();
-        let _ = std::fs::remove_file(&wav);
-        assert!(a.waveform_256[..120].iter().all(|&v| v < 10), "first half is silence");
-        assert!(a.waveform_256[136..].iter().all(|&v| v > 200), "second half (past the cap) must be drawn");
-    }
-}
+#[path = "coordinator_tests.rs"]
+mod tests;

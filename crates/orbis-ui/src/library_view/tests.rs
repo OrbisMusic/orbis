@@ -97,7 +97,7 @@ fn lru_never_exceeds_64_pages() {
 }
 
 #[test]
-fn track_cache_never_exceeds_5000() {
+fn track_cache_never_exceeds_cap() {
     let mut cache = TrackCache::new(closed());
     let ids: Vec<String> = (0..6_000).map(|i| i.to_string()).collect();
     assert!(cache.queue(&ids[0]));

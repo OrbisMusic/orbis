@@ -47,11 +47,7 @@ impl OrbisCore {
             ingest_into_db(&self.db, &pending);
         }
         let _ = self.search.sync_from_db(&self.db);
-        for (id, path) in self.db.pending_analysis(orbis_analysis::EMBEDDING_DIM).unwrap_or_default() {
-            if path.exists() {
-                self.analyzer.enqueue(id, path);
-            }
-        }
+        self.analyzer.start_backfill();
     }
 
     /// `known`: the incoming tracks the core had ingested before, as the catalog held them (`ingested_by_id`); the

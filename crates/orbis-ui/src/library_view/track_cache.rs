@@ -7,7 +7,7 @@ use std::cell::RefCell;
 use std::collections::HashSet;
 
 /// Rows kept (million-track spec).
-pub const MAX_TRACKS: usize = 5_000;
+pub const MAX_TRACKS: usize = 1_000;
 
 pub struct TrackCache {
     /// Id -> (generation it was read at, row).

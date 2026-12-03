@@ -40,12 +40,15 @@ impl OrbisDb {
         .unwrap_or(false)
     }
 
-    /// `(id, file)` of every catalog track whose analysis is not settled for `dim`-long vectors.
-    pub fn pending_analysis(&self, dim: usize) -> Result<Vec<(String, PathBuf)>> {
+    /// Bounded keyset page of `(rowid, id, file)` for tracks not yet settled for `dim`-long vectors.
+    pub fn pending_analysis_after(&self, dim: usize, after_rowid: i64, limit: usize) -> Result<Vec<(i64, String, PathBuf)>> {
         self.with_reader(|c| {
-            let mut stmt = c.prepare(&format!("SELECT id, audio_path FROM tracks WHERE NOT COALESCE({SETTLED}, 0)"))?;
-            let rows = stmt.query_map(params![ANALYSIS_FAILED, dim as i64], |r| Ok((r.get(0)?, PathBuf::from(r.get::<_, String>(1)?))))?;
-            Ok(rows.flatten().collect())
+            let mut stmt =
+                c.prepare_cached(&format!("SELECT rowid, id, audio_path FROM tracks WHERE rowid > ?3 AND NOT COALESCE({SETTLED}, 0) ORDER BY rowid LIMIT ?4"))?;
+            let rows = stmt.query_map(params![ANALYSIS_FAILED, dim as i64, after_rowid, limit as i64], |r| {
+                Ok((r.get(0)?, r.get(1)?, PathBuf::from(r.get::<_, String>(2)?)))
+            })?;
+            Ok(rows.collect::<rusqlite::Result<_>>()?)
         })
     }
 
@@ -114,7 +117,13 @@ mod tests {
         assert_eq!(ids(db.ingested_tracks(&["a".into(), "b".into()]).unwrap()), ["b"], "only rows the core ingested");
 
         assert_eq!(db.library_volumes().unwrap(), ["/Volumes/Ext", "/Volumes/Nas"].map(std::path::PathBuf::from));
-        assert_eq!(db.pending_analysis(83).unwrap().len(), 3, "nothing analysed yet");
+        db.mark_analysis_failed("b").unwrap();
+        let page1 = db.pending_analysis_after(83, 0, 1).unwrap();
+        assert_eq!(page1.len(), 1);
+        let page2 = db.pending_analysis_after(83, page1[0].0, 10).unwrap();
+        let got: Vec<&str> = page1.iter().chain(&page2).map(|(_, id, _)| id.as_str()).collect();
+        assert_eq!(got, ["a", "c"], "paginates by rowid and skips settled rows");
+        assert!(db.pending_analysis_after(83, page2.last().unwrap().0, 10).unwrap().is_empty());
         assert!(db.has_scanned_track("a"));
         assert!(!db.has_scanned_track("nope"));
 
