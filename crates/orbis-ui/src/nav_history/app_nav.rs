@@ -61,20 +61,20 @@ impl OrbisApp {
         match &loc.nav {
             ActiveNav::Albums => {
                 self.selected_album = d;
-                if loc.detail.is_none() && has_focus {
+                if loc.detail.is_none() {
                     self.album_focus_format = loc.focus.format.clone();
                     self.album_focus_genre = loc.focus.genre.clone();
                     self.album_min_rating = loc.focus.min_rating;
-                    self.album_focus_open = true;
+                    self.album_focus_open = has_focus;
                 }
             }
             ActiveNav::Artists => {
                 self.artists_view.selected_artist = d;
-                if loc.detail.is_none() && has_focus {
+                if loc.detail.is_none() {
                     self.artists_view.focus_format = loc.focus.format.clone();
                     self.artists_view.focus_genre = loc.focus.genre.clone();
                     self.artists_view.min_rating = loc.focus.min_rating;
-                    self.artists_view.focus_open = true;
+                    self.artists_view.focus_open = has_focus;
                 }
             }
             ActiveNav::Genres => {
@@ -83,16 +83,16 @@ impl OrbisApp {
             }
             ActiveNav::Composers => {
                 self.composers_view.selected = d;
-                if loc.detail.is_none() && has_focus {
+                if loc.detail.is_none() {
                     self.composers_view.focus_lossless = loc.focus.lossless;
                     self.composers_view.focus_hires = loc.focus.hires;
-                    self.composers_view.focus_open = true;
+                    self.composers_view.focus_open = has_focus;
                 }
             }
-            ActiveNav::Compositions if has_focus => {
+            ActiveNav::Compositions => {
                 self.compositions_view.focus_lossless = loc.focus.lossless;
                 self.compositions_view.focus_hires = loc.focus.hires;
-                self.compositions_view.focus_open = true;
+                self.compositions_view.focus_open = has_focus;
             }
             ActiveNav::Tags => {
                 self.user_tags_view.adding_tracks = false;
@@ -104,12 +104,10 @@ impl OrbisApp {
             ActiveNav::Tracks => {
                 self.tracks_view.selected_track = None;
                 self.tracks_view.detail_return_nav = None;
-                if has_focus {
-                    self.tracks_view.focus_format = loc.focus.format.clone();
-                    self.tracks_view.focus_genre = loc.focus.genre.clone();
-                    self.tracks_view.min_rating = loc.focus.min_rating;
-                    self.tracks_view.focus_open = true;
-                }
+                self.tracks_view.focus_format = loc.focus.format.clone();
+                self.tracks_view.focus_genre = loc.focus.genre.clone();
+                self.tracks_view.min_rating = loc.focus.min_rating;
+                self.tracks_view.focus_open = has_focus;
             }
             _ => {}
         }

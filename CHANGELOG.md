@@ -3,6 +3,18 @@
 All notable changes to Orbis Music are documented in this file.
 Update the top version heading here (`## [X.Y.Z] - YYYY-MM-DD`) to update the version across the app, CLI, macOS bundle, and update checker automatically.
 
+## [0.9.18] - 2026-12-03
+
+### Added
+- **Unified Focus Panel (`orbis-ui`)**: Consolidated Focus filtering across `Tracks`, `Albums`, `Artists`, `Composers`, and `Compositions` into a shared `FocusPanel` component (`FocusKind::Full` and `FocusKind::Classical`) with consistent facet chips, quick clear (`x`), and inline bookmark toggle.
+- **SQL Focus Filters (`orbis-types`, `orbis-db`)**: Added `focus_format`, `focus_genre`, and `min_rating` to `AlbumQuery` and `ArtistQuery`, powered by shared `push_track_focus` SQL filtering in `orbis-db`.
+- **Focus Bookmarks (`orbis-ui`)**: Added `NavFocus` query encoding/decoding to `NavLocation` routes so saving and reopening a library page bookmark preserves and restores active Focus filters.
+- **Topbar Facet Lens Button**: Added a `compass` button next to the Bookmark button in the titlebar to open the `FacetLens` / Orbit Radio modal directly.
+
+### Fixed
+- **Grid Layout under Focus (`orbis-ui`)**: Fixed `Albums` card aspect ratio shrinking and `Artists` avatar overlap when `FocusPanel` is open by enforcing `w_full()` / `flex_shrink_0()` on panel/grid rows and clamping artist avatar size to scaled column width.
+- **Home Hero Carousel (`orbis-ui`)**: Removed invalid `.items_stretch()` call in `hero.rs`.
+
 ## [0.9.17] - 2026-12-03
 
 ### Fixed

@@ -185,8 +185,6 @@ pub struct OrbisApp {
     /// Hover-open sort dropdown (its id) and whether the pointer is still over its button or list.
     pub open_select: Option<&'static str>,
     pub select_hot: bool,
-    pub focus_anim_seq: u64,
-    pub focus_closing: Option<&'static str>,
     pub output_picker: OutputPickerState,
     pub vol_ui: crate::volume_morph::VolumeMorph,
     pub rating_hover: Option<(String, u8)>,

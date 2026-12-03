@@ -66,28 +66,16 @@ pub fn render_hero(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>) -
     };
 
     let (slide_w, gap) = hero_layout(hero_w, mix_count);
-    let step = slide_w + gap;
     let scroll_x = hero_scroll_x(idx, last, hero_w);
     let held = app.carousel_drag.is_some_and(|d| d.kind == CarouselKind::Hero);
     let drag_dx = visual_dx(app.carousel_dx(CarouselKind::Hero), idx == 0, idx >= last);
     let settle_dur = Duration::from_millis(360);
     let settle = (!held).then(|| app.active_settle(CarouselKind::Hero, settle_dur)).flatten();
 
-    let (min_slide, max_slide) = if let Some(s) = settle {
-        (idx.min(s.from_idx).saturating_sub(1), (idx.max(s.from_idx) + 1).min(last))
-    } else {
-        (idx.saturating_sub(1), (idx + 1).min(last))
-    };
-
-    let mut track = div().relative().w_full().min_h(p.px(hero_h));
-    for (s_idx, &mix_idx) in picks.iter().enumerate().take(max_slide + 1).skip(min_slide) {
-        let x = s_idx as f32 * step - scroll_x;
+    let mut track = div().relative().flex().flex_row().flex_shrink_0().gap(p.px(gap)).ml(p.px(-scroll_x)).min_h(p.px(hero_h));
+    for (s_idx, &mix_idx) in picks.iter().enumerate() {
         let card = render_hero_slide(app, s_idx, mix_idx, compact, hero_h, pad_x, title_sz, p, cx);
-        if s_idx == idx {
-            track = track.child(div().relative().w(p.px(slide_w)).left(p.px(x)).child(card));
-        } else {
-            track = track.child(div().absolute().top_0().bottom_0().w(p.px(slide_w)).left(p.px(x)).child(card));
-        }
+        track = track.child(div().w(p.px(slide_w)).flex_shrink_0().child(card));
     }
     let track = if held {
         track.left(p.px(drag_dx)).into_any_element()

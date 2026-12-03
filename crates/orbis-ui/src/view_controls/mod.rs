@@ -2,7 +2,7 @@ mod focus_panel;
 mod hero_panel;
 mod sort_select;
 
-pub use focus_panel::{FocusHandlers, FocusSpec, render_focus_panel};
+pub use focus_panel::{FocusKind, render_focus_panel};
 pub use hero_panel::{PASTEL_INK, PASTEL_TONES, render_empty_hero_panel, render_hero_btn, render_hero_tab_pill};
 pub use sort_select::render_sort_select;
 

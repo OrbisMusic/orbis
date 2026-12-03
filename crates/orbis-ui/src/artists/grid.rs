@@ -29,38 +29,50 @@ pub(super) fn render_artists_grid_body(app: &OrbisApp, fav_on: bool, p: Palette,
             .gap(p.px(10.0))
             .child(icon_svg("users", 30.0 * p.m.zoom, p.muted))
             .child(div().text_size(p.text(14.2)).font_weight(FontWeight::MEDIUM).text_color(p.subtle).child(t(loc, "artists.empty")))
-            .when(fav_on || !app.artists_view.filter.is_empty(), |el| {
-                el.child(
-                    div()
-                        .id("artists-reset-filters")
-                        .mt(p.px(4.0))
-                        .h(p.px(32.0))
-                        .px(p.px(14.0))
-                        .rounded(p.r(999.0))
-                        .bg(p.active_glass)
-                        .border(p.bw())
-                        .border_color(p.badge_border)
-                        .flex()
-                        .items_center()
-                        .cursor_pointer()
-                        .hover(|s| s.border_color(p.accent))
-                        .text_size(p.text(12.4))
-                        .font_weight(FontWeight::MEDIUM)
-                        .text_color(p.accent)
-                        .child(t(loc, "albums.clear_filters"))
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.artists_view.fav_only = false;
-                            this.artists_view.clear_filter();
-                            this.invalidate(crate::region_views::Dirty::stage_page(), cx);
-                        })),
-                )
-            })
+            .when(
+                fav_on
+                    || !app.artists_view.filter.is_empty()
+                    || app.artists_view.focus_format.is_some()
+                    || app.artists_view.focus_genre.is_some()
+                    || app.artists_view.min_rating > 0,
+                |el| {
+                    el.child(
+                        div()
+                            .id("artists-reset-filters")
+                            .mt(p.px(4.0))
+                            .h(p.px(32.0))
+                            .px(p.px(14.0))
+                            .rounded(p.r(999.0))
+                            .bg(p.active_glass)
+                            .border(p.bw())
+                            .border_color(p.badge_border)
+                            .flex()
+                            .items_center()
+                            .cursor_pointer()
+                            .hover(|s| s.border_color(p.accent))
+                            .text_size(p.text(12.4))
+                            .font_weight(FontWeight::MEDIUM)
+                            .text_color(p.accent)
+                            .child(t(loc, "albums.clear_filters"))
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.artists_view.fav_only = false;
+                                this.artists_view.focus_format = None;
+                                this.artists_view.focus_genre = None;
+                                this.artists_view.min_rating = 0;
+                                this.artists_view.clear_filter();
+                                this.invalidate(crate::region_views::Dirty::stage_page(), cx);
+                            })),
+                    )
+                },
+            )
             .into_any_element();
     }
 
     let cols = app.layout.artist_cols().max(1);
     let gap = if app.layout.content_w < 640.0 { 16.0 } else { 24.0 };
-    let avatar_sz = app.layout.artist_avatar_sz(cols, gap);
+    let zoom = p.m.zoom.max(0.5);
+    let max_col = ((app.layout.content_w / zoom) - gap * (cols.saturating_sub(1) as f32)) / cols as f32;
+    let avatar_sz = app.layout.artist_avatar_sz(cols, gap).min(max_col.max(72.0));
     let count = usize::try_from(src.total().unwrap_or(0)).unwrap_or(usize::MAX);
     let row_count = count.div_ceil(cols);
     let cur_artist = app.current_track().map(|t| artist_key(&t.artist)).unwrap_or_default();

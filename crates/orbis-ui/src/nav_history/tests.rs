@@ -97,6 +97,19 @@ fn routes_round_trip() {
     assert_eq!(NavLocation::parse("nope"), None);
     assert_eq!(NavLocation::parse("playlist"), None);
     assert_eq!(NavLocation::parse("mix"), None);
+
+    let focused = NavLocation {
+        nav: ActiveNav::Tracks,
+        detail: None,
+        focus: NavFocus { format: Some("FLAC".into()), genre: Some("Pop / Rock".into()), min_rating: 4, lossless: false, hires: false },
+    };
+    assert_eq!(NavLocation::parse(&focused.route()), Some(focused));
+
+    let classical = NavLocation { nav: ActiveNav::Composers, detail: None, focus: NavFocus { lossless: true, hires: true, ..Default::default() } };
+    assert_eq!(NavLocation::parse(&classical.route()), Some(classical));
+
+    let q_detail = NavLocation { nav: ActiveNav::Albums, detail: Some("What's Going On?".into()), focus: NavFocus::default() };
+    assert_eq!(NavLocation::parse(&q_detail.route()), Some(q_detail));
 }
 
 #[test]

@@ -17,7 +17,7 @@ use crate::library_view::after_render;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
 use crate::tracks::page_rows::{row_range, windowed_rows};
-use crate::view_controls::{FocusHandlers, FocusSpec, render_focus_fav_controls, render_focus_panel, render_play_shuffle_pill};
+use crate::view_controls::{FocusKind, render_focus_fav_controls, render_focus_panel, render_play_shuffle_pill};
 use empty::render_empty_works;
 use gpui::{AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement, Styled, div};
 use open_work::open_work;
@@ -180,7 +180,7 @@ pub fn render_compositions_page(app: &OrbisApp, p: Palette, cx: &mut Context<'_,
                                 st.fav_only,
                                 p,
                                 loc,
-                                |a, cx| a.toggle_focus("compo", a.compositions_view.focus_open, |app, v| app.compositions_view.focus_open = v, cx),
+                                |a, _| a.compositions_view.focus_open = !a.compositions_view.focus_open,
                                 |a| a.compositions_view.fav_only = !a.compositions_view.fav_only,
                                 cx,
                             ))
@@ -200,21 +200,14 @@ pub fn render_compositions_page(app: &OrbisApp, p: Palette, cx: &mut Context<'_,
         )
         .children(render_focus_panel(
             app,
-            FocusSpec {
-                id_prefix: "compo",
-                open: st.focus_open,
-                format: None,
-                genre: None,
-                min_rating: 0,
-                classical: Some((st.focus_lossless, st.focus_hires)),
-            },
-            FocusHandlers {
-                set_format: |_, _| {},
-                set_genre: |_, _| {},
-                set_rating: |_, _| {},
-                toggle_lossless: Some(|a| a.compositions_view.focus_lossless = !a.compositions_view.focus_lossless),
-                toggle_hires: Some(|a| a.compositions_view.focus_hires = !a.compositions_view.focus_hires),
-                clear_all: |a| {
+            "compo",
+            st.focus_open,
+            FocusKind::Classical {
+                lossless: st.focus_lossless,
+                hires: st.focus_hires,
+                toggle_lossless: |a| a.compositions_view.focus_lossless = !a.compositions_view.focus_lossless,
+                toggle_hires: |a| a.compositions_view.focus_hires = !a.compositions_view.focus_hires,
+                clear: |a| {
                     a.compositions_view.focus_lossless = false;
                     a.compositions_view.focus_hires = false;
                 },

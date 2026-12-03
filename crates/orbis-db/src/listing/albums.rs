@@ -144,4 +144,38 @@ mod tests {
         drop(raw);
         let _ = std::fs::remove_dir_all(&dir);
     }
+
+    #[test]
+    fn album_focus_filters_format_genre_and_rating() {
+        let dir = std::env::temp_dir().join(format!("orbis-album-focus-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let (db, _store, raw) = crate::testing::open(&dir, "db.sqlite");
+        let tracks: Vec<orbis_types::Track> = (0..4)
+            .map(|i| orbis_types::Track {
+                id: format!("local-f{i}"),
+                title: format!("T {i}"),
+                artist: "A".into(),
+                album: format!("Al {i}"),
+                genre: if i < 2 { "Jazz".into() } else { "Rock".into() },
+                duration: 60.0,
+                sample_rate: if i == 0 { 96_000 } else { 44_100 },
+                bit_depth: if i == 0 { 24 } else { 16 },
+                format: if i == 3 { "MP3".into() } else { "FLAC".into() },
+                is_lossy: i == 3,
+                is_dsd: false,
+                wave: Vec::new(),
+                cover_path: None,
+                audio_path: format!("/m/{i}.flac").into(),
+            })
+            .collect();
+        db.store(orbis_types::StoreWrite::UserTracks(tracks.clone())).unwrap();
+        db.sync_display(std::sync::Arc::new(tracks)).unwrap();
+        let key: String = raw.query_row("SELECT album_key FROM tracks WHERE id = 'local-f0'", [], |r| r.get(0)).unwrap();
+        raw.execute("INSERT INTO ratings (key, value) VALUES (?1, 5)", [format!("al:{key}")]).unwrap();
+        assert_eq!(super::count(&raw, &AlbumQuery { focus_format: Some("hires".into()), ..Default::default() }).unwrap(), 1);
+        assert_eq!(super::count(&raw, &AlbumQuery { focus_genre: Some("jazz".into()), ..Default::default() }).unwrap(), 2);
+        assert_eq!(super::count(&raw, &AlbumQuery { min_rating: 4, ..Default::default() }).unwrap(), 1);
+        drop(raw);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

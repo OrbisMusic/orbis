@@ -163,8 +163,6 @@ impl OrbisApp {
             avatar_submenu: None,
             open_select: None,
             select_hot: false,
-            focus_anim_seq: 0,
-            focus_closing: None,
             output_picker: OutputPickerState::default(),
             vol_ui: Default::default(),
             rating_hover: None,

@@ -149,3 +149,16 @@ fn artist_pages_group_off_the_covering_index() {
         }
     }
 }
+
+#[test]
+fn artist_focus_filters_format_genre_and_rating() {
+    let l = lib("focus");
+    let raw = crate::writer_ops::open_rw_connection(&l.dir.join("db.sqlite")).unwrap();
+    let q_lossless = ArtistQuery { focus_format: Some("lossless".into()), ..Default::default() };
+    let q_rating = ArtistQuery { min_rating: 4, ..Default::default() };
+    let all_n = super::count(&raw, &ArtistQuery::default()).unwrap();
+    assert!(all_n >= 1);
+    assert!(super::count(&raw, &q_lossless).unwrap() <= all_n);
+    assert_eq!(super::count(&raw, &q_rating).unwrap(), cards(&l, &q_rating).len() as u64);
+    assert_eq!(super::count(&raw, &ArtistQuery { focus_genre: Some("no-such-genre".into()), ..Default::default() }).unwrap(), 0);
+}

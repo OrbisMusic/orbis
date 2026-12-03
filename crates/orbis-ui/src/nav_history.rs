@@ -62,8 +62,8 @@ impl NavLocation {
 
     pub fn parse(route: &str) -> Option<Self> {
         let (base, focus) = match route.split_once('?') {
-            Some((b, qs)) => (b, NavFocus::from_query(qs)),
-            None => (route, NavFocus::default()),
+            Some((b, qs)) if matches!(b, "tracks" | "albums" | "artists" | "composers" | "compositions") => (b, NavFocus::from_query(qs)),
+            _ => (route, NavFocus::default()),
         };
         let (slug, detail) = match base.split_once('/') {
             Some((s, d)) if !d.is_empty() => (s, Some(d.to_string())),

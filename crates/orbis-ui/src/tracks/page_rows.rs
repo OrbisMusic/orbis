@@ -35,6 +35,7 @@ pub fn windowed_rows(win: &RowWindow, count: usize, row_h: Pixels, mut row: impl
     div()
         .relative()
         .w_full()
+        .flex_shrink_0()
         .flex()
         .flex_col()
         .child(

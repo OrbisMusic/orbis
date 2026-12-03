@@ -20,7 +20,7 @@ use crate::i18n::{t, tf};
 use crate::library_view::after_render;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
-use crate::view_controls::{FocusHandlers, FocusSpec, render_focus_fav_controls, render_focus_panel, render_play_shuffle_pill, render_sort_select};
+use crate::view_controls::{FocusKind, render_focus_fav_controls, render_focus_panel, render_play_shuffle_pill, render_sort_select};
 use gpui::{AnyElement, Context, FontWeight, ParentElement, Styled, div, prelude::*};
 use orbis_types::QueueFill;
 
@@ -115,9 +115,9 @@ pub fn render_artists_page(app: &OrbisApp, p: Palette, cx: &mut Context<'_, Orbi
                 fav_on,
                 p,
                 loc,
-                |a, cx| {
+                |a, _| {
                     a.artists_view.filter_active = false;
-                    a.toggle_focus("artists", a.artists_view.focus_open, |app, v| app.artists_view.focus_open = v, cx);
+                    a.artists_view.focus_open = !a.artists_view.focus_open;
                 },
                 |a| a.artists_view.fav_only = !a.artists_view.fav_only,
                 cx,
@@ -161,21 +161,16 @@ pub fn render_artists_page(app: &OrbisApp, p: Palette, cx: &mut Context<'_, Orbi
         )
         .children(render_focus_panel(
             app,
-            FocusSpec {
-                id_prefix: "artists",
-                open: v.focus_open,
+            "artists",
+            v.focus_open,
+            FocusKind::Full {
                 format: v.focus_format.clone(),
                 genre: v.focus_genre.clone(),
                 min_rating: v.min_rating,
-                classical: None,
-            },
-            FocusHandlers {
                 set_format: |a, val| a.artists_view.focus_format = val,
                 set_genre: |a, val| a.artists_view.focus_genre = val,
                 set_rating: |a, val| a.artists_view.min_rating = val,
-                toggle_lossless: None,
-                toggle_hires: None,
-                clear_all: |a| {
+                clear: |a| {
                     a.artists_view.focus_format = None;
                     a.artists_view.focus_genre = None;
                     a.artists_view.min_rating = 0;

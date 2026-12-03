@@ -7,9 +7,9 @@ use crate::library_view::after_render;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
 use crate::tracks::page_rows::{row_range, windowed_rows};
-use crate::view_controls::{FocusHandlers, FocusSpec, render_focus_fav_controls, render_focus_panel, render_play_shuffle_pill, render_sort_select};
+use crate::view_controls::{render_focus_fav_controls, render_play_shuffle_pill, render_sort_select};
 use gpui::{AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement, Styled, div, prelude::*};
-use grid_card::render_grid_card;
+use grid_card::{render_albums_focus, render_grid_card};
 use orbis_types::QueueFill;
 use orbis_types::library_query::{AlbumQuery, Listing};
 
@@ -90,9 +90,9 @@ pub fn render_albums_page(app: &OrbisApp, p: Palette, cx: &mut Context<'_, Orbis
                 fav,
                 p,
                 loc,
-                |a, cx| {
+                |a, _| {
                     a.album_filter_active = false;
-                    a.toggle_focus("albums", a.album_focus_open, |app, v| app.album_focus_open = v, cx);
+                    a.album_focus_open = !a.album_focus_open;
                 },
                 |a| a.album_fav_only = !a.album_fav_only,
                 cx,
@@ -145,7 +145,7 @@ pub fn render_albums_page(app: &OrbisApp, p: Palette, cx: &mut Context<'_, Orbis
             .gap(p.px(10.0))
             .child(icon_svg("disc-3", 30.0 * p.m.zoom, p.muted))
             .child(div().text_size(p.text(14.2)).font_weight(FontWeight::MEDIUM).text_color(p.subtle).child(t(loc, "albums.empty")))
-            .when(app.album_fav_only || !app.album_filter.is_empty(), |el| {
+            .when(filtered, |el| {
                 el.child(
                     div()
                         .id("albums-reset-filters")
@@ -166,6 +166,9 @@ pub fn render_albums_page(app: &OrbisApp, p: Palette, cx: &mut Context<'_, Orbis
                         .child(t(loc, "albums.clear_filters"))
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.album_fav_only = false;
+                            this.album_focus_format = None;
+                            this.album_focus_genre = None;
+                            this.album_min_rating = 0;
                             this.album_filter.clear();
                             this.album_filter_active = false;
                             this.invalidate(crate::region_views::Dirty::Local(crate::render_counters::ViewKey::Slot(orbis_deck::NativeSlot::Albums)), cx);
@@ -187,7 +190,7 @@ pub fn render_albums_page(app: &OrbisApp, p: Palette, cx: &mut Context<'_, Orbis
                 })
                 .collect();
             row_cards.resize_with(cols, || div().flex_1().min_w(p.px(0.0)).into_any_element());
-            div().w_full().h(row_h).flex().gap(p.px(gap)).children(row_cards).into_any_element()
+            div().w_full().flex_shrink_0().h(row_h).flex().gap(p.px(gap)).children(row_cards).into_any_element()
         })
         .pb(p.px(36.0))
         .into_any_element()
@@ -227,31 +230,7 @@ pub fn render_albums_page(app: &OrbisApp, p: Palette, cx: &mut Context<'_, Orbis
                 )
                 .child(play_actions),
         )
-        .children(render_focus_panel(
-            app,
-            FocusSpec {
-                id_prefix: "albums",
-                open: app.album_focus_open,
-                format: app.album_focus_format.clone(),
-                genre: app.album_focus_genre.clone(),
-                min_rating: app.album_min_rating,
-                classical: None,
-            },
-            FocusHandlers {
-                set_format: |a, v| a.album_focus_format = v,
-                set_genre: |a, v| a.album_focus_genre = v,
-                set_rating: |a, v| a.album_min_rating = v,
-                toggle_lossless: None,
-                toggle_hires: None,
-                clear_all: |a| {
-                    a.album_focus_format = None;
-                    a.album_focus_genre = None;
-                    a.album_min_rating = 0;
-                },
-            },
-            p,
-            cx,
-        ))
+        .children(render_albums_focus(app, p, cx))
         .child(grid_body)
         .into_any_element()
 }
