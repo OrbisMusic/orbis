@@ -1,4 +1,5 @@
-use super::{InspectorFocus, OnlineSourceFilter};
+use super::InspectorFocus;
+use super::phase2_state::OnlineSourceFilter;
 use crate::i18n::t;
 use crate::region_views::Dirty;
 use crate::render_counters::LayerKind;

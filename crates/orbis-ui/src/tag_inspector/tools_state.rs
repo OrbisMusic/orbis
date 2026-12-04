@@ -118,55 +118,19 @@ impl ToolsState {
             .iter()
             .take(5)
             .map(|s| {
-                let stem = s.file_name.rsplit_once('.').map_or(s.file_name.as_str(), |(a, _)| a);
-                let parsed = match_leaf_preview(stem, leaf_pat);
+                let stem = s.filename.rsplit_once('.').map_or(s.filename.as_str(), |(a, _)| a);
+                let parsed: Vec<_> = orbis_types::extract_pattern_vars(stem, leaf_pat)
+                    .unwrap_or_default()
+                    .into_iter()
+                    .filter(|(k, _)| !k.eq_ignore_ascii_case("dummy"))
+                    .collect();
                 let summary = if parsed.is_empty() {
                     "—".to_string()
                 } else {
-                    parsed.into_iter().map(|(k, v)| format!("{k}={v}")).collect::<Vec<_>>().join(" · ")
+                    parsed.into_iter().map(|(k, v)| format!("{k}={}", v.trim())).collect::<Vec<_>>().join(" · ")
                 };
-                (s.file_name.clone(), summary)
+                (s.filename.clone(), summary)
             })
             .collect()
-    }
-}
-
-fn match_leaf_preview<'a>(input: &'a str, pat: &'a str) -> Vec<(&'a str, &'a str)> {
-    let mut toks = Vec::new();
-    let mut rem = pat;
-    while let Some(s) = rem.find('%') {
-        if s > 0 {
-            toks.push((false, &rem[..s]));
-        }
-        let after = &rem[s + 1..];
-        let Some(e) = after.find('%') else {
-            return Vec::new();
-        };
-        toks.push((true, &after[..e]));
-        rem = &after[e + 1..];
-    }
-    if !rem.is_empty() {
-        toks.push((false, rem));
-    }
-    eval_preview_toks(input, &toks).unwrap_or_default()
-}
-
-fn eval_preview_toks<'a>(input: &'a str, toks: &[(bool, &'a str)]) -> Option<Vec<(&'a str, &'a str)>> {
-    match toks.split_first() {
-        None => input.is_empty().then(Vec::new),
-        Some(((false, lit), rest)) => input.strip_prefix(lit).and_then(|tail| eval_preview_toks(tail, rest)),
-        Some(((true, name), [])) => Some((!name.eq_ignore_ascii_case("dummy")).then(|| vec![(*name, input.trim())]).unwrap_or_default()),
-        Some(((true, name), [(false, delim), ..])) => {
-            for (i, _) in input.match_indices(delim) {
-                if let Some(mut tail) = eval_preview_toks(&input[i..], &toks[1..]) {
-                    if !name.eq_ignore_ascii_case("dummy") {
-                        tail.insert(0, (*name, input[..i].trim()));
-                    }
-                    return Some(tail);
-                }
-            }
-            None
-        }
-        _ => None,
     }
 }

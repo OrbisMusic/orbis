@@ -7,7 +7,7 @@ use crate::state::OrbisApp;
 use crate::theme::Palette;
 use gpui::{AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement, Styled, div, prelude::*};
 
-pub(super) fn render_drawer_header(st: &TagInspectorState, loc: crate::i18n::Locale, p: Palette, cx: &mut Context<'_, OrbisApp>) -> gpui::Div {
+pub(super) fn render_drawer_header(st: &TagInspectorState, loc: orbis_types::LocaleId, p: Palette, cx: &mut Context<'_, OrbisApp>) -> gpui::Div {
     let count_badge = st.summary.as_ref().map(|s| {
         let mut msg = tf(loc, "modal.tracks_count", &[("n", &s.track_count.to_string())]);
         if !s.readonly_reasons.is_empty() {
@@ -45,7 +45,7 @@ pub(super) fn render_drawer_header(st: &TagInspectorState, loc: crate::i18n::Loc
         })))
 }
 
-pub(super) fn render_drawer_banners(st: &TagInspectorState, loc: crate::i18n::Locale, p: Palette, cx: &mut Context<'_, OrbisApp>) -> Vec<AnyElement> {
+pub(super) fn render_drawer_banners(st: &TagInspectorState, loc: orbis_types::LocaleId, p: Palette, cx: &mut Context<'_, OrbisApp>) -> Vec<AnyElement> {
     let mut out = Vec::new();
     if let Some((samp, tot)) = st.summary.as_ref().and_then(|s| s.sampled_files) {
         out.push(
@@ -128,7 +128,7 @@ pub(super) fn render_drawer_banners(st: &TagInspectorState, loc: crate::i18n::Lo
     out
 }
 
-pub(super) fn render_drawer_footer(st: &TagInspectorState, can_preview: bool, can_apply: bool, loc: crate::i18n::Locale, p: Palette, cx: &mut Context<'_, OrbisApp>) -> gpui::Div {
+pub(super) fn render_drawer_footer(st: &TagInspectorState, can_preview: bool, can_apply: bool, loc: orbis_types::LocaleId, p: Palette, cx: &mut Context<'_, OrbisApp>) -> gpui::Div {
     let show_apply = !matches!(st.tab, InspectorTab::Online);
     div()
         .px(p.px(16.0))
@@ -175,7 +175,7 @@ fn hdr_icon(id: &'static str, ico: &'static str, active: bool, p: Palette) -> gp
     div().id(id).size(p.px(26.0)).rounded(p.r(999.0)).flex().items_center().justify_center().cursor_pointer().hover(|s| s.bg(p.active_glass)).child(icon_svg(ico, 14.0 * p.m.zoom, if active { p.accent } else { p.muted }))
 }
 
-pub(super) fn render_preview_diffs(st: &TagInspectorState, loc: crate::i18n::Locale, p: Palette) -> Option<AnyElement> {
+pub(super) fn render_preview_diffs(st: &TagInspectorState, loc: orbis_types::LocaleId, p: Palette) -> Option<AnyElement> {
     let prev = st.preview.as_ref()?;
     Some(
         div()

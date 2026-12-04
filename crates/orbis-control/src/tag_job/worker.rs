@@ -152,7 +152,7 @@ pub(super) fn run_undo_job(job_id: u64, db: OrbisDb, recent: Arc<Mutex<RecentTag
             } else {
                 TagPlan::Form(build_revert_form(&op.prev_fields))
             };
-            match execute_plan_one(&tr, &revert) {
+            match execute_plan_one(&tr, &revert, &mut AutoNumberCtx::default()) {
                 Ok(out) => {
                     record_recent(&recent, &tr.audio_path, out.post_stamp);
                     if let Some(st) = out.post_stamp.map(stamp_pair) {

@@ -1,17 +1,18 @@
-use super::InspectorFocus;
+use super::{InspectorFocus, InspectorTab};
 use crate::assets::icon_svg;
 use crate::i18n::{t, tf};
 use crate::region_views::Dirty;
 use crate::render_counters::LayerKind;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
-use gpui::{AnyElement, Context, FontWeight, InteractiveElement, ParentElement, StatefulInteractiveElement, Styled, div, prelude::*};
-use orbis_types::{CoverSummary, TagFieldId};
+use gpui::{AnyElement, Context, FontWeight, InteractiveElement, ObjectFit, ParentElement, StatefulInteractiveElement, Styled, div, img, prelude::*};
+use orbis_types::{CoverEdit, CoverSummary, TagFieldId};
+use std::sync::Arc;
 
 pub(super) fn render_tags_tab(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let st = &app.engine_ui.tag_inspector;
     let loc = app.session.locale;
-    let cover_card = st.summary.as_ref().map(|s| render_cover_bar(&s.cover, loc, p));
+    let cover_card = st.summary.as_ref().map(|s| render_cover_bar(st, &s.cover, loc, p, cx));
 
     let single_fields = [
         (TagFieldId::Title, "tags.field_title"),
@@ -80,27 +81,70 @@ pub(super) fn render_tags_tab(app: &OrbisApp, p: Palette, cx: &mut Context<'_, O
         .into_any_element()
 }
 
-fn render_cover_bar(cover: &CoverSummary, loc: orbis_types::LocaleId, p: Palette) -> gpui::Div {
-    let text = match cover {
-        CoverSummary::None => t(loc, "tags.cover_none").to_string(),
-        CoverSummary::Mixed => t(loc, "tags.cover_mixed").to_string(),
-        CoverSummary::Same { byte_len, mime, .. } => {
-            let kb = (*byte_len / 1024).max(1);
-            tf(loc, "tags.cover_same", &[("mime", mime), ("kb", &kb.to_string())])
-        }
+fn render_cover_bar(st: &super::TagInspectorState, cover: &CoverSummary, loc: orbis_types::LocaleId, p: Palette, cx: &mut Context<'_, OrbisApp>) -> gpui::Stateful<gpui::Div> {
+    let text = match &st.art.staged {
+        Some(CoverEdit::Remove) => t(loc, "tags.art_will_remove").to_string(),
+        Some(CoverEdit::Replace { bytes, mime }) => tf(loc, "tags.cover_same", &[("mime", mime), ("kb", &((bytes.len() / 1024).max(1)).to_string())]),
+        None => match cover {
+            CoverSummary::None => t(loc, "tags.cover_none").to_string(),
+            CoverSummary::Mixed => t(loc, "tags.cover_mixed").to_string(),
+            CoverSummary::Same { byte_len, mime, .. } => tf(loc, "tags.cover_same", &[("mime", mime), ("kb", &((*byte_len / 1024).max(1)).to_string())]),
+        },
     };
-    div()
-        .px(p.px(10.0))
-        .py(p.px(7.0))
-        .rounded(p.r(8.0))
-        .bg(p.canvas)
+    let thumb = if matches!(st.art.staged, Some(CoverEdit::Remove)) {
+        None
+    } else {
+        st.art.staged_img.as_ref().or(st.art.preview_img.as_ref()).cloned()
+    };
+    let thumb_box = div()
+        .size(p.px(44.0))
+        .rounded(p.r(6.0))
+        .overflow_hidden()
+        .bg(p.surface)
         .border(p.bw())
         .border_color(p.edge)
         .flex()
         .items_center()
-        .gap(p.px(8.0))
-        .child(icon_svg("disc-3", 14.0 * p.m.zoom, p.accent))
-        .child(div().flex_1().min_w(p.px(0.0)).truncate().text_size(p.text(11.8)).text_color(p.subtle).child(text))
+        .justify_center()
+        .flex_shrink_0()
+        .child(match thumb {
+            Some(rimg) => img(Arc::clone(&rimg)).size_full().object_fit(ObjectFit::Cover).into_any_element(),
+            None => icon_svg("disc-3", 18.0 * p.m.zoom, p.muted).into_any_element(),
+        });
+
+    div()
+        .id("tag-cover-bar-drop")
+        .p(p.px(8.0))
+        .rounded(p.r(9.0))
+        .bg(p.canvas)
+        .border(p.bw())
+        .border_color(if st.art.staged.is_some() { p.accent } else { p.edge })
+        .flex()
+        .items_center()
+        .gap(p.px(10.0))
+        .cursor_pointer()
+        .drag_over::<gpui::ExternalPaths>(move |s, _, _, _| s.border_color(p.accent).bg(p.active_glass))
+        .on_drop(cx.listener(|this, paths: &gpui::ExternalPaths, _, cx| {
+            if let Some(first) = paths.paths().first().cloned() {
+                this.load_cover_from_path(first, cx);
+            }
+        }))
+        .on_click(cx.listener(|this, _, _, cx| {
+            this.engine_ui.tag_inspector.tab = InspectorTab::Artwork;
+            this.engine_ui.tag_inspector.focus = None;
+            this.invalidate(Dirty::Layer(LayerKind::Drawers), cx);
+        }))
+        .child(thumb_box)
+        .child(
+            div()
+                .flex_1()
+                .min_w(p.px(0.0))
+                .flex()
+                .flex_col()
+                .gap(p.px(2.0))
+                .child(div().truncate().text_size(p.text(12.0)).font_weight(FontWeight::MEDIUM).text_color(p.ink).child(text))
+                .child(div().truncate().text_size(p.text(10.6)).text_color(p.muted).child(t(loc, "tags.art_drop_hint"))),
+        )
 }
 
 fn field_row(app: &OrbisApp, f: TagFieldId, label: &'static str, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
@@ -146,6 +190,7 @@ fn field_row(app: &OrbisApp, f: TagFieldId, label: &'static str, p: Palette, cx:
         )
         .child(
             div()
+                .id(("tag-f-box", idx))
                 .w_full()
                 .min_h(p.px(32.0))
                 .px(p.px(10.0))

@@ -160,21 +160,31 @@ fn cap_first(w: &str) -> String {
 }
 
 fn replace_text(s: &str, from: &str, to: &str, case_sensitive: bool) -> String {
+    if from.is_empty() {
+        return s.to_string();
+    }
     if case_sensitive {
         return s.replace(from, to);
     }
-    let (low_s, low_f) = (s.to_lowercase(), from.to_lowercase());
-    if low_f.is_empty() || low_s.len() != s.len() {
-        return s.replace(from, to);
+    let from_chars: Vec<String> = from.chars().map(|c| c.to_lowercase().collect()).collect();
+    let s_chars: Vec<(usize, String)> = s.char_indices().map(|(idx, c)| (idx, c.to_lowercase().collect())).collect();
+    if from_chars.is_empty() || s_chars.len() < from_chars.len() {
+        return s.to_string();
     }
     let mut out = String::with_capacity(s.len());
-    let mut i = 0;
-    while let Some(pos) = low_s[i..].find(&low_f) {
-        out.push_str(&s[i..i + pos]);
-        out.push_str(to);
-        i += pos + low_f.len();
+    let mut byte_pos = 0_usize;
+    let mut i = 0_usize;
+    while i + from_chars.len() <= s_chars.len() {
+        if (0..from_chars.len()).all(|k| s_chars[i + k].1 == from_chars[k]) {
+            out.push_str(&s[byte_pos..s_chars[i].0]);
+            out.push_str(to);
+            byte_pos = s_chars.get(i + from_chars.len()).map_or(s.len(), |(b, _)| *b);
+            i += from_chars.len();
+        } else {
+            i += 1;
+        }
     }
-    out.push_str(&s[i..]);
+    out.push_str(&s[byte_pos..]);
     out
 }
 

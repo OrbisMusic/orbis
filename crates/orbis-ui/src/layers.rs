@@ -22,12 +22,12 @@ impl OrbisApp {
         use LayerKind as L;
         let layout = self.layout;
         let spectro = !self.karaoke_open && (self.spectro_drawer.open || self.spectro_drawer.progress > 0.0);
-        let tag_drawer = !self.karaoke_open && self.engine_ui.tag_inspector.open;
+        let tag_drawer = !self.karaoke_open && (self.engine_ui.tag_inspector.open || self.engine_ui.tag_inspector.progress > 0.0);
         [
             (L::Karaoke, self.karaoke_open),
             (L::VizOverlay, self.visualizer.open),
-            (L::Drawers, spectro || tag_drawer || layout.sidebar_overlay()),
             (L::Titlebar, has_titlebar),
+            (L::Drawers, spectro || tag_drawer || layout.sidebar_overlay()),
             (L::Menus, layout.sidebar_shown() || self.avatar_menu_open || self.ai_ui.model_menu.open.is_some()),
             (L::SettingsModal, settings_modal),
             (L::Modal, self.modal.is_some()),

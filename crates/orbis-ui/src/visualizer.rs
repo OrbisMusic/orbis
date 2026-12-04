@@ -24,7 +24,7 @@ pub struct VisualizerState {
     pub filter: String,
     pub filter_active: bool,
     #[cfg(all(target_os = "macos", feature = "visualizer"))]
-    stage: Option<std::rc::Rc<mac::Stage>>,
+    pub(crate) stage: Option<std::rc::Rc<mac::Stage>>,
 }
 
 impl VisualizerState {

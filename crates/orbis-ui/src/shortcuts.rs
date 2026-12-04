@@ -66,7 +66,7 @@ pub const LIBRARY_PAGES: [(&str, ActiveNav); 8] = [
 pub const PLAYLIST_SLOTS: usize = 9;
 
 use Group::{App, Navigate, Playback, Playlists};
-pub static CATALOG: [Shortcut; 49] = [
+pub static CATALOG: [Shortcut; 50] = [
     // Sidebar: ⌘1–7 Discover, ⌥⌘1–7 Library, ⌃⌘1–9 playlists.
     sc("nav.home", "nav.home", "cmd-1", Navigate),
     sc("nav.genres", "nav.genres", "cmd-2", Navigate),

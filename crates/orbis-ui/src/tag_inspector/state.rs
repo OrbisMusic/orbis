@@ -1,44 +1,19 @@
-pub use super::phase2_state::{ArtworkState, ExtendedState, InspectorFocus, OnlineSourceFilter, OnlineState};
+pub use super::phase2_state::{ArtworkState, ExtendedState, FieldBufState, InspectorFocus, InspectorTab, OnlineSourceFilter, OnlineState};
+use super::phase2_state::promote_buf;
 pub use super::selection::SelectionState;
 pub use super::tools_state::ToolsState;
-use orbis_types::{AggregatedValue, TagFieldId, TagFormPatch, TagInspectionSummary, TagPlanPreviewResult, TagTarget, TagUndoSummary, Track};
+use orbis_types::{AggregatedValue, TagFieldId, TagFormPatch, TagInspectionSummary, TagPlan, TagPlanPreviewResult, TagTarget, TagUndoSummary, Track};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum InspectorTab {
-    #[default]
-    Tags,
-    Extended,
-    Artwork,
-    Tools,
-    Online,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum FieldBufState {
-    Unmodified(AggregatedValue),
-    Edited(String),
-    Cleared,
-}
-
-impl FieldBufState {
-    pub fn display_value(&self) -> &str {
-        match self {
-            Self::Unmodified(AggregatedValue::Same(s)) | Self::Edited(s) => s.as_str(),
-            Self::Unmodified(_) | Self::Cleared => "",
-        }
-    }
-
-    pub fn is_dirty(&self) -> bool {
-        !matches!(self, Self::Unmodified(_))
-    }
-}
+use std::time::Instant;
 
 #[derive(Debug, Default)]
 pub struct TagInspectorState {
     pub open: bool,
+    pub progress: f32,
+    anim_from: f32,
+    pub(super) anim_started_at: Option<Instant>,
     pub expanded: bool,
     pub tab: InspectorTab,
     pub target: Option<TagTarget>,
@@ -54,6 +29,7 @@ pub struct TagInspectorState {
     pub preview_busy: bool,
     pub error: Option<String>,
     pub active_job: Option<(u64, u64, u64, u64)>,
+    pub queued_plan: Option<(TagTarget, TagPlan, String)>,
     pub latest_undo: Option<TagUndoSummary>,
     pub ext: ExtendedState,
     pub art: ArtworkState,
@@ -63,12 +39,37 @@ pub struct TagInspectorState {
 
 impl TagInspectorState {
     pub fn from_track_for_test(tr: &Track) -> Self {
-        let mut st = Self { open: true, target: Some(TagTarget::TrackIds { ids: vec![tr.id.clone()] }), ..Default::default() };
+        let mut st = Self { open: true, progress: 1.0, target: Some(TagTarget::TrackIds { ids: vec![tr.id.clone()] }), ..Default::default() };
         st.fields.insert(TagFieldId::Title, FieldBufState::Unmodified(AggregatedValue::Same(tr.title.clone())));
         st.fields.insert(TagFieldId::Artist, FieldBufState::Unmodified(AggregatedValue::Same(tr.artist.clone())));
         st.fields.insert(TagFieldId::Album, FieldBufState::Unmodified(AggregatedValue::Same(tr.album.clone())));
         st.fields.insert(TagFieldId::Genre, FieldBufState::Unmodified(AggregatedValue::Same(tr.genre.clone())));
         st
+    }
+
+    pub fn set_open(&mut self, open: bool) {
+        if self.open == open {
+            return;
+        }
+        let now = Instant::now();
+        self.anim_from = self
+            .anim_started_at
+            .map_or(if self.open { 1.0 } else { 0.0 }, |at| crate::output_picker::reveal_eval(self.open, self.anim_from, at, now).0);
+        self.open = open;
+        self.anim_started_at = Some(now);
+    }
+
+    pub fn step_anim(&mut self, now: Instant) -> (f32, bool) {
+        let Some(started) = self.anim_started_at else {
+            self.progress = if self.open { 1.0 } else { 0.0 };
+            return (self.progress, false);
+        };
+        let (v, moving) = crate::output_picker::reveal_eval(self.open, self.anim_from, started, now);
+        self.progress = v;
+        if !moving {
+            self.anim_started_at = None;
+        }
+        (v, moving)
     }
 
     pub fn reset_for_target(&mut self, target: Option<TagTarget>, label: String) {
@@ -83,6 +84,10 @@ impl TagInspectorState {
         self.loading = self.target.is_some();
         self.ext = ExtendedState::default();
         self.art.reset();
+        self.queued_plan = None;
+        self.online.search_gen = self.online.search_gen.wrapping_add(1);
+        self.online.searching = false;
+        self.online.fetching_release = false;
     }
 
     pub fn apply_summary(&mut self, sum: TagInspectionSummary) {
@@ -212,21 +217,5 @@ impl TagInspectorState {
             }
         }
         (!patch.is_empty()).then_some(patch)
-    }
-}
-
-fn promote_buf<K: Ord>(map: &mut BTreeMap<K, FieldBufState>, key: K) -> Option<&mut String> {
-    let entry = map.entry(key).or_insert(FieldBufState::Unmodified(AggregatedValue::Empty));
-    let seed = match entry {
-        FieldBufState::Edited(_) => String::new(),
-        FieldBufState::Unmodified(AggregatedValue::Same(s)) => s.clone(),
-        FieldBufState::Unmodified(_) | FieldBufState::Cleared => String::new(),
-    };
-    if !matches!(entry, FieldBufState::Edited(_)) {
-        *entry = FieldBufState::Edited(seed);
-    }
-    match entry {
-        FieldBufState::Edited(s) => Some(s),
-        _ => None,
     }
 }

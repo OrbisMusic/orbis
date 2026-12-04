@@ -14,7 +14,7 @@ impl OrbisApp {
         if let Some(prev) = self.engine_ui.tag_inspector.inspect_cancel.take() {
             prev.store(true, Ordering::Release);
         }
-        self.engine_ui.tag_inspector.open = true;
+        self.engine_ui.tag_inspector.set_open(true);
         self.engine_ui.tag_inspector.reset_for_target(target, label);
         self.start_inspect_async(cx);
         self.refresh_tag_undo_async(cx);
@@ -32,7 +32,7 @@ impl OrbisApp {
         let loc = self.session.locale;
         match (&self.nav, self.selected_album.clone(), self.artists_view.selected_artist.clone(), self.tracks_view.selected_track.clone()) {
             (ActiveNav::Albums, Some(ck), _, _) => {
-                let lbl = self.pages.album_detail(&ck).and_then(|d| d.as_ref().map(|a| a.title.clone())).unwrap_or_else(|| t(loc, "nav.albums").into());
+                let lbl = self.pages.album.row(0).map(|t| t.album.clone()).unwrap_or_else(|| t(loc, "nav.albums").into());
                 self.open_tag_inspector(Some(TagTarget::Album { cluster_key: ck }), lbl, cx);
                 return;
             }
@@ -68,7 +68,7 @@ impl OrbisApp {
         if let Some(cancel) = self.engine_ui.tag_inspector.inspect_cancel.take() {
             cancel.store(true, Ordering::Release);
         }
-        self.engine_ui.tag_inspector.open = false;
+        self.engine_ui.tag_inspector.set_open(false);
         self.engine_ui.tag_inspector.focus = None;
         self.engine_ui.tag_inspector.selection.clear();
     }
@@ -88,7 +88,7 @@ impl OrbisApp {
         self.engine_ui.tag_inspector.loading = true;
         let queries = self.queries.clone();
         self.audio.when(
-            async move { queries.ask(|r| QueryRequest::InspectTags(InspectTagsRequest { target, cancel: cancel_req }, r)).await.flatten() },
+            async move { queries.ask(|r| QueryRequest::InspectTags(InspectTagsRequest { target, cancel: cancel_req }, r)).await },
             move |app, res, cx| {
                 if cancel_chk.load(Ordering::Acquire) {
                     return;
@@ -96,10 +96,8 @@ impl OrbisApp {
                 if let Some(sum) = res {
                     let sample_id = sum.sample_files.first().map(|f| f.track_id.clone());
                     app.engine_ui.tag_inspector.apply_summary(sum);
-                    if let Some(tid) = sample_id
-                        && let Some(tr) = app.track_by_id(&tid)
-                    {
-                        app.load_artwork_preview_async(tr.audio_path.clone(), cx);
+                    if let Some(tid) = sample_id {
+                        app.load_artwork_preview_for_sample(tid, cx);
                     }
                 } else {
                     app.engine_ui.tag_inspector.loading = false;
@@ -110,25 +108,34 @@ impl OrbisApp {
         let _ = cx;
     }
 
-    pub(crate) fn load_artwork_preview_async(&mut self, path: std::path::PathBuf, cx: &mut Context<'_, Self>) {
-        if self.engine_ui.tag_inspector.art.loaded_for.as_ref() == Some(&path) {
-            return;
-        }
-        self.engine_ui.tag_inspector.art.loaded_for = Some(path.clone());
-        self.engine_ui.tag_inspector.art.loading = true;
+    pub(crate) fn load_artwork_preview_for_sample(&mut self, track_id: String, cx: &mut Context<'_, Self>) {
+        let cached = self.track_by_id(&track_id).cloned();
         let queries = self.queries.clone();
+        self.engine_ui.tag_inspector.art.loading = true;
         cx.spawn(async move |this, cx| {
-            let loaded = queries.ask(|r| QueryRequest::ReadTrackCover(path.clone(), r)).await.flatten();
-            let decoded = match loaded {
-                Some((bytes, mime)) => {
-                    cx.background_executor()
-                        .spawn(async move {
-                            super::artwork_tab::decode_render_preview(&bytes).map(|(rimg, w, h)| (bytes, mime, w, h, rimg))
-                        })
-                        .await
-                }
-                None => None,
+            let tr = match cached {
+                Some(t) => Some(t),
+                None => queries.ask(|r| QueryRequest::Rows(vec![track_id.clone()], r)).await.and_then(|mut v| (!v.is_empty()).then(|| v.swap_remove(0))),
             };
+            let Some(tr) = tr else {
+                let _ = this.update(cx, |app, cx| {
+                    app.engine_ui.tag_inspector.art.loading = false;
+                    app.invalidate(Dirty::Layer(LayerKind::Drawers), cx);
+                });
+                return;
+            };
+            let path = tr.audio_path.clone();
+            let _ = this.update(cx, |app, _| {
+                app.engine_ui.tag_inspector.art.loaded_for = Some(path.clone());
+            });
+            let embedded = queries.ask(|r| QueryRequest::ReadTrackCover(path.clone(), r)).await;
+            let decoded = cx
+                .background_executor()
+                .spawn(async move {
+                    let (bytes, mime) = embedded.or_else(|| read_folder_cover_fallback(&tr))?;
+                    super::artwork_tab::decode_render_preview(&bytes).map(|(rimg, w, h)| (bytes, mime, w, h, rimg))
+                })
+                .await;
             let _ = this.update(cx, |app, cx| {
                 if app.engine_ui.tag_inspector.art.loaded_for.as_ref() == Some(&path) {
                     app.engine_ui.tag_inspector.art.loading = false;
@@ -149,43 +156,6 @@ impl OrbisApp {
             app.engine_ui.tag_inspector.latest_undo = res;
             app.invalidate(Dirty::Layer(LayerKind::Drawers), cx);
         });
-    }
-
-    pub fn preview_tag_inspector(&mut self, _cx: &mut Context<'_, Self>) {
-        let Some(target) = self.engine_ui.tag_inspector.target.clone() else { return };
-        let Some(plan) = self.active_tab_plan() else {
-            self.engine_ui.tag_inspector.preview = None;
-            self.notify_toast(t(self.session.locale, "tags.no_changes"));
-            return;
-        };
-        self.engine_ui.tag_inspector.preview_busy = true;
-        self.send_tag_cmd(OrbisCommand::PreviewTagPlan { target, plan });
-    }
-
-    pub fn apply_tag_inspector(&mut self, _cx: &mut Context<'_, Self>) {
-        let Some(target) = self.engine_ui.tag_inspector.target.clone() else { return };
-        let Some(plan) = self.active_tab_plan() else {
-            self.notify_toast(t(self.session.locale, "tags.no_changes"));
-            return;
-        };
-        let label = format!("Edit {}", self.engine_ui.tag_inspector.target_label);
-        self.send_tag_cmd(OrbisCommand::StartTagJob { target, plan, label });
-    }
-
-    pub fn undo_tag_inspector(&mut self, _cx: &mut Context<'_, Self>) {
-        let Some(u) = &self.engine_ui.tag_inspector.latest_undo else { return };
-        self.send_tag_cmd(OrbisCommand::UndoTagTransaction { tx_id: u.tx_id.clone() });
-    }
-
-    pub fn cancel_tag_inspector_job(&mut self) {
-        if let Some((job_id, ..)) = self.engine_ui.tag_inspector.active_job {
-            let cmd = OrbisCommand::CancelTagJob { job_id };
-            if self.remote_bridge.is_remote_client() {
-                self.remote_bridge.send_async(cmd);
-            } else {
-                self.audio.dispatch(cmd);
-            }
-        }
     }
 
     pub(crate) fn send_tag_cmd(&mut self, cmd: OrbisCommand) {
@@ -211,4 +181,26 @@ impl OrbisApp {
             app.invalidate(Dirty::Layer(LayerKind::Drawers), cx);
         });
     }
+}
+
+fn read_folder_cover_fallback(tr: &orbis_types::Track) -> Option<(Vec<u8>, String)> {
+    let within_cap = |p: &std::path::Path| std::fs::metadata(p).is_ok_and(|m| m.len() <= orbis_types::MAX_COVER_IMAGE_BYTES as u64);
+    if let Some(cp) = tr.cover_path.as_ref()
+        && within_cap(cp)
+        && let Ok(bytes) = std::fs::read(cp)
+        && !bytes.is_empty()
+    {
+        return Some((bytes.clone(), super::artwork_tab::detect_image_mime(&bytes).to_string()));
+    }
+    let dir = tr.audio_path.parent()?;
+    for name in ["cover.jpg", "cover.jpeg", "cover.png", "cover.webp", "folder.jpg", "folder.jpeg", "folder.png", "front.jpg", "front.png"] {
+        let cand = dir.join(name);
+        if within_cap(&cand)
+            && let Ok(bytes) = std::fs::read(&cand)
+            && !bytes.is_empty()
+        {
+            return Some((bytes.clone(), super::artwork_tab::detect_image_mime(&bytes).to_string()));
+        }
+    }
+    None
 }

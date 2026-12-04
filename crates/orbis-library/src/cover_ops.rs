@@ -172,7 +172,9 @@ fn write_cover_to_file(path: &Path, pic: Option<Picture>, before: (u64, SystemTi
     let mut f = File::open(path)?;
     let opts = ParseOptions::new().read_properties(false);
     match ft {
-        Some(FileType::Mpeg) if MpegFile::read_from(&mut f, opts).is_ok() => save_id3_pic(Probe::open(path)?.read()?.primary_tag_mut(), path, pic, before),
+        Some(FileType::Mpeg) if save_id3_pic(MpegFile::read_from(&mut f, opts)?.id3v2_mut(), path, pic.clone(), before)? => Ok(()),
+        Some(FileType::Wav) if save_id3_pic(WavFile::read_from(&mut f, opts)?.id3v2_mut(), path, pic.clone(), before)? => Ok(()),
+        Some(FileType::Aiff) if save_id3_pic(AiffFile::read_from(&mut f, opts)?.id3v2_mut(), path, pic.clone(), before)? => Ok(()),
         Some(FileType::Mp4) => {
             let mut mp4 = Mp4File::read_from(&mut f, opts)?;
             let Some(ilst) = mp4.ilst_mut() else { return Err(Error::NoWritableTag(path.to_path_buf())) };
@@ -208,6 +210,13 @@ fn write_cover_to_file(path: &Path, pic: Option<Picture>, before: (u64, SystemTi
         }
         _ => save_generic_pic(path, pic, before),
     }
+}
+
+fn save_id3_pic(tag: Option<&mut Id3v2Tag>, path: &Path, pic: Option<Picture>, before: (u64, SystemTime)) -> Result<bool> {
+    let Some(t) = tag else { return Ok(false) };
+    apply_cover_id3(t, pic);
+    write_tag_atomically(path, before, |tmp| Ok(t.save_to_path(tmp, WriteOptions::default())?))?;
+    Ok(true)
 }
 
 fn save_generic_pic(path: &Path, pic: Option<Picture>, before: (u64, SystemTime)) -> Result<()> {

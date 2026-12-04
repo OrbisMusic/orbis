@@ -92,7 +92,7 @@ impl OrbisApp {
         }
         if scope == TableScope::Mix
             && let ActiveNav::Mix(ref key) = self.nav
-            && let Some(mix) = self.session.mix_cards.iter().find(|m| &m.key == key).cloned()
+            && let Some(mix) = self.mixes.iter().find(|m| &m.key == key).cloned()
         {
             self.engine_ui.tag_inspector.selection.clear();
             self.engine_ui.tag_inspector.selection.selected_ids = mix.ids.into_iter().collect();
@@ -131,8 +131,9 @@ impl OrbisApp {
 
     fn mix_row_at(&self, idx: usize) -> Option<Track> {
         let ActiveNav::Mix(ref key) = self.nav else { return None };
-        let mix = self.session.mix_cards.iter().find(|m| &m.key == key)?;
-        self.mix_rows(&mix.ids).into_iter().nth(idx)
+        let mix = self.mixes.iter().find(|m| &m.key == key)?;
+        let tid = self.mix_rows(&mix.ids).get(idx).and_then(|&s| mix.ids.get(s))?;
+        self.track_by_id(tid).cloned()
     }
 
     fn table_query_for(&self, scope: TableScope) -> Option<LibraryQuery> {
@@ -143,7 +144,7 @@ impl OrbisApp {
             TableScope::Artist => {
                 self.artists_view.selected_artist.as_ref().map(|k| LibraryQuery { artist_key: Some(k.clone()), ..self.artists_view.table.to_query() })
             }
-            TableScope::Genre => self.selected_genre.as_ref().map(|g| LibraryQuery { genre_filter: Some(g.clone()), ..self.genre_table.to_query() }),
+            TableScope::Genre => self.selected_genre.as_ref().map(|g| LibraryQuery { focus_genre: Some(g.clone()), ..self.genre_table.to_query() }),
             TableScope::Playlist => match &self.nav {
                 ActiveNav::Playlist(key) => Some(crate::playlist::state::playlist_query(&self.playlist_table, key)),
                 _ => None,

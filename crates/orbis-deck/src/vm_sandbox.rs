@@ -19,6 +19,12 @@ pub struct SandboxOutput {
     pub error: Option<String>,
 }
 
+impl Default for SandboxOutput {
+    fn default() -> Self {
+        Self { node: VirtualNode::Flex { direction: String::new(), gap: 0.0, children: Vec::new() }, tripped: false, error: None }
+    }
+}
+
 /// Capability-free QuickJS (`rquickjs`) widget sandbox.
 /// Zero FS, zero network, zero timers; strips BigInt/eval/Function/Proxy and bounds tree size/commands.
 pub struct DeckSandbox {

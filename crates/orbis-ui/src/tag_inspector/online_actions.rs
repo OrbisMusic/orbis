@@ -14,6 +14,8 @@ use orbis_types::{CoverEdit, TagFieldId};
 impl OrbisApp {
     pub fn search_online_releases(&mut self, cx: &mut Context<'_, Self>) {
         let onl = &mut self.engine_ui.tag_inspector.online;
+        onl.search_gen = onl.search_gen.wrapping_add(1);
+        let req_gen = onl.search_gen;
         onl.searching = true;
         onl.error = None;
         let (src, artist, album, barcode) = (onl.source, onl.artist.clone(), onl.album.clone(), onl.barcode.clone());
@@ -36,6 +38,9 @@ impl OrbisApp {
         cx.spawn(async move |this, cx| {
             if let Ok(list) = rx.recv().await {
                 let _ = this.update(cx, |app, cx| {
+                    if app.engine_ui.tag_inspector.online.search_gen != req_gen {
+                        return;
+                    }
                     app.engine_ui.tag_inspector.online.searching = false;
                     app.engine_ui.tag_inspector.online.candidates = list;
                     app.invalidate(Dirty::Layer(LayerKind::Drawers), cx);
@@ -46,6 +51,8 @@ impl OrbisApp {
     }
 
     pub(super) fn fetch_online_candidate(&mut self, cand: ReleaseCandidate, cx: &mut Context<'_, Self>) {
+        self.engine_ui.tag_inspector.online.search_gen = self.engine_ui.tag_inspector.online.search_gen.wrapping_add(1);
+        let req_gen = self.engine_ui.tag_inspector.online.search_gen;
         self.engine_ui.tag_inspector.online.fetching_release = true;
         let (tx, rx) = async_channel::bounded(1);
         self.remote_bridge.spawn_bg(async move {
@@ -64,6 +71,9 @@ impl OrbisApp {
         cx.spawn(async move |this, cx| {
             if let Ok(rel) = rx.recv().await {
                 let _ = this.update(cx, |app, cx| {
+                    if app.engine_ui.tag_inspector.online.search_gen != req_gen {
+                        return;
+                    }
                     app.engine_ui.tag_inspector.online.fetching_release = false;
                     app.engine_ui.tag_inspector.online.selected = rel;
                     app.invalidate(Dirty::Layer(LayerKind::Drawers), cx);

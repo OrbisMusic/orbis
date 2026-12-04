@@ -12,6 +12,7 @@ pub const PREVIEW_DIFF_CAP: usize = 100;
 pub const PREVIEW_SCAN_CAP: usize = 500;
 pub const MAX_EXPLICIT_TAG_IDS: usize = 10_000;
 pub const MAX_SAMPLE_FILES: usize = 50;
+pub const MAX_COVER_IMAGE_BYTES: usize = 12 * 1024 * 1024;
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Hash, PartialOrd, Ord)]
 #[serde(rename_all = "snake_case")]

@@ -10,21 +10,22 @@ use crate::region_views::Dirty;
 use crate::render_counters::LayerKind;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
-use gpui::{AnyElement, Context, FontWeight, InteractiveElement, IntoElement, MouseButton, ParentElement, Rgba, StatefulInteractiveElement, Styled, div, point, prelude::*, px};
+use gpui::{AnyElement, Context, FontWeight, InteractiveElement, IntoElement, MouseButton, ParentElement, Rgba, StatefulInteractiveElement, Styled, div, point, px};
 
 const DRAWER_COMPACT_W: f32 = 396.0;
 const DRAWER_EXPANDED_W: f32 = 640.0;
 
 pub fn render_tag_inspector_drawer(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>) -> Option<AnyElement> {
     let st = &app.engine_ui.tag_inspector;
-    if !st.open {
+    let t_anim = if st.open && st.anim_started_at.is_none() { 1.0 } else { st.progress };
+    if !st.open && t_anim < 0.002 {
         return None;
     }
     let loc = app.session.locale;
     let layout = app.layout;
     let width = if st.expanded { DRAWER_EXPANDED_W } else { DRAWER_COMPACT_W }.min((layout.content_w - 24.0).max(320.0));
     let tab_dirty = match st.tab {
-        InspectorTab::Tags => st.has_dirty_edits(),
+        InspectorTab::Tags => st.has_dirty_edits() || st.art.staged.is_some(),
         InspectorTab::Extended => st.ext.has_dirty(),
         InspectorTab::Artwork => st.art.staged.is_some(),
         InspectorTab::Tools => st.tools.has_dirty(),
@@ -91,20 +92,22 @@ pub fn render_tag_inspector_drawer(app: &OrbisApp, p: Palette, cx: &mut Context<
             .into_any_element()
     };
 
-    let shadow: gpui::Hsla = Rgba { r: 0.0, g: 0.0, b: 0.0, a: 0.30 }.into();
+    let shadow: gpui::Hsla = Rgba { r: 0.0, g: 0.0, b: 0.0, a: 0.28 * t_anim }.into();
+    let alpha = ((t_anim - 0.08) / 0.92).clamp(0.0, 1.0);
     Some(
         div()
             .id("tag-inspector-drawer")
             .occlude()
             .absolute()
-            .top(p.px(layout.titlebar_h))
-            .right_0()
+            .top_0()
+            .right(p.px(-(width * (1.0 - t_anim))))
             .bottom(p.px(layout.player_h))
             .w(p.px(width))
-            .bg(p.modal)
+            .bg(p.rail)
             .border_l(p.bw())
             .border_color(p.badge_border)
-            .shadow(vec![gpui::BoxShadow { color: shadow, offset: point(px(-6.0), px(0.0)), blur_radius: px(22.0), spread_radius: px(-2.0) }])
+            .opacity(alpha)
+            .shadow(vec![gpui::BoxShadow { color: shadow, offset: point(px(-6.0), px(0.0)), blur_radius: px(22.0 * t_anim), spread_radius: px(-2.0) }])
             .flex()
             .flex_col()
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())

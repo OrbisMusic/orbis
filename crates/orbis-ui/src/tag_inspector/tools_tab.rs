@@ -40,26 +40,20 @@ pub fn render_tools_tab(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisAp
             }))
     };
 
+    let tabs_row = div()
+        .flex()
+        .gap(p.px(6.0))
+        .child(mode_btn("tool-m-fn", t(loc, "tags.tool_fn_tag"), ToolsMode::FilenameToTag))
+        .child(mode_btn("tool-m-num", t(loc, "tags.tool_autonum"), ToolsMode::AutoNumber))
+        .child(mode_btn("tool-m-act", t(loc, "tags.tool_actions"), ToolsMode::QuickActions));
+
     let body = match st.tools.mode {
         ToolsMode::FilenameToTag => render_filename_to_tag(app, p, cx),
         ToolsMode::AutoNumber => render_auto_number(app, p, cx),
         ToolsMode::QuickActions => render_quick_actions(app, p, cx),
     };
 
-    div()
-        .flex()
-        .flex_col()
-        .gap(p.px(12.0))
-        .child(
-            div()
-                .flex()
-                .gap(p.px(6.0))
-                .child(mode_btn("tool-m-fn", t(loc, "tags.tool_fn_tag"), ToolsMode::FilenameToTag))
-                .child(mode_btn("tool-m-num", t(loc, "tags.tool_autonum"), ToolsMode::AutoNumber))
-                .child(mode_btn("tool-m-act", t(loc, "tags.tool_actions"), ToolsMode::QuickActions)),
-        )
-        .child(body)
-        .into_any_element()
+    div().flex().flex_col().gap(p.px(12.0)).child(tabs_row).child(body).into_any_element()
 }
 
 fn render_filename_to_tag(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {

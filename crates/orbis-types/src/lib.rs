@@ -68,10 +68,11 @@ pub use signal::{
 };
 pub use speaker::{DsdModulatorMode, SpeakerSetupConfig};
 pub use store_write::StoreWrite;
-pub use tag_actions::{ActionGroup, AutoNumberPlan, CaseMode, DEFAULT_TEXT_FIELDS, FilenameToTagPlan, TagAction, builtin_action_groups};
+pub use tag_actions::{ActionGroup, AutoNumberPlan, CaseMode, DEFAULT_TEXT_FIELDS, FilenameToTagPlan, TagAction, builtin_action_groups, extract_pattern_vars};
 pub use tag_inspector::{
-    AggregatedValue, CoverSummary, DEEP_INSPECT_CAP, FieldEdit, FileSample, InspectTagsRequest, MAX_EXPLICIT_TAG_IDS, MAX_SAMPLE_FILES, PREVIEW_DIFF_CAP,
-    PREVIEW_SCAN_CAP, TagFieldId, TagFormPatch, TagInspectionSummary, TagJobResultSummary, TagPlan, TagPlanPreviewResult, TagTarget, TagUndoSummary,
+    AggregatedValue, CoverEdit, CoverSummary, DEEP_INSPECT_CAP, FieldEdit, FileSample, InspectTagsRequest, MAX_COVER_IMAGE_BYTES, MAX_EXPLICIT_TAG_IDS,
+    MAX_SAMPLE_FILES, PREVIEW_DIFF_CAP, PREVIEW_SCAN_CAP, TagFieldId, TagFormPatch, TagInspectionSummary, TagJobResultSummary, TagPlan,
+    TagPlanPreviewResult, TagTarget, TagUndoSummary,
 };
 pub use track_ids::{fnv1a, track_id_for_path};
 pub use user_profile::{AVATAR_PRESET_COUNT, AvatarKind, DEFAULT_PROFILE_ID, UserProfile};

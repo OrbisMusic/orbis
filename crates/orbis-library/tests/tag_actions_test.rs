@@ -95,3 +95,17 @@ fn autonumber_formats_padded_track_and_total() {
     assert_eq!(patch.fields.get(&TagFieldId::TrackTotal), Some(&FieldEdit::Set("12".into())));
     assert_eq!(patch.fields.get(&TagFieldId::DiscNumber), Some(&FieldEdit::Set("2".into())));
 }
+
+#[test]
+fn replace_case_insensitive_handles_unicode_len_mismatch() {
+    let mut fields = BTreeMap::new();
+    fields.insert(TagFieldId::Title, "İstanbul LIVE ß mix".into());
+    let snap = FileTagSnapshot { fields, ..Default::default() };
+    let tr = sample_track("/tmp/track.flac");
+    let patch = apply_actions_to_snapshot(
+        &snap,
+        &tr,
+        &[TagAction::Replace { fields: vec![TagFieldId::Title], from: "live".into(), to: "Studio".into(), case_sensitive: false }],
+    );
+    assert_eq!(patch.fields.get(&TagFieldId::Title), Some(&FieldEdit::Set("İstanbul Studio ß mix".into())));
+}

@@ -3,13 +3,13 @@ use crate::region_views::Dirty;
 use crate::render_counters::LayerKind;
 use crate::state::OrbisApp;
 use gpui::Context;
-use orbis_types::{ActionGroup, QueryRequest, StoreWrite, TagPlan};
+use orbis_types::{ActionGroup, OrbisCommand, QueryRequest, StoreWrite, TagPlan};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 impl OrbisApp {
     pub(crate) fn load_tag_action_groups_async(&mut self, _cx: &mut Context<'_, Self>) {
         let queries = self.queries.clone();
-        self.audio.when(async move { queries.ask(QueryRequest::TagActionGroups).await.flatten() }, |app, res, cx| {
+        self.audio.when(async move { queries.ask(QueryRequest::TagActionGroups).await }, |app, res, cx| {
             if let Some(groups) = res {
                 app.engine_ui.tag_inspector.tools.groups = groups;
                 app.invalidate(Dirty::Layer(LayerKind::Drawers), cx);
@@ -29,14 +29,14 @@ impl OrbisApp {
         let group = ActionGroup { id: id.clone(), name: format!("Custom Action #{n}"), actions, builtin: false };
         self.engine_ui.tag_inspector.tools.groups.push(group.clone());
         self.engine_ui.tag_inspector.tools.selected_group_ids.insert(id);
-        self.store_write(StoreWrite::SaveTagActionGroup(group));
+        self.store_write(StoreWrite::SaveTagActionGroup(group), |_, _| {});
         self.invalidate(Dirty::Layer(LayerKind::Drawers), cx);
     }
 
     pub fn delete_action_group(&mut self, id: String, cx: &mut Context<'_, Self>) {
         self.engine_ui.tag_inspector.tools.groups.retain(|g| g.id != id || g.builtin);
         self.engine_ui.tag_inspector.tools.selected_group_ids.remove(&id);
-        self.store_write(StoreWrite::DeleteTagActionGroup(id));
+        self.store_write(StoreWrite::DeleteTagActionGroup(id), |_, _| {});
         self.invalidate(Dirty::Layer(LayerKind::Drawers), cx);
     }
 
@@ -67,10 +67,57 @@ impl OrbisApp {
         }
     }
 
+    pub fn preview_tag_inspector(&mut self, _cx: &mut Context<'_, Self>) {
+        let Some(target) = self.engine_ui.tag_inspector.target.clone() else { return };
+        let Some(plan) = self.active_tab_plan() else {
+            self.engine_ui.tag_inspector.preview = None;
+            self.notify_toast(t(self.session.locale, "tags.no_changes"));
+            return;
+        };
+        self.engine_ui.tag_inspector.preview_busy = true;
+        self.send_tag_cmd(OrbisCommand::PreviewTagPlan { target, plan });
+    }
+
+    pub fn apply_tag_inspector(&mut self, _cx: &mut Context<'_, Self>) {
+        let Some(target) = self.engine_ui.tag_inspector.target.clone() else { return };
+        let Some(plan) = self.active_tab_plan() else {
+            self.notify_toast(t(self.session.locale, "tags.no_changes"));
+            return;
+        };
+        let ti = &mut self.engine_ui.tag_inspector;
+        let label = format!("Edit {}", ti.target_label);
+        ti.queued_plan = if ti.tab == super::InspectorTab::Tags
+            && matches!(plan, TagPlan::Form(_))
+            && let Some(cov) = ti.art.staged.clone()
+        {
+            Some((target.clone(), TagPlan::Cover(cov), format!("Cover {}", ti.target_label)))
+        } else {
+            None
+        };
+        self.send_tag_cmd(OrbisCommand::StartTagJob { target, plan, label });
+    }
+
+    pub fn undo_tag_inspector(&mut self, _cx: &mut Context<'_, Self>) {
+        let Some(u) = &self.engine_ui.tag_inspector.latest_undo else { return };
+        self.send_tag_cmd(OrbisCommand::UndoTagTransaction { tx_id: u.tx_id.clone() });
+    }
+
+    pub fn cancel_tag_inspector_job(&mut self) {
+        self.engine_ui.tag_inspector.queued_plan = None;
+        if let Some((job_id, ..)) = self.engine_ui.tag_inspector.active_job {
+            let cmd = OrbisCommand::CancelTagJob { job_id };
+            if self.remote_bridge.is_remote_client() {
+                self.remote_bridge.send_async(cmd);
+            } else {
+                self.audio.dispatch(cmd);
+            }
+        }
+    }
+
     pub(super) fn active_tab_plan(&self) -> Option<TagPlan> {
         let ti = &self.engine_ui.tag_inspector;
         match ti.tab {
-            super::InspectorTab::Tags => ti.build_form_patch().map(TagPlan::Form),
+            super::InspectorTab::Tags => ti.build_form_patch().map(TagPlan::Form).or_else(|| ti.art.staged.clone().map(TagPlan::Cover)),
             super::InspectorTab::Extended => ti.ext.build_plan().map(TagPlan::Extended),
             super::InspectorTab::Artwork => ti.art.staged.clone().map(TagPlan::Cover),
             super::InspectorTab::Tools => ti.tools.build_plan(),

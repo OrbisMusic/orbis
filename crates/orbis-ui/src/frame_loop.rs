@@ -69,11 +69,13 @@ impl OrbisApp {
         let vol_moving = self.vol_ui.step(if self.session.muted { 0 } else { self.session.volume });
         let picker = on(self.output_picker.step().1, layer(LayerKind::Menus));
         let spectro = on(self.spectro_drawer.step().1, layer(LayerKind::Drawers));
+        let tag_drawer = on(self.engine_ui.tag_inspector.step_anim(now).1, layer(LayerKind::Drawers));
         let toasts = on(self.toasts.step(now), layer(LayerKind::Toast) | layer(LayerKind::NotifPanel));
         // The titlebar's bell swings while it rings and fades the karaoke controls with the glide.
         let bell = on(self.toasts.ring_secs(now).is_some(), layer(LayerKind::Titlebar));
         let layers = picker
             | spectro
+            | tag_drawer
             | toasts
             | bell
             | on(self.step_mini_knob(now) | self.tick_mini_marquee(now), layer(LayerKind::MiniPlayer))

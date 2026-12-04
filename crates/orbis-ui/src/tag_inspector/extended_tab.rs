@@ -113,6 +113,7 @@ pub(super) fn render_extended_tab(app: &OrbisApp, p: Palette, cx: &mut Context<'
                 .child(div().text_size(p.text(10.6)).font_weight(FontWeight::SEMIBOLD).text_color(if active { p.accent } else { p.subtle }).child(key.clone()))
                 .child(
                     div()
+                        .id(("tag-ext-box", idx))
                         .min_h(p.px(30.0))
                         .px(p.px(10.0))
                         .py(p.px(5.0))

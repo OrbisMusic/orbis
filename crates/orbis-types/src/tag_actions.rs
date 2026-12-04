@@ -101,3 +101,52 @@ pub fn builtin_action_groups() -> Vec<ActionGroup> {
         },
     ]
 }
+
+#[derive(Debug)]
+enum PatTok<'a> {
+    Var(&'a str),
+    Lit(&'a str),
+}
+
+pub fn extract_pattern_vars<'a>(input: &'a str, pat: &'a str) -> Option<Vec<(&'a str, &'a str)>> {
+    let toks = tokenize_pat(pat);
+    match_tokens(input, &toks)
+}
+
+fn tokenize_pat(mut pat: &str) -> Vec<PatTok<'_>> {
+    let mut toks = Vec::new();
+    while let Some(s) = pat.find('%') {
+        if s > 0 {
+            toks.push(PatTok::Lit(&pat[..s]));
+        }
+        let rest = &pat[s + 1..];
+        let Some(e) = rest.find('%') else {
+            toks.push(PatTok::Lit(&pat[s..]));
+            return toks;
+        };
+        toks.push(PatTok::Var(&rest[..e]));
+        pat = &rest[e + 1..];
+    }
+    if !pat.is_empty() {
+        toks.push(PatTok::Lit(pat));
+    }
+    toks
+}
+
+fn match_tokens<'a>(input: &'a str, toks: &[PatTok<'a>]) -> Option<Vec<(&'a str, &'a str)>> {
+    match toks.split_first() {
+        None => input.is_empty().then(Vec::new),
+        Some((PatTok::Lit(lit), rest)) => input.strip_prefix(lit).and_then(|tail| match_tokens(tail, rest)),
+        Some((PatTok::Var(name), [])) => Some(vec![(*name, input)]),
+        Some((PatTok::Var(name), [PatTok::Lit(delim), ..])) => {
+            for (idx, _) in input.match_indices(delim) {
+                if let Some(mut tail_caps) = match_tokens(&input[idx..], &toks[1..]) {
+                    tail_caps.insert(0, (*name, &input[..idx]));
+                    return Some(tail_caps);
+                }
+            }
+            None
+        }
+        Some((PatTok::Var(_), [PatTok::Var(_), ..])) => None,
+    }
+}

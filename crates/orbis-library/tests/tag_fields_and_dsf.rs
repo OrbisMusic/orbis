@@ -220,3 +220,35 @@ fn dsf_writes_and_updates_id3v2_without_corrupting_dsd_audio() {
     let _ = TextEncoding::UTF8;
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn cover_edit_round_trips_mp3_and_flac() {
+    use orbis_library::{apply_cover_edit_one, read_embedded_cover};
+    use orbis_types::CoverEdit;
+
+    let dir = std::env::temp_dir().join(format!("orbis-lib-cover-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+    let mp3 = dir.join("song.mp3");
+    let flac = dir.join("song.flac");
+    fs::write(&mp3, minimal_mp3()).unwrap();
+    fs::write(&flac, minimal_flac()).unwrap();
+
+    // Minimal valid 1x1 PNG header bytes (checked by probe & lofty Picture).
+    let png = vec![
+        0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 13, b'I', b'H', b'D', b'R', 0, 0, 0, 1, 0, 0, 0, 1, 8, 2, 0, 0, 0, 0x90, 0x77, 0x53, 0xDE,
+        0, 0, 0, 0, b'I', b'E', b'N', b'D', 0xAE, 0x42, 0x60, 0x82,
+    ];
+    for (id, fmt, path) in [("m1", "MP3", mp3), ("f1", "FLAC", flac)] {
+        let tr = track_for(id, fmt, path.clone());
+        let rep = CoverEdit::Replace { bytes: png.clone(), mime: "image/png".into() };
+        apply_cover_edit_one(&tr, &rep, false).unwrap();
+        let (got, mime) = read_embedded_cover(&path).unwrap().expect("cover written");
+        assert_eq!(got, png);
+        assert_eq!(mime, "image/png");
+
+        apply_cover_edit_one(&tr, &CoverEdit::Remove, false).unwrap();
+        assert!(read_embedded_cover(&path).unwrap().is_none());
+    }
+    let _ = fs::remove_dir_all(&dir);
+}

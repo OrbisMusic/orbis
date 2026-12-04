@@ -29,18 +29,14 @@ impl AutoNumberCtx {
     pub(super) fn from_target(db: &OrbisDb, target: &TagTarget, plan: &TagPlan) -> Self {
         let TagPlan::AutoNumber(p) = plan else { return Self::default() };
         let mut ctx = Self { flat_next: p.start_track.max(1), ..Default::default() };
-        if p.write_total {
-            let mut after = 0_i64;
-            loop {
-                let page = db.resolve_tag_target_ids(target, after, 128).unwrap_or_default();
-                let Some(&(last, _)) = page.last() else { break };
-                after = last;
-                let ids: Vec<String> = page.into_iter().map(|(_, id)| id).collect();
-                let tracks = db.tracks(&ids).unwrap_or_default();
-                ctx.total_all += tracks.len() as u32;
-                for tr in &tracks {
-                    *ctx.disc_counts.entry(track_disc(tr, p)).or_insert(0) += 1;
-                }
+        if p.write_total
+            && let Ok((total_all, disc_counts)) = db.count_tag_target_by_disc(target)
+        {
+            ctx.total_all = total_all;
+            if let Some(d) = p.target_disc {
+                ctx.disc_counts.insert(d, total_all);
+            } else {
+                ctx.disc_counts = disc_counts;
             }
         }
         ctx
@@ -64,10 +60,7 @@ impl AutoNumberCtx {
 }
 
 fn track_disc(tr: &Track, p: &AutoNumberPlan) -> u32 {
-    if let Some(d) = p.target_disc {
-        return d;
-    }
-    read_file_tag_snapshot(&tr.audio_path).ok().and_then(|s| snap_disc(&s)).unwrap_or(1)
+    p.target_disc.or_else(|| read_file_tag_snapshot(&tr.audio_path).ok().and_then(|s| snap_disc(&s))).unwrap_or(1)
 }
 
 fn snap_disc(snap: &orbis_library::FileTagSnapshot) -> Option<u32> {

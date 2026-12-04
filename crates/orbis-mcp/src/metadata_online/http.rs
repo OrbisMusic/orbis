@@ -4,7 +4,7 @@ use std::sync::{LazyLock, Mutex};
 use std::time::{Duration, Instant};
 
 pub(super) const MAX_JSON_BYTES: usize = 2 * 1024 * 1024;
-const MAX_IMAGE_BYTES: usize = 12 * 1024 * 1024;
+const MAX_IMAGE_BYTES: usize = orbis_types::MAX_COVER_IMAGE_BYTES;
 /// MusicBrainz asks for at most one request per second per client.
 const MB_INTERVAL: Duration = Duration::from_millis(1_050);
 

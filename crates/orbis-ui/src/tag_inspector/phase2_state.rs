@@ -1,10 +1,55 @@
-use super::FieldBufState;
 use gpui::RenderImage;
 use orbis_mcp::metadata_online::{OnlineRelease, ReleaseCandidate};
 use orbis_types::{AggregatedValue, CoverEdit, FieldEdit, TagFieldId};
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::Arc;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum InspectorTab {
+    #[default]
+    Tags,
+    Extended,
+    Artwork,
+    Tools,
+    Online,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum FieldBufState {
+    Unmodified(AggregatedValue),
+    Edited(String),
+    Cleared,
+}
+
+impl FieldBufState {
+    pub fn display_value(&self) -> &str {
+        match self {
+            Self::Unmodified(AggregatedValue::Same(s)) | Self::Edited(s) => s.as_str(),
+            Self::Unmodified(_) | Self::Cleared => "",
+        }
+    }
+
+    pub fn is_dirty(&self) -> bool {
+        !matches!(self, Self::Unmodified(_))
+    }
+}
+
+pub(super) fn promote_buf<K: Ord>(map: &mut BTreeMap<K, FieldBufState>, key: K) -> Option<&mut String> {
+    let entry = map.entry(key).or_insert(FieldBufState::Unmodified(AggregatedValue::Empty));
+    let seed = match entry {
+        FieldBufState::Edited(_) => String::new(),
+        FieldBufState::Unmodified(AggregatedValue::Same(s)) => s.clone(),
+        FieldBufState::Unmodified(_) | FieldBufState::Cleared => String::new(),
+    };
+    if !matches!(entry, FieldBufState::Edited(_)) {
+        *entry = FieldBufState::Edited(seed);
+    }
+    match entry {
+        FieldBufState::Edited(s) => Some(s),
+        _ => None,
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum InspectorFocus {
@@ -99,6 +144,7 @@ pub struct OnlineState {
     pub artist: String,
     pub album: String,
     pub barcode: String,
+    pub search_gen: u64,
     pub searching: bool,
     pub fetching_release: bool,
     pub candidates: Vec<ReleaseCandidate>,

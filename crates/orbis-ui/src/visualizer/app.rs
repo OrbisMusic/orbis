@@ -226,7 +226,7 @@ impl OrbisApp {
                 || self.notif_open
                 || self.spectro_drawer.open
                 || self.compact_sidebar_open
-                || self.ai_ui.model_menu.open
+                || self.ai_ui.model_menu.open.is_some()
                 || !self.shell.overlays.is_empty()
                 || self.has_popover_menu();
             if let Some(s) = &self.visualizer.stage {

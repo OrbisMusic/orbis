@@ -163,7 +163,30 @@ impl OrbisDb {
         self.with_reader(|c| count_tag_target(c, target))
     }
 
+    pub fn count_tag_target_by_disc(&self, target: &TagTarget) -> Result<(u32, BTreeMap<u32, u32>)> {
+        self.with_reader(|c| count_tag_target_by_disc(c, target))
+    }
+
     pub fn detect_full_renames(&self, album_groups: &[(String, Vec<String>)], artist_groups: &[(String, Vec<String>)]) -> Result<Renames> {
         self.with_reader(|c| detect_full_renames_conn(c, album_groups, artist_groups))
     }
+}
+
+fn count_tag_target_by_disc(conn: &Connection, target: &TagTarget) -> Result<(u32, BTreeMap<u32, u32>)> {
+    let (fw, args) = target_clause(target);
+    let sql = format!(
+        "SELECT COALESCE(MAX(track_tag_facts.disc_number), 1), COUNT(DISTINCT tracks.id) \
+         FROM tracks LEFT JOIN track_tag_facts ON track_tag_facts.track_id = tracks.id \
+         WHERE tracks.id IN (SELECT DISTINCT tracks.id{fw}) GROUP BY COALESCE(track_tag_facts.disc_number, 1)"
+    );
+    let mut stmt = conn.prepare_cached(&sql)?;
+    let rows = stmt.query_map(params_from_iter(args), |r| Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?)))?;
+    let (mut total, mut by_disc) = (0_u32, BTreeMap::new());
+    for (disc, cnt) in rows.flatten() {
+        let d = disc.max(1) as u32;
+        let c = cnt.max(0) as u32;
+        *by_disc.entry(d).or_insert(0) += c;
+        total = total.saturating_add(c);
+    }
+    Ok((total, by_disc))
 }

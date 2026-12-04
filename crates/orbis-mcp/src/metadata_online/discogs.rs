@@ -1,7 +1,7 @@
 use super::http::discogs_get_json;
 use super::text::str_at;
 use super::{OnlineRelease, OnlineTrack, ReleaseCandidate};
-use orbis_types::{CreditRole, MetadataCredit};
+use orbis_types::MetadataCredit;
 use serde_json::Value;
 
 pub async fn discogs_candidates(
@@ -135,18 +135,18 @@ fn parse_discogs_credits(arr: Option<&Vec<Value>>) -> Vec<MetadataCredit> {
     items
         .iter()
         .filter_map(|c| {
-            let person = str_at(c, "/name").map(strip_discogs_num)?;
+            let name = str_at(c, "/name").map(strip_discogs_num)?;
             let role_str = str_at(c, "/role").unwrap_or("");
             let role = match role_str.to_lowercase().as_str() {
-                s if s.contains("producer") => CreditRole::Producer,
-                s if s.contains("conductor") => CreditRole::Conductor,
-                s if s.contains("master") => CreditRole::Mastering,
-                s if s.contains("engineer") || s.contains("mixed") || s.contains("recorded") => CreditRole::Engineer,
-                s if s.contains("composer") || s.contains("written") => CreditRole::Composer,
-                s if s.contains("arrang") => CreditRole::Arranger,
-                _ => CreditRole::Performer,
+                s if s.contains("producer") => "producer",
+                s if s.contains("conductor") => "conductor",
+                s if s.contains("master") => "mastering",
+                s if s.contains("engineer") || s.contains("mixed") || s.contains("recorded") => "engineer",
+                s if s.contains("composer") || s.contains("written") => "composer",
+                s if s.contains("arrang") => "arranger",
+                _ => "performer",
             };
-            Some(MetadataCredit { person, role })
+            Some(MetadataCredit { name, role: role.to_string(), instrument: None })
         })
         .collect()
 }

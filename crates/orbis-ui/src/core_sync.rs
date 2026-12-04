@@ -192,16 +192,26 @@ impl OrbisApp {
                 self.engine_ui.tag_inspector.art.staged = None;
                 self.engine_ui.tag_inspector.art.staged_img = None;
             }
-            if fin.applied > 0 && self.pages.invalidate() {
-                self.invalidate_each([Dirty::Library, Dirty::Track], cx);
+            if fin.applied > 0 {
+                self.engine_ui.tag_inspector.fields.clear();
+                self.engine_ui.tag_inspector.ext.edits.clear();
+                if self.pages.invalidate() {
+                    self.invalidate_each([Dirty::Library, Dirty::Track], cx);
+                }
             }
             if let Some(first_err) = fin.failures_sample.first()
                 && fin.failed > 0
                 && fin.applied == 0
             {
+                self.engine_ui.tag_inspector.queued_plan = None;
                 self.engine_ui.tag_inspector.error = Some(first_err.clone());
             } else {
                 self.engine_ui.tag_inspector.preview = None;
+                if let Some((t, p, l)) = self.engine_ui.tag_inspector.queued_plan.take() {
+                    self.send_tag_cmd(OrbisCommand::StartTagJob { target: t, plan: p, label: l });
+                    self.invalidate(Dirty::Layer(LayerKind::Drawers), cx);
+                    continue;
+                }
                 self.toast_success(crate::i18n::t(self.session.locale, "tags.applied_toast"));
             }
             if self.engine_ui.tag_inspector.open {

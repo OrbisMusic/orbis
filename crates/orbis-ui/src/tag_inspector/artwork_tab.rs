@@ -28,6 +28,7 @@ pub(super) fn render_artwork_tab(app: &OrbisApp, p: Palette, cx: &mut Context<'_
         .flex()
         .items_center()
         .justify_center()
+        .drag_over::<gpui::ExternalPaths>(move |s, _, _, _| s.border_color(p.accent).bg(p.active_glass))
         .on_drop(cx.listener(|this, paths: &gpui::ExternalPaths, _, cx| {
             if let Some(first) = paths.paths().first().cloned() {
                 this.load_cover_from_path(first, cx);
@@ -95,12 +96,12 @@ pub(super) fn render_artwork_tab(app: &OrbisApp, p: Palette, cx: &mut Context<'_
                 .justify_center()
                 .gap(p.px(8.0))
                 .child(btn("tag-art-choose", t(loc, "tags.art_choose"), true, true).on_click(cx.listener(|this, _, _, cx| this.pick_artwork_file(cx))))
-                .child(btn("tag-art-resize", t(loc, "tags.art_resize"), false, has_bytes).on_click(cx.listener(|this, _, _, cx| {
+                .child(btn("tag-art-resize", t(loc, "tags.art_resize"), false, has_bytes).on_click(cx.listener(move |this, _, _, cx| {
                     if has_bytes {
                         this.downscale_artwork_staged(cx);
                     }
                 })))
-                .child(btn("tag-art-export", t(loc, "tags.art_export"), false, has_bytes).on_click(cx.listener(|this, _, _, cx| {
+                .child(btn("tag-art-export", t(loc, "tags.art_export"), false, has_bytes).on_click(cx.listener(move |this, _, _, cx| {
                     if has_bytes {
                         this.export_artwork_to_folder(cx);
                     }
@@ -116,10 +117,14 @@ pub(super) fn render_artwork_tab(app: &OrbisApp, p: Palette, cx: &mut Context<'_
 }
 
 pub(super) fn decode_render_preview(bytes: &[u8]) -> Option<(Arc<RenderImage>, u32, u32)> {
-    let mut reader = image::ImageReader::new(Cursor::new(bytes)).with_guessed_format().ok()?;
+    let reader = image::ImageReader::new(Cursor::new(bytes)).with_guessed_format().ok()?;
     let dyn_img = reader.decode().ok()?;
     let (w, h) = (dyn_img.width(), dyn_img.height());
-    let thumb = dyn_img.thumbnail(256, 256).to_rgba8();
+    let mut thumb = dyn_img.thumbnail(512, 512).to_rgba8();
+    // GPUI image sprites expect BGRA pixel ordering (same as cover/cache.rs).
+    for px in thumb.pixels_mut() {
+        px.0.swap(0, 2);
+    }
     Some((Arc::new(RenderImage::new([image::Frame::new(thumb)])), w, h))
 }
 
@@ -145,8 +150,12 @@ impl OrbisApp {
             let loaded = cx
                 .background_executor()
                 .spawn(async move {
+                    let meta = std::fs::metadata(&src).ok()?;
+                    if meta.len() > orbis_types::MAX_COVER_IMAGE_BYTES as u64 {
+                        return None;
+                    }
                     let bytes = std::fs::read(&src).ok()?;
-                    let mime = if bytes.starts_with(b"\x89PNG\r\n\x1a\n") { "image/png" } else { "image/jpeg" };
+                    let mime = detect_image_mime(&bytes);
                     let (rimg, _, _) = decode_render_preview(&bytes)?;
                     Some((bytes, mime.to_string(), rimg))
                 })
@@ -219,5 +228,15 @@ impl OrbisApp {
             });
         })
         .detach();
+    }
+}
+
+pub(super) fn detect_image_mime(bytes: &[u8]) -> &'static str {
+    if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
+        "image/png"
+    } else if bytes.len() >= 12 && bytes.starts_with(b"RIFF") && &bytes[8..12] == b"WEBP" {
+        "image/webp"
+    } else {
+        "image/jpeg"
     }
 }
