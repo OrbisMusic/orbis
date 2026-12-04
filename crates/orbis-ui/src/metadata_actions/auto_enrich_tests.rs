@@ -1,7 +1,22 @@
 use super::*;
 
 fn track(id: &str, album: &str) -> Track {
-    Track { id: id.into(), album: album.into(), artist: "Artist".into(), ..Default::default() }
+    Track {
+        id: id.into(),
+        title: format!("Track {id}"),
+        album: album.into(),
+        artist: "Artist".into(),
+        genre: "Pop".into(),
+        duration: 180.0,
+        sample_rate: 44_100,
+        bit_depth: 16,
+        format: "FLAC".into(),
+        is_lossy: false,
+        is_dsd: false,
+        wave: Vec::new(),
+        cover_path: None,
+        audio_path: format!("/music/{id}.flac").into(),
+    }
 }
 
 #[test]

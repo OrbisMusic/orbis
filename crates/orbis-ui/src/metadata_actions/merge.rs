@@ -205,14 +205,14 @@ mod tests {
     fn online_enrich_preserves_existing_ai_prose() {
         let old_album = AlbumMetadata {
             review_summary: "AI review".into(),
-            production_notes: "Warm tape".into(),
+            production_notes: Some("Warm tape".into()),
             moods: vec!["Chill".into()],
             generated_by: "claude".into(),
             ..Default::default()
         };
         let mut new_album = AlbumMetadata { online_source: Some("iTunes".into()), generated_by: "Online catalog".into(), ..Default::default() };
         preserve_ai_album(&mut new_album, Some(&old_album));
-        assert_eq!((new_album.review_summary.as_str(), new_album.production_notes.as_str()), ("AI review", "Warm tape"));
+        assert_eq!((new_album.review_summary.as_str(), new_album.production_notes.as_deref()), ("AI review", Some("Warm tape")));
         assert_eq!(new_album.moods, ["Chill"]);
         assert_eq!(new_album.generated_by, "claude");
 

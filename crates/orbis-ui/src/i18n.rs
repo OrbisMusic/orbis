@@ -90,7 +90,7 @@ fn dict_for(locale: LocaleId) -> &'static Dict {
                 return dict;
             }
             let mut map = cache.write().unwrap_or_else(std::sync::PoisonError::into_inner);
-            *map.entry(code).or_insert_with(|| Box::leak(Box::new(load_bundle(code, "{}"))))
+            map.entry(code).or_insert_with(|| Box::leak(Box::new(load_bundle(code, "{}"))))
         }
     }
 }

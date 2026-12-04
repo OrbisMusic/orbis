@@ -21,7 +21,7 @@ const MAX_BUFFERED_ALBUMS: usize = 32;
 
 enum EnrichJob {
     Album { cluster_key: String, tracks: Vec<Track>, tracks_needing_meta: Vec<Track>, pinned: Option<PinnedRelease> },
-    AlbumLyrics { album: AlbumMetadata, tracks_needing_meta: Vec<Track> },
+    AlbumLyrics { album: Box<AlbumMetadata>, tracks_needing_meta: Vec<Track> },
     Artist { artist_key: String, name: String, genres: Vec<String> },
 }
 
@@ -135,12 +135,12 @@ fn build_album_job(meta: &MetadataUiState, seen_albums: &mut HashSet<String>, cl
     let tracks_needing_meta: Vec<Track> =
         tracks.iter().filter(|t| !meta.track_meta.get(&t.id).is_some_and(|m| m.has_lyrics()) && !meta.busy_tracks.contains(&t.id)).cloned().collect();
     if let Some(existing) = meta.album_meta.get(&cluster_key).filter(|a| a.online_source.is_some()) {
-        return (!tracks_needing_meta.is_empty()).then(|| EnrichJob::AlbumLyrics { album: existing.clone(), tracks_needing_meta });
+        return (!tracks_needing_meta.is_empty()).then(|| EnrichJob::AlbumLyrics { album: Box::new(existing.clone()), tracks_needing_meta });
     }
     let pinned = meta.album_meta.get(&cluster_key).and_then(|a| a.pinned_release.clone());
     if !seen_albums.insert(cluster_key.clone()) || (pinned.is_none() && is_placeholder_album(&lead.album)) {
         let stub = AlbumMetadata { cluster_key, album_title: lead.album.clone(), artist: lead.artist.clone(), ..Default::default() };
-        return (!tracks_needing_meta.is_empty()).then(|| EnrichJob::AlbumLyrics { album: stub, tracks_needing_meta });
+        return (!tracks_needing_meta.is_empty()).then_some(EnrichJob::AlbumLyrics { album: Box::new(stub), tracks_needing_meta });
     }
     Some(EnrichJob::Album { cluster_key, tracks, tracks_needing_meta, pinned })
 }

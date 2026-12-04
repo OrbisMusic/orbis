@@ -3,6 +3,11 @@
 All notable changes to Orbis Music are documented in this file.
 Update the top version heading here (`## [X.Y.Z] - YYYY-MM-DD`) to update the version across the app, CLI, macOS bundle, and update checker automatically.
 
+## [0.9.19] - 2026-12-04
+
+### Fixed
+- **CI/CD (`orbis-ui`)**: Fixed `Track` initialization in `metadata_actions/auto_enrich_tests.rs`, `Option<String>` assertions in `metadata_actions/merge.rs`, `state/init.rs` 250-line conformance limit, and `clippy` lints across `i18n.rs`, `metadata_actions/album_gen.rs`, `metadata_actions/auto_enrich.rs`, and `spotlight/view/row.rs`.
+
 ## [0.9.18] - 2026-12-03
 
 ### Added

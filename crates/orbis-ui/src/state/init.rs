@@ -1,28 +1,17 @@
 use super::boot::Boot;
 use super::{ActiveNav, OrbisApp, SIDEBAR_MIN_WIDTH, SettingsTab};
 use crate::album_logic::AlbumSort;
-use crate::artists::ArtistsViewState;
-use crate::composers::ComposersViewState;
-use crate::compositions::CompositionsViewState;
-use crate::core_facade::CoreAudioFacade;
-use crate::core_sync::EngineUiState;
-use crate::favorites::FavoritesViewState;
-use crate::history::HistoryViewState;
-use crate::i18n::tf;
-use crate::library_logic::GenreSort;
-use crate::listen_later::ListenLaterViewState;
-use crate::mini_player::MiniPlayerState;
-use crate::output_picker::OutputPickerState;
-use crate::playlist::PlaylistViewState;
-use crate::queue::QueueUiState;
-use crate::radio::{LiveRadioPlayer, RadioViewState};
-use crate::responsive::LayoutMetrics;
-use crate::search::SearchViewState;
-use crate::settings::ai_state::AiEngineUiState;
-use crate::shell_state::ShellHostState;
-use crate::toast::ToastKind;
-use crate::tracks::TracksViewState;
-use crate::user_tags::UserTagsViewState;
+use crate::{artists::ArtistsViewState, composers::ComposersViewState, compositions::CompositionsViewState};
+use crate::{core_facade::CoreAudioFacade, core_sync::EngineUiState, favorites::FavoritesViewState, history::HistoryViewState};
+use crate::{i18n::tf, library_logic::GenreSort, listen_later::ListenLaterViewState, mini_player::MiniPlayerState};
+use crate::{
+    output_picker::OutputPickerState,
+    playlist::PlaylistViewState,
+    queue::QueueUiState,
+    radio::{LiveRadioPlayer, RadioViewState},
+};
+use crate::{responsive::LayoutMetrics, search::SearchViewState, settings::ai_state::AiEngineUiState, shell_state::ShellHostState};
+use crate::{toast::ToastKind, tracks::TracksViewState, user_tags::UserTagsViewState};
 use gpui::Context;
 use orbis_deck::HomeHotWatcher;
 use orbis_remote::PairingManager;

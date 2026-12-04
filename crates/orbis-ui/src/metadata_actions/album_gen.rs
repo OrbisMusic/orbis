@@ -43,12 +43,12 @@ impl OrbisApp {
         cx.spawn(async move |this, cx| {
             let tracks = read_query_tracks(&queries, album_tracks_query(&cluster_key), MAX_ALBUM_TRACKS).await.unwrap_or_default();
             let _ = this.update(cx, |app, cx| {
-                if !app.engine_ui.meta.busy_albums.contains(&cluster_key) {
-                    return;
-                } else if tracks.is_empty() {
-                    app.engine_ui.meta.busy_albums.remove(&cluster_key);
-                } else {
-                    app.start_album_generation(cluster_key, every_track, tracks, cx);
+                if app.engine_ui.meta.busy_albums.contains(&cluster_key) {
+                    if tracks.is_empty() {
+                        app.engine_ui.meta.busy_albums.remove(&cluster_key);
+                    } else {
+                        app.start_album_generation(cluster_key, every_track, tracks, cx);
+                    }
                 }
             });
         })

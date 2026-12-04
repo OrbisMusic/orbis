@@ -9,6 +9,7 @@ use gpui::{
 };
 use orbis_types::LocaleId;
 
+#[allow(clippy::too_many_arguments)]
 pub(super) fn render_hit_row(
     i: usize,
     hit: &SpotlightHit,
