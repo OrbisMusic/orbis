@@ -72,7 +72,7 @@ pub fn read_track_from_path(path: &Path) -> Option<Track> {
     if !SUPPORTED_EXTS.contains(&ext.as_str()) {
         return None;
     }
-    read_track_metadata(path, &ext)
+    read_track_guarded(path, &ext)
 }
 
 fn read_track_metadata(path: &Path, ext: &str) -> Option<Track> {
@@ -178,14 +178,35 @@ fn read_dsd_metadata(path: &Path, ext: &str) -> Option<Track> {
     let file_bytes = f.metadata().ok().map(|m| m.len()).unwrap_or(0);
     let dur = (file_bytes as f64 / ((f64::from(dsd_rate.max(1)) / 8.0) * 2.0)).max(1.0);
     let mut title = path.file_stem()?.to_string_lossy().to_string();
+    let mut artist = String::from("Unknown Artist");
+    let mut album = path.parent().and_then(|p| p.file_name()).map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| "DSD Album".into());
+    let mut genre = String::from("Audiophile");
+    if ext == "dsf"
+        && let Ok(Some(tag)) = crate::dsf_id3::read_dsf_id3v2(path)
+    {
+        if let Some(v) = tag.title().filter(|s| !s.trim().is_empty()) {
+            title = v.into_owned();
+        }
+        if let Some(v) = tag.artist().filter(|s| !s.trim().is_empty()) {
+            artist = v.into_owned();
+        }
+        if let Some(v) = tag.album().filter(|s| !s.trim().is_empty()) {
+            album = v.into_owned();
+        }
+        if let Some(gs) = tag.genres() {
+            let joined = join_genres(gs);
+            if !joined.is_empty() {
+                genre = joined;
+            }
+        }
+    }
     capitalize_words(&mut title);
-    let album = path.parent().and_then(|p| p.file_name()).map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| "DSD Album".into());
     Some(Track {
         id: track_id_for_path(path),
         title,
         album,
-        artist: "DSD Master".into(),
-        genre: "Audiophile".into(),
+        artist,
+        genre,
         duration: dur,
         sample_rate: dsd_rate,
         bit_depth: 1,

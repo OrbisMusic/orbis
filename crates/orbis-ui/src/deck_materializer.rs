@@ -5,6 +5,7 @@ use gpui::{AnyElement, Context, InteractiveElement, IntoElement, ParentElement, 
 use orbis_control::parse_slash_command;
 use orbis_deck::{DeckSandbox, DeckTheme, SandboxOutput, ShaderMode, SlotKind};
 use orbis_types::MeterTapSnapshot;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
@@ -21,26 +22,58 @@ struct CachedWidget {
     output: SandboxOutput,
 }
 
+type PendingWidgetJob = ([u8; 32], String, String, String);
+
 fn widget_cache() -> &'static Mutex<Option<CachedWidget>> {
     static CACHE: OnceLock<Mutex<Option<CachedWidget>>> = OnceLock::new();
     CACHE.get_or_init(|| Mutex::new(None))
 }
 
-fn eval_widget_cached(script: &str, state_json: &str, state_key: String) -> SandboxOutput {
+fn pending_widget_job() -> &'static Mutex<Option<PendingWidgetJob>> {
+    static PENDING: OnceLock<Mutex<Option<PendingWidgetJob>>> = OnceLock::new();
+    PENDING.get_or_init(|| Mutex::new(None))
+}
+
+static WORKER_ACTIVE: AtomicBool = AtomicBool::new(false);
+
+fn eval_widget_cached(script: &str, state_json: &str, state_key: String, cx: &mut Context<'_, OrbisApp>) -> SandboxOutput {
     let hash = *blake3::hash(script.as_bytes()).as_bytes();
     let now = Instant::now();
+    let mut fallback = SandboxOutput::default();
     if let Ok(g) = widget_cache().lock()
         && let Some(ref c) = *g
         && c.script_hash == hash
-        && (c.state_key == state_key || now.saturating_duration_since(c.evaluated_at) < WIDGET_EVAL_MIN_INTERVAL)
     {
-        return c.output.clone();
+        if c.state_key == state_key || now.saturating_duration_since(c.evaluated_at) < WIDGET_EVAL_MIN_INTERVAL {
+            return c.output.clone();
+        }
+        fallback = c.output.clone();
     }
-    let output = DeckSandbox::default().render_widget(script, state_json);
-    if let Ok(mut g) = widget_cache().lock() {
-        *g = Some(CachedWidget { script_hash: hash, state_key, evaluated_at: now, output: output.clone() });
+    if let Ok(mut pending) = pending_widget_job().lock() {
+        *pending = Some((hash, state_key, script.to_string(), state_json.to_string()));
     }
-    output
+    if WORKER_ACTIVE.compare_exchange(false, true, Ordering::AcqRel, Ordering::Relaxed).is_ok() {
+        cx.spawn(async move |this, cx| {
+            loop {
+                let job = pending_widget_job().lock().ok().and_then(|mut g| g.take());
+                let Some((job_hash, job_key, job_script, job_json)) = job else {
+                    WORKER_ACTIVE.store(false, Ordering::Release);
+                    let has_more = pending_widget_job().lock().is_ok_and(|g| g.is_some());
+                    if has_more && WORKER_ACTIVE.compare_exchange(false, true, Ordering::AcqRel, Ordering::Relaxed).is_ok() {
+                        continue;
+                    }
+                    break;
+                };
+                let output = cx.background_executor().spawn(async move { DeckSandbox::default().render_widget(&job_script, &job_json) }).await;
+                if let Ok(mut g) = widget_cache().lock() {
+                    *g = Some(CachedWidget { script_hash: job_hash, state_key: job_key, evaluated_at: Instant::now(), output });
+                }
+                let _ = this.update(cx, |app, cx| app.invalidate(crate::region_views::Dirty::stage_page(), cx));
+            }
+        })
+        .detach();
+    }
+    fallback
 }
 
 /// Applies a hot-swappable `DeckTheme` pack on top of the active GPUI palette (for non-default decks).
@@ -130,7 +163,7 @@ pub(crate) fn render_sandboxed_widget(app: &OrbisApp, script: &str, snap: &Meter
         snap.peak_linear[0],
         snap.peak_linear[1]
     );
-    let evaluated = eval_widget_cached(script, &state_json, state_key);
+    let evaluated = eval_widget_cached(script, &state_json, state_key, cx);
     let radius = app.engine_ui.deck_bundle.theme.corner_radius_px;
     let r = if radius.is_finite() { radius.clamp(4.0, 24.0) } else { 12.0 };
     div()

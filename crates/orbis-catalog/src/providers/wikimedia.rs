@@ -1,12 +1,14 @@
 //! Wikimedia Commons (`commons.wikimedia.org`) Public Domain & CC audio provider.
 
 use crate::Result;
-use crate::security::validate_allowed_url;
+use crate::security::{read_body_bounded, validate_allowed_url};
 use crate::types::{AudioFormat, OnlineItem, OnlineLicense, OnlineSource};
 use reqwest::Client;
 use serde::Deserialize;
 use std::collections::HashMap;
 use std::time::Duration;
+
+const MAX_WIKI_JSON_BYTES: usize = 8 * 1024 * 1024;
 
 const ENDPOINT: &str = "https://commons.wikimedia.org/w/api.php";
 const SEARCH_TIMEOUT: Duration = Duration::from_secs(7);
@@ -77,7 +79,8 @@ pub async fn search(client: &Client, query: &str, lossless_only: bool, limit: us
         .send()
         .await?
         .error_for_status()?;
-    let body = resp.text().await?;
+    let bytes = read_body_bounded(resp, MAX_WIKI_JSON_BYTES).await?;
+    let body = String::from_utf8_lossy(&bytes);
     parse_search_json(&body, lossless_only)
 }
 

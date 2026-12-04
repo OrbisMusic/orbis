@@ -45,18 +45,22 @@ pub fn pick_and_save_avatar(cx: &mut Context<'_, OrbisApp>, prompt: &'static str
             return;
         }
         let dest_dir = orbis_types::app_support_dir().join("avatars");
-        let saved: Option<PathBuf> = (|| {
-            std::fs::create_dir_all(&dest_dir).ok()?;
-            let ts = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).ok()?.as_millis();
-            if let Ok(img) = image::open(&src) {
-                let dst = dest_dir.join(format!("avatar-{ts}.png"));
-                img.thumbnail(256, 256).save(&dst).ok()?;
-                return Some(dst);
-            }
-            let dst = dest_dir.join(format!("avatar-{ts}.{ext}"));
-            std::fs::copy(&src, &dst).ok()?;
-            Some(dst)
-        })();
+        let dir_bg = dest_dir.clone();
+        let saved: Option<PathBuf> = cx
+            .background_executor()
+            .spawn(async move {
+                std::fs::create_dir_all(&dir_bg).ok()?;
+                let ts = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).ok()?.as_millis();
+                if let Ok(img) = image::open(&src) {
+                    let dst = dir_bg.join(format!("avatar-{ts}.png"));
+                    img.thumbnail(256, 256).save(&dst).ok()?;
+                    return Some(dst);
+                }
+                let dst = dir_bg.join(format!("avatar-{ts}.{ext}"));
+                std::fs::copy(&src, &dst).ok()?;
+                Some(dst)
+            })
+            .await;
         let Some(dst) = saved else { return };
         let _ = this.update(cx, |app, cx| {
             let old_wizard = std::mem::replace(&mut app.wizard.avatar, AvatarKind::CustomFile(dst.clone()));

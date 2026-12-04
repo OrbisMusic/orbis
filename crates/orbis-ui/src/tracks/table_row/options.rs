@@ -55,7 +55,7 @@ pub(super) fn render_options_cell(
                     cx.stop_propagation();
                     this.open_spectrogram(&tid_spectro);
                     this.invalidate_each(
-                        [crate::region_views::Dirty::Layer(crate::render_counters::LayerKind::VizOverlay), crate::region_views::Dirty::player_right()],
+                        [crate::region_views::Dirty::Layer(crate::render_counters::LayerKind::Drawers), crate::region_views::Dirty::player_right()],
                         cx,
                     );
                 })),

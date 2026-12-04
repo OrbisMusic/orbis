@@ -2,7 +2,7 @@
 
 use super::archive::de_opt_first_string;
 use crate::Result;
-use crate::security::{encode_url_path, validate_allowed_url};
+use crate::security::{encode_url_path, read_body_bounded, validate_allowed_url};
 use crate::types::{AudioFormat, ReleaseTrack};
 use reqwest::Client;
 use serde::Deserialize;
@@ -10,6 +10,7 @@ use std::collections::BTreeMap;
 use std::time::Duration;
 
 const META_TIMEOUT: Duration = Duration::from_secs(10);
+const MAX_META_JSON_BYTES: usize = 16 * 1024 * 1024;
 
 #[derive(Debug, Deserialize)]
 struct IaMetaEnvelope {
@@ -56,7 +57,9 @@ struct IaFileEntry {
 pub async fn fetch_release_tracks(client: &Client, identifier: &str) -> Result<Vec<ReleaseTrack>> {
     let url_str = format!("https://archive.org/metadata/{}", encode_url_path(identifier));
     let url = validate_allowed_url(&url_str)?;
-    let body = client.get(url).timeout(META_TIMEOUT).send().await?.error_for_status()?.text().await?;
+    let resp = client.get(url).timeout(META_TIMEOUT).send().await?.error_for_status()?;
+    let bytes = read_body_bounded(resp, MAX_META_JSON_BYTES).await?;
+    let body = String::from_utf8_lossy(&bytes);
     parse_release_metadata(&body, identifier)
 }
 

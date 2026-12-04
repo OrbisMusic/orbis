@@ -94,6 +94,9 @@ impl CapabilityEnforcer {
         if fs_access == FsAccess::AppHome && !in_home {
             return Err(CapError::ProtectedPath);
         }
+        if write && fs_access == FsAccess::ReadOnly {
+            return Err(CapError::NotDeclared);
+        }
         // shortcut: denylist of shell/launch config and credentials, not user-chosen roots; upgrade
         // once settings can record per-mod folders.
         if !in_home
@@ -104,9 +107,6 @@ impl CapabilityEnforcer {
         }
         if write && is_protected_write_target(&resolved, &canon_root, paths, mod_name)? {
             return Err(CapError::ProtectedPath);
-        }
-        if write && fs_access == FsAccess::ReadOnly {
-            return Err(CapError::NotDeclared);
         }
         Ok(resolved)
     }

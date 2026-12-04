@@ -106,13 +106,26 @@ impl OrbisApp {
                 })
                 .unwrap_or(false);
             let overlays: Vec<_> = live_displays(cx).into_iter().filter_map(|(uuid, id, w, h)| open_overlay(app.clone(), uuid, id, w, h, cx)).collect();
+            let mut stale = Vec::new();
+            let mut restore_main = false;
             app.update(cx, |app, cx| {
-                if let Some(e) = app.desktop_widgets.edit.as_mut() {
+                if let Some(e) = app.desktop_widgets.edit.as_mut()
+                    && e.overlays.is_empty()
+                {
                     e.overlays = overlays;
                     e.main_was_visible = was_visible;
+                } else {
+                    stale = overlays;
+                    restore_main = was_visible;
                 }
                 cx.notify();
             });
+            for h in stale {
+                super::manager::close_deferred(h.into(), cx);
+            }
+            if restore_main && let Some(m) = main {
+                super::lifecycle::show_main(m, cx);
+            }
         });
     }
 

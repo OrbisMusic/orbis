@@ -149,6 +149,10 @@ impl OrbisCore {
                 self.handle_generated_deck(slug, layout_json, theme_json, widget_js)
             }
             OrbisCommand::StageTagEdits { patches, dry_run } => self.handle_stage_tag_edits(&patches, dry_run),
+            OrbisCommand::PreviewTagPlan { target, plan } => self.handle_preview_tag_plan(&target, &plan),
+            OrbisCommand::StartTagJob { target, plan, label } => self.handle_start_tag_job(target, plan, label),
+            OrbisCommand::CancelTagJob { job_id } => self.handle_cancel_tag_job(job_id),
+            OrbisCommand::UndoTagTransaction { tx_id } => self.handle_undo_tag_transaction(tx_id),
             OrbisCommand::SelectTarget { uid, exclusive, resync_delay_ms } => self.handle_select_target(uid, exclusive, resync_delay_ms),
             OrbisCommand::SwitchOutput { uid } => self.handle_switch_output(uid),
             OrbisCommand::ListTargets => OrbisResponse::Targets(self.audio.list_targets()),
@@ -162,6 +166,10 @@ impl OrbisCore {
                 orbis_db::separators::set_extra_separators(&separators);
                 OrbisResponse::Ok { message: "separators set".into() }
             }
+            OrbisCommand::ReindexSearch => match self.search.reset_for_restore().and_then(|()| self.search.sync_from_db(&self.db)) {
+                Ok(_) => OrbisResponse::Ok { message: "search reindexed".into() },
+                Err(e) => OrbisResponse::Error { code: "search_error".into(), message: e.to_string() },
+            },
             // Only a handle without the writer gets here (`CoreHandle` sends `Store` to it directly): queued, never awaited.
             OrbisCommand::Store(write) => {
                 self.db.store_then(write, |done| {

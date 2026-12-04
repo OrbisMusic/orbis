@@ -5,6 +5,7 @@ use gpui::{Context, FontWeight, IntoElement, ParentElement, Render, SharedString
 #[derive(Clone)]
 pub struct DraggedQueueSlot {
     pub slot: usize,
+    pub track_id: String,
     pub title: SharedString,
     pub artist: SharedString,
     pub p: Palette,

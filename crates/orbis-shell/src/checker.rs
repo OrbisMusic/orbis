@@ -55,7 +55,7 @@ fn check_directory(home: &OrbisHome, dir: &Path) -> CheckReport {
 
     let capabilities = Some(manifest.capabilities.clone());
     let snap = OrbisHostSnapshot::default();
-    let services = ModVmServices { home: Some(home.clone()), io: None, settings: UserSettings::default(), shipped_verified: false };
+    let services = ModVmServices { home: Some(home.clone()), io: None, settings: UserSettings::default(), shipped_verified: false, shared_store: None };
     let mut vm = match ModVmInstance::mount_with_services(dir, manifest, Value::Object(Default::default()), true, &snap, services) {
         Ok(vm) => vm,
         Err(e) => return CheckReport { ok: false, kind: "mod".into(), errors: vec![e.to_string()], warnings: Vec::new(), capabilities },

@@ -183,6 +183,21 @@ pub enum OrbisCommand {
         #[serde(default = "default_dry_run")]
         dry_run: bool,
     },
+    PreviewTagPlan {
+        target: crate::TagTarget,
+        plan: crate::TagPlan,
+    },
+    StartTagJob {
+        target: crate::TagTarget,
+        plan: crate::TagPlan,
+        label: String,
+    },
+    CancelTagJob {
+        job_id: u64,
+    },
+    UndoTagTransaction {
+        tx_id: String,
+    },
     /// Devices are addressed by CoreAudio UID (`AudioTargetInfo::uid`), never by display name.
     SelectTarget {
         uid: String,
@@ -203,6 +218,8 @@ pub enum OrbisCommand {
     SetExtraSeparators {
         separators: Vec<String>,
     },
+    /// The catalog was replaced (backup restore): rebuild the search index from it.
+    ReindexSearch,
 }
 
 fn default_dry_run() -> bool {

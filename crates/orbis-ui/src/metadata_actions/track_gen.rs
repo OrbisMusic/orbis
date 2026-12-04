@@ -20,7 +20,6 @@ impl OrbisApp {
         }
         let Some(path) = self.track_by_id(&track_id).map(|t| t.audio_path.clone()) else {
             self.engine_ui.meta.probing_lyrics.remove(&track_id);
-            self.engine_ui.meta.local_lyrics.insert(track_id, None);
             return;
         };
         let queries = self.queries.clone();
@@ -28,7 +27,7 @@ impl OrbisApp {
             let found = queries.ask(|r| QueryRequest::LocalLyrics(path, r)).await;
             let _ = this.update(cx, |app, cx| {
                 app.engine_ui.meta.probing_lyrics.remove(&track_id);
-                app.engine_ui.meta.local_lyrics.insert(track_id.clone(), found);
+                app.engine_ui.meta.insert_local_lyrics(track_id.clone(), found);
                 app.engine_ui.meta.refresh_parsed_lyrics(&track_id);
                 app.invalidate_each(Dirty::meta(), cx);
             });

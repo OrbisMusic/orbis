@@ -185,8 +185,9 @@ impl OrbisStore {
             Listing::Genres(_) => Some(group_select(GroupKind::Genre)),
             Listing::LikedAlbums(_) => Some(user::SELECT.to_owned()),
             Listing::Artists(_) => Some(group_select(GroupKind::Artist)),
+            Listing::Albums(_) => Some("g.key, g.album, g.n, 1, g.lid".to_owned()),
             Listing::Composers(q) => Some(composers::select(q)),
-            Listing::Tracks(_) | Listing::Albums(_) | Listing::Compositions(_) => None,
+            Listing::Tracks(_) | Listing::Compositions(_) => None,
         };
         self.listings.borrow_mut().page(&self.conn, id, page, select, |r| Ok(group_row(r)?))
     }

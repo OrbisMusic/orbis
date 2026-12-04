@@ -16,7 +16,7 @@ pub(crate) const SCHEMA: &str = "\
     CREATE TABLE IF NOT EXISTS track_works ( \
         track_id TEXT PRIMARY KEY, key TEXT NOT NULL, title TEXT NOT NULL, sort TEXT NOT NULL, composer TEXT NOT NULL, composer_lc TEXT NOT NULL, \
         catalog TEXT NOT NULL, cat_norm TEXT NOT NULL, title_norm TEXT NOT NULL, rec_key TEXT NOT NULL, mv INTEGER NOT NULL) WITHOUT ROWID; \
-    CREATE INDEX IF NOT EXISTS idx_track_works_key ON track_works(key, track_id, rec_key);";
+    CREATE INDEX IF NOT EXISTS idx_track_works_key ON track_works(key, rec_key, mv, track_id);";
 
 /// A track with no movement plays after the ones that have one.
 const NO_MOVEMENT: i64 = u32::MAX as i64;

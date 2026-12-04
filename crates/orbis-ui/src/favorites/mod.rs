@@ -98,6 +98,7 @@ pub fn render_favorites_page(app: &OrbisApp, p: Palette, cx: &mut Context<'_, Or
         pages.want_summary(all, cx);
         if albums_tab {
             pages.user.liked_albums.set_listing(Listing::LikedAlbums(albums_filter));
+            pages.user.liked_albums.want(0..0, cx);
         }
     });
     let all_saved_mixes: Vec<(usize, &Mix)> =

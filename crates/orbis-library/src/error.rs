@@ -21,6 +21,10 @@ pub enum Error {
     ChangedOnDisk(PathBuf),
     #[error("failed to allocate unique temporary sibling file")]
     NoTempName,
+    #[error("unsupported audio format for tag writing: {0}")]
+    UnsupportedFormat(String),
+    #[error("invalid or corrupt DSF header")]
+    InvalidDsf,
 }
 
 pub type Result<T> = std::result::Result<T, Error>;

@@ -18,6 +18,9 @@ impl AudioEngine {
     pub fn preload_next(&self, path: PathBuf, duration_secs: f64, same_album: bool) {
         self.send_cmd(AudioCmd::PreloadNext { path, duration_secs, same_album });
     }
+    pub fn clear_preload(&self) {
+        self.send_cmd(AudioCmd::ClearPreload);
+    }
     pub fn load_ir(&self, path: PathBuf) {
         self.send_cmd(AudioCmd::LoadIr { path });
     }

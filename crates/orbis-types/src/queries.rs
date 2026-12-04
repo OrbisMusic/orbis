@@ -52,6 +52,10 @@ pub enum QueryRequest {
     Spectrogram(crate::local_work::SpectrogramJob),
     /// Served by `orbis-control`.
     LiveRadio(crate::local_work::LiveRadioJob),
+    /// Multi-track tag inspection served by `orbis-control` (SQLite + bounded file reads at utility QoS).
+    InspectTags(crate::InspectTagsRequest, Reply<crate::TagInspectionSummary>),
+    /// Most recent persistent tag undo transaction, if any.
+    RecentTagUndo(Reply<Option<crate::TagUndoSummary>>),
 }
 
 /// The Search page's local matches are the index's track hits, then the tracks the text matches (`any_q`) in

@@ -97,7 +97,10 @@ fn statement(select: &str, rules: &SmartRules, last: &[(String, u64)], now: u64,
     let mut args: Vec<Value> = Vec::new();
     let mut sql = format!("SELECT {select} FROM tracks");
     if mentions_last(&rules.root) || (sorted && rules.sort == SmartSort::LastPlayed) {
-        sql.push_str(" LEFT JOIN (SELECT json_extract(value, '$[0]') AS id, json_extract(value, '$[1]') AS at FROM json_each(?)) l ON l.id = tracks.id");
+        sql.push_str(
+            " LEFT JOIN (SELECT CAST(json_extract(value, '$[0]') AS TEXT) AS id, CAST(json_extract(value, '$[1]') AS INTEGER) AS at \
+             FROM json_each(?)) l ON l.id = tracks.id",
+        );
         args.push(serde_json::to_string(last)?.into());
     }
     let test = group(&rules.root, now, &mut args);
@@ -106,15 +109,15 @@ fn statement(select: &str, rules: &SmartRules, last: &[(String, u64)], now: u64,
         sql.push_str(match rules.sort {
             SmartSort::Natural => " ORDER BY tracks.lib_order",
             SmartSort::Title => " ORDER BY tracks.title_sort, tracks.lib_order",
-            SmartSort::Artist => " ORDER BY tracks.artist_sort, tracks.album_sort, tracks.lib_order",
-            SmartSort::Album => " ORDER BY tracks.album_sort, tracks.lib_order",
-            SmartSort::Rating => " ORDER BY tracks.rating DESC, tracks.lib_order",
+            SmartSort::Artist => " ORDER BY tracks.artist_sort, tracks.album_sort, tracks.title_sort, tracks.lib_order",
+            SmartSort::Album => " ORDER BY tracks.album_sort, tracks.title_sort, tracks.lib_order",
+            SmartSort::Rating => " ORDER BY (tracks.rating = 0), tracks.rating DESC, tracks.lib_order",
             SmartSort::MostPlayed => " ORDER BY tracks.play_count DESC, tracks.lib_order",
             SmartSort::LastPlayed => " ORDER BY COALESCE(l.at, 0) DESC, tracks.lib_order",
             SmartSort::Added => " ORDER BY tracks.rowid DESC, tracks.lib_order",
         });
         sql.push_str(" LIMIT ?");
-        args.push(rules.limit.map_or(-1, i64::from).into());
+        args.push(rules.limit.map_or(10_000, i64::from).clamp(1, 10_000).into());
     }
     Ok((sql, args))
 }

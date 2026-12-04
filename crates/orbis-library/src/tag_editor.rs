@@ -126,12 +126,12 @@ where
 }
 
 /// Size and modification time, used to detect another app rewriting the file mid-edit.
-fn file_stamp(path: &Path) -> Result<(u64, SystemTime)> {
+pub fn file_stamp(path: &Path) -> Result<(u64, SystemTime)> {
     let m = fs::metadata(path)?;
     Ok((m.len(), m.modified()?))
 }
 
-fn write_tag_atomically(dest: &Path, before: (u64, SystemTime), save: impl FnOnce(&Path) -> Result<()>) -> Result<()> {
+pub(crate) fn write_tag_atomically(dest: &Path, before: (u64, SystemTime), save: impl FnOnce(&Path) -> Result<()>) -> Result<()> {
     // Reserve a unique name, then free it so fs::copy can clone into it (clonefile needs a new path).
     let (tmp, tmp_file) = create_exclusive_sibling(dest)?;
     drop(tmp_file);

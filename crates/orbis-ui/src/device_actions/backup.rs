@@ -22,8 +22,6 @@ impl OrbisApp {
             return;
         }
         self.backup_ui.loaded_once = true;
-        self.backup_ui.gdrive_connected = backup::gdrive::is_connected();
-        self.backup_ui.s3_has_secret = backup::s3::has_secret();
         self.refresh_backup_versions(false, cx);
     }
 
@@ -35,9 +33,10 @@ impl OrbisApp {
         self.backup_ui.include_cloud = include_cloud;
         let cfg = self.session.backup.clone();
         cx.spawn(async move |this, cx| {
-            let list = cx.background_executor().spawn(async move { backup::list_backups(&cfg, include_cloud) }).await;
-            let gdrive = backup::gdrive::is_connected();
-            let s3_ok = backup::s3::has_secret();
+            let (list, gdrive, s3_ok) = cx
+                .background_executor()
+                .spawn(async move { (backup::list_backups(&cfg, include_cloud), backup::gdrive::is_connected(), backup::s3::has_secret()) })
+                .await;
             let _ = this.update(cx, |app, cx| {
                 app.backup_ui.busy = false;
                 app.backup_ui.versions = list;
@@ -172,7 +171,11 @@ impl OrbisApp {
     }
 
     pub fn disconnect_gdrive_backup(&mut self, cx: &mut Context<'_, Self>) {
-        let _ = backup::gdrive::disconnect();
+        cx.background_executor()
+            .spawn(async {
+                let _ = backup::gdrive::disconnect();
+            })
+            .detach();
         self.backup_ui.gdrive_connected = false;
         self.session.backup.gdrive_email = None;
         self.persist();

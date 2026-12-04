@@ -1,11 +1,13 @@
 //! Openverse Jamendo Creative Commons music provider (`api.openverse.org`).
 
 use crate::Result;
-use crate::security::validate_allowed_url;
+use crate::security::{read_body_bounded, validate_allowed_url};
 use crate::types::{AudioFormat, OnlineItem, OnlineLicense, OnlineSource};
 use reqwest::Client;
 use serde::Deserialize;
 use std::time::Duration;
+
+const MAX_OPENVERSE_JSON_BYTES: usize = 8 * 1024 * 1024;
 
 const ENDPOINT: &str = "https://api.openverse.org/v1/audio/";
 const SEARCH_TIMEOUT: Duration = Duration::from_secs(7);
@@ -67,7 +69,8 @@ pub async fn search(client: &Client, query: &str, limit: usize) -> Result<Vec<On
         .send()
         .await?
         .error_for_status()?;
-    let body = resp.text().await?;
+    let bytes = read_body_bounded(resp, MAX_OPENVERSE_JSON_BYTES).await?;
+    let body = String::from_utf8_lossy(&bytes);
     parse_search_json(&body)
 }
 

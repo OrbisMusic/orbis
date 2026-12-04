@@ -94,7 +94,7 @@ pub async fn generate_track_metadata(
     if !ident.as_ref().and_then(|i| i.2.as_deref()).is_some_and(|a| a.trim().to_lowercase() == track.album.trim().to_lowercase()) {
         (meta.track_number, meta.disc_number) = (None, None);
     }
-    let covers = media_dir.join("covers");
+    let covers = orbis_types::OrbisPaths::from_root(media_dir).covers;
     let mut online = online;
     // Raw tags missed: retry the catalog with the recording the AI recognised.
     if online.is_none()

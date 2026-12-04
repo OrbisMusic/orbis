@@ -110,7 +110,7 @@ impl LocalCatalog {
             return core;
         }
         let readers = orbis_db::start_readers(&self.db, READERS).unwrap_or_else(|_| QueryHandle(async_channel::bounded(1).0));
-        core.serving(crate::local_work::serve_local_work(readers), remote.then(|| self.db.clone()))
+        core.serving(crate::local_work::serve_local_work_with_db(readers, Some(self.db.clone())), remote.then(|| self.db.clone()))
     }
 
     /// The writer, for the crates that keep tables of their own in the catalog (`orbis-remote`'s paired devices).

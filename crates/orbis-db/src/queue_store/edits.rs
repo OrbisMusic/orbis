@@ -68,11 +68,14 @@ impl QueueModel {
     /// Keeps the first copy of each row within `slot..`. Saves the undo itself, only when it removed something, so a
     /// no-op dedupe keeps the earlier undo (today's `dedupe_queue_upcoming`).
     pub fn dedupe_from(&mut self, slot: u64) -> bool {
-        let before = (self.queue.clone(), self.base.clone());
-        if dedupe_upcoming(&mut self.queue, at(slot)) == 0 {
+        let start = at(slot).min(self.queue.len());
+        let mut seen = HashSet::with_capacity(self.queue.len() - start);
+        if self.queue[start..].iter().all(|e| seen.insert(e.row)) {
             return false;
         }
-        self.undo = Some((before.0, before.1, slot));
+        let before = (self.queue.clone(), self.base.clone(), self.shuffled);
+        dedupe_upcoming(&mut self.queue, start);
+        self.undo = Some((before.0, before.1, before.2, slot));
         self.sync_base();
         true
     }
@@ -95,6 +98,10 @@ impl QueueModel {
         self.queue.retain(|e| !rows.contains(&e.row));
         self.base.retain(|r| !rows.contains(r));
         if !removed.is_empty() || self.base.len() != base_len {
+            if let Some((ref mut uq, ref mut ub, _, _)) = self.undo {
+                uq.retain(|e| !rows.contains(&e.row));
+                ub.retain(|r| !rows.contains(r));
+            }
             self.bump();
         }
         removed
@@ -102,14 +109,15 @@ impl QueueModel {
 
     /// One undo level, in memory only (as today).
     pub fn save_undo(&mut self, slot: u64) {
-        self.undo = Some((self.queue.clone(), self.base.clone(), slot));
+        self.undo = Some((self.queue.clone(), self.base.clone(), self.shuffled, slot));
     }
 
     /// Restores the saved orders and returns the saved slot, clamped like today's `undo_queue_change`.
     pub fn undo(&mut self) -> Option<u64> {
-        let (queue, base, slot) = self.undo.take()?;
+        let (queue, base, shuffled, slot) = self.undo.take()?;
         self.queue = queue;
         self.base = base;
+        self.shuffled = shuffled;
         self.bump();
         Some(slot.min(self.len().saturating_sub(1)))
     }

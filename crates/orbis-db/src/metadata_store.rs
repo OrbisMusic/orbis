@@ -16,8 +16,8 @@ impl OrbisStore {
         let mut out = HashMap::new();
         let Ok(ids) = serde_json::to_string(track_ids) else { return out };
         let Ok(mut stmt) = self.conn.prepare(
-            "SELECT track_id, mb_release, mb_recording, mb_work, isrc, barcode, label, catalog_number, total_tracks, total_discs \
-             FROM track_tag_facts WHERE track_id IN (SELECT value FROM json_each(?1))",
+            "SELECT track_id, mb_release, mb_recording, mb_work, isrc, barcode, label, catalog_number, total_tracks, total_discs, \
+             track_number, disc_number, album_artist FROM track_tag_facts WHERE track_id IN (SELECT value FROM json_each(?1))",
         ) else {
             return out;
         };
@@ -34,6 +34,9 @@ impl OrbisStore {
                     catalog_number: r.get(7)?,
                     total_tracks: r.get(8)?,
                     total_discs: r.get(9)?,
+                    track_number: r.get(10)?,
+                    disc_number: r.get(11)?,
+                    album_artist: r.get(12)?,
                 },
             ))
         });
@@ -46,10 +49,11 @@ impl OrbisStore {
     /// Rows that no longer parse (older/newer schema) are skipped, not fatal.
     fn load_meta<T: DeserializeOwned>(&self, prefix: &str, id_of: impl Fn(&T) -> String) -> HashMap<String, T> {
         let mut out = HashMap::new();
-        let Ok(mut stmt) = self.conn.prepare("SELECT val FROM kv_state WHERE key LIKE ?1") else {
+        let end = format!("{prefix}\u{10FFFF}");
+        let Ok(mut stmt) = self.conn.prepare("SELECT val FROM kv_state WHERE key >= ?1 AND key < ?2") else {
             return out;
         };
-        if let Ok(rows) = stmt.query_map(params![format!("{prefix}%")], |r| r.get::<_, String>(0)) {
+        if let Ok(rows) = stmt.query_map(params![prefix, end], |r| r.get::<_, String>(0)) {
             for json in rows.flatten() {
                 if let Ok(m) = serde_json::from_str::<T>(&json) {
                     out.insert(id_of(&m), m);
@@ -65,11 +69,28 @@ impl OrbisStore {
 
     /// Every track profile, with the analyzer's measurements laid over it ([`Self::apply_measured`]).
     pub fn load_all_track_metadata(&self) -> HashMap<String, TrackMetadata> {
-        let mut all = self.load_meta(TRACK_PREFIX, |m: &TrackMetadata| m.track_id.clone());
-        for m in all.values_mut() {
-            self.apply_measured(m);
+        let mut out = HashMap::new();
+        let end = format!("{TRACK_PREFIX}\u{10FFFF}");
+        let Ok(mut stmt) = self.conn.prepare(
+            "SELECT k.val, t.bpm, t.musical_key FROM kv_state k LEFT JOIN tracks t ON t.id = substr(k.key, ?3) \
+             WHERE k.key >= ?1 AND k.key < ?2",
+        ) else {
+            return out;
+        };
+        let rows = stmt.query_map(params![TRACK_PREFIX, end, (TRACK_PREFIX.len() + 1) as i64], |r| {
+            Ok((r.get::<_, String>(0)?, r.get::<_, Option<f32>>(1)?, r.get::<_, Option<String>>(2)?))
+        });
+        if let Ok(rows) = rows {
+            for (json, bpm, key) in rows.flatten() {
+                if let Ok(mut m) = serde_json::from_str::<TrackMetadata>(&json) {
+                    if bpm.is_some() || key.is_some() {
+                        m.apply_measured(bpm, key);
+                    }
+                    out.insert(m.track_id.clone(), m);
+                }
+            }
         }
-        all
+        out
     }
 
     /// BPM/key the analyzer measured from the audio of `id`; `None` when it measured neither.

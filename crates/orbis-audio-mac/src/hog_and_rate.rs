@@ -167,13 +167,7 @@ fn try_enable_integer_format(device_id: u32, target_rate: u32) {
         };
         let best = descs
             .into_iter()
-            .filter(|d| {
-                let fl = d.format.format_flags;
-                (fl & K_AUDIO_FORMAT_FLAG_IS_SIGNED_INTEGER) != 0
-                    && (fl & K_AUDIO_FORMAT_FLAG_IS_NON_MIXABLE) != 0
-                    && target_f >= d.rate_range.min - 1.0
-                    && target_f <= d.rate_range.max + 1.0
-            })
+            .filter(|d| is_supported_integer_asbd(&d.format) && target_f >= d.rate_range.min - 1.0 && target_f <= d.rate_range.max + 1.0)
             .max_by_key(|d| d.format.bits_per_channel);
         if let Some(mut chosen) = best {
             chosen.format.sample_rate = target_f;

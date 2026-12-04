@@ -17,7 +17,9 @@ impl OrbisCore {
                 // Sync DB/memory only for files that were actually rewritten on disk.
                 let written: HashSet<&str> = d.iter().map(|d| d.track_id.as_str()).collect();
                 let applied: Vec<&TagPatch> = batch.iter().filter(|p| written.contains(p.track_id.as_str())).collect();
-                save_patched(&self.db, tracks, &applied);
+                if let Err(e) = save_patched(&self.db, tracks, &applied) {
+                    failures.push(format!("db sync: {e}"));
+                }
             }
             diffs.extend(d);
             failures.extend(f);
@@ -39,7 +41,7 @@ impl OrbisCore {
 }
 
 /// `patches` applied to the catalog's `tracks`, in order, and saved through the writer.
-fn save_patched(db: &orbis_db::OrbisDb, tracks: Vec<Track>, patches: &[&TagPatch]) {
+fn save_patched(db: &orbis_db::OrbisDb, tracks: Vec<Track>, patches: &[&TagPatch]) -> crate::Result<()> {
     let mut by_id: HashMap<String, Track> = tracks.into_iter().map(|t| (t.id.clone(), t)).collect();
     let mut updated = Vec::new();
     for patch in patches {
@@ -60,6 +62,7 @@ fn save_patched(db: &orbis_db::OrbisDb, tracks: Vec<Track>, patches: &[&TagPatch
         }
     }
     if !updated.is_empty() {
-        ingest_into_db(db, &updated);
+        ingest_into_db(db, &updated)?;
     }
+    Ok(())
 }

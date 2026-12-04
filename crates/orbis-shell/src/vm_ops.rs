@@ -121,6 +121,8 @@ impl ModVmInstance {
             self.view.take();
         }
         self.ctx.take();
+        // Cancel anything View::close may have spawned before it dropped.
+        self.bridge.borrow_mut().cancel_all_background_work();
     }
 
     /// Updates an active `InputState` value inside the VM.

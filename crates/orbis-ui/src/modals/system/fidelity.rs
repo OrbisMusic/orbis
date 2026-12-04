@@ -194,7 +194,7 @@ pub fn render_fidelity_body(app: &OrbisApp, p: Palette, cx: &mut Context<'_, Orb
                         .child(t(loc, "track.spectrogram"))
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.open_spectrogram(&spectro_id);
-                            this.invalidate_each([Dirty::Layer(LayerKind::VizOverlay), Dirty::Layer(LayerKind::Modal), Dirty::player_right()], cx);
+                            this.invalidate_each([Dirty::Layer(LayerKind::Drawers), Dirty::Layer(LayerKind::Modal), Dirty::player_right()], cx);
                         })),
                 )
                 .when(app.is_ai_configured(), |el| {

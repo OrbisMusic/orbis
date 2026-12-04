@@ -167,15 +167,19 @@ fn render_recent(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>) -> 
 
 fn render_top_rated(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>) -> Option<AnyElement> {
     let loc = app.session.locale;
-    // Walk the ratings, not the library: a few rated tracks among a million.
-    let mut rated: Vec<(&Track, u8)> =
-        app.session.ratings.iter().filter(|&(_, &r)| r >= 4).filter_map(|(k, &r)| Some((app.track_by_id(k.strip_prefix("t:")?)?, r))).collect();
+    // Pick the top `RATED_N` rated ids before touching `TrackCache` so thousands of 4★+ tracks don't thrash it.
+    let mut keys: Vec<(&str, u8)> = app.session.ratings.iter().filter(|&(_, &r)| r >= 4).filter_map(|(k, &r)| Some((k.strip_prefix("t:")?, r))).collect();
+    if keys.is_empty() {
+        return None;
+    }
+    let total = keys.len();
+    keys.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(b.0)));
+    keys.truncate(RATED_N);
+    let mut rated: Vec<(&Track, u8)> = keys.into_iter().filter_map(|(id, r)| Some((app.track_by_id(id)?, r))).collect();
     if rated.is_empty() {
         return None;
     }
     rated.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.title.cmp(&b.0.title)));
-    let total = rated.len();
-    rated.truncate(RATED_N);
     let ids: Vec<String> = rated.iter().map(|(tr, _)| tr.id.clone()).collect();
     let rows = rated.iter().enumerate().map(|(i, (tr, r))| {
         let ids = ids.clone();

@@ -74,8 +74,8 @@ pub fn render_track_cover(tr: &orbis_types::Track, radius: Pixels) -> AnyElement
 }
 
 fn cover_fill(cover_path: Option<&FsPath>, seed: &str, radius: Pixels, grayscale: bool) -> AnyElement {
-    let src = match cover_path {
-        Some(path) => CoverSrc::File(crate::thumb_cache::resolve_thumbnail(path, false)),
+    let src = match cover_path.and_then(|p| crate::thumb_cache::resolve_thumbnail(p, false)) {
+        Some(path) => CoverSrc::File(path),
         None => pattern_src(seed, PATTERN_SIDE),
     };
     rounded_cover(src, Corners::all(radius), grayscale).size_full().into_any_element()
@@ -109,8 +109,8 @@ pub const fn hero_height(stacked: bool) -> f32 {
 
 /// Renders a full-bleed hero backdrop using a `vImage`-cached 1024px thumbnail or the generated pattern.
 pub fn render_hero_backdrop(cover_path: Option<&FsPath>, seed: &str, radius: Pixels) -> AnyElement {
-    let src = match cover_path {
-        Some(path) => CoverSrc::File(crate::thumb_cache::resolve_thumbnail(path, true)),
+    let src = match cover_path.and_then(|p| crate::thumb_cache::resolve_thumbnail(p, true)) {
+        Some(path) => CoverSrc::File(path),
         None => pattern_src(seed, HERO_PATTERN_SIDE),
     };
     rounded_cover(src, Corners::all(radius), false).absolute().inset_0().into_any_element()

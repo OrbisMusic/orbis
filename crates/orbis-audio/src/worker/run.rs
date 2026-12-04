@@ -33,6 +33,7 @@ pub fn spawn_audio_worker(
             dsp_cfg: init_cfg,
             vol_mode: VolumeMode::Dsp64Bit,
             vol_pct: 72,
+            linear_vol: 1.0,
             hal,
             direct_hal: None,
             active: None,
@@ -55,7 +56,7 @@ pub fn spawn_audio_worker(
         let (mut scratch, mut xfade_scratch, mut silence, mut dop_buf) = (vec![0.0_f32; 1_024], Vec::new(), vec![[0.0_f32; 2]; 256], Vec::with_capacity(2_048));
         let mut dop_gen = st.stream_gen;
         loop {
-            if (!tel.playing.load(Ordering::Relaxed) || st.active.is_none()) && !st.eof_pending {
+            if should_wait_for_cmd(tel.playing.load(Ordering::Relaxed), st.active.is_some(), st.eof_pending) {
                 match rx.recv() {
                     Ok(cmd) => dispatch_cmd(cmd, &mut st, &tel, &mut producer, &mut has_output),
                     Err(_) => break,
@@ -222,3 +223,21 @@ fn set_audio_qos() {
 
 #[cfg(not(target_os = "macos"))]
 fn set_audio_qos() {}
+
+fn should_wait_for_cmd(playing: bool, has_active: bool, eof_pending: bool) -> bool {
+    !playing || (!has_active && !eof_pending)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::should_wait_for_cmd;
+
+    #[test]
+    fn paused_worker_blocks_even_when_eof_pending() {
+        assert!(should_wait_for_cmd(false, true, true));
+        assert!(should_wait_for_cmd(false, false, true));
+        assert!(!should_wait_for_cmd(true, true, true));
+        assert!(!should_wait_for_cmd(true, false, true));
+        assert!(should_wait_for_cmd(true, false, false));
+    }
+}

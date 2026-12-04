@@ -15,6 +15,34 @@ use orbis_types::library_query::Listing;
 pub(super) fn render_artists_grid_body(app: &OrbisApp, fav_on: bool, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
     let src = &app.pages.artists;
+    let cols = app.layout.artist_cols().max(1);
+    let gap = if app.layout.content_w < 640.0 { 16.0 } else { 24.0 };
+    let zoom = p.m.zoom.max(0.5);
+    let max_col = ((app.layout.content_w / zoom) - gap * (cols.saturating_sub(1) as f32)) / cols as f32;
+    let avatar_sz = app.layout.artist_avatar_sz(cols, gap).min(max_col.max(72.0));
+    let count = usize::try_from(src.total().unwrap_or(0)).unwrap_or(usize::MAX);
+    let row_count = count.div_ceil(cols);
+    let cur_artist = app.current_track().map(|t| artist_key(&t.artist)).unwrap_or_default();
+    let is_live = app.is_playing();
+    // Avatar + margins + stars + 26px gap (px), plus name and meta lines (font-scaled, line-height 1.618);
+    // fixed so the windowed spacers stay exact.
+    let row_h = p.px(avatar_sz + 53.0) + p.text((13.8 + 11.8) * 1.618);
+
+    // Always schedule the listing query before early-returning an empty state, so navigation / filter
+    // changes kick off the DB read instead of staying stuck on "empty".
+    let (top, vh) = app.artists_view.grid_window.get();
+    let rows = row_range(top, vh, f32::from(row_h), row_count);
+    let wanted = (rows.start * cols) as u64..((rows.end * cols).min(count)) as u64;
+    let leads: Vec<String> = (wanted.start..wanted.end).filter_map(|n| src.row(n)).map(|g| g.lead_id.clone()).collect();
+    let listing = Listing::Artists(app.artists_view.query());
+    after_render(cx, move |pages, cx| {
+        pages.artists.set_listing(listing);
+        pages.artists.want(wanted, cx);
+        for id in &leads {
+            pages.cache.get(id, cx);
+        }
+    });
+
     if src.is_empty() {
         return div()
             .w_full()
@@ -67,33 +95,6 @@ pub(super) fn render_artists_grid_body(app: &OrbisApp, fav_on: bool, p: Palette,
             )
             .into_any_element();
     }
-
-    let cols = app.layout.artist_cols().max(1);
-    let gap = if app.layout.content_w < 640.0 { 16.0 } else { 24.0 };
-    let zoom = p.m.zoom.max(0.5);
-    let max_col = ((app.layout.content_w / zoom) - gap * (cols.saturating_sub(1) as f32)) / cols as f32;
-    let avatar_sz = app.layout.artist_avatar_sz(cols, gap).min(max_col.max(72.0));
-    let count = usize::try_from(src.total().unwrap_or(0)).unwrap_or(usize::MAX);
-    let row_count = count.div_ceil(cols);
-    let cur_artist = app.current_track().map(|t| artist_key(&t.artist)).unwrap_or_default();
-    let is_live = app.is_playing();
-    // Avatar + margins + stars + 26px gap (px), plus name and meta lines (font-scaled, line-height 1.618);
-    // fixed so the windowed spacers stay exact.
-    let row_h = p.px(avatar_sz + 53.0) + p.text((13.8 + 11.8) * 1.618);
-
-    // The cards on screen (and the covers they need) are read after this frame; a page landing repaints.
-    let (top, vh) = app.artists_view.grid_window.get();
-    let rows = row_range(top, vh, f32::from(row_h), row_count);
-    let wanted = (rows.start * cols) as u64..((rows.end * cols).min(count)) as u64;
-    let leads: Vec<String> = (wanted.start..wanted.end).filter_map(|n| src.row(n)).map(|g| g.lead_id.clone()).collect();
-    let listing = Listing::Artists(app.artists_view.query());
-    after_render(cx, move |pages, cx| {
-        pages.artists.set_listing(listing);
-        pages.artists.want(wanted, cx);
-        for id in &leads {
-            pages.cache.get(id, cx);
-        }
-    });
 
     windowed_rows(&app.artists_view.grid_window, row_count, row_h, |row_idx| {
         let start = row_idx * cols;

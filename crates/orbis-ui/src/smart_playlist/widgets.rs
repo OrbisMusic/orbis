@@ -19,7 +19,7 @@ pub(super) fn edit(
         if let Some(ed) = this.smart_editor_mut() {
             f(ed);
         }
-        this.invalidate(crate::region_views::Dirty::stage_page(), cx);
+        this.invalidate(crate::region_views::Dirty::Layer(crate::render_counters::LayerKind::Modal), cx);
     })
 }
 

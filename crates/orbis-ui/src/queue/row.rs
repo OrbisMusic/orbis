@@ -32,7 +32,8 @@ pub fn render_queue_row(app: &OrbisApp, tr: &Track, slot: usize, role: QueueRowR
     let is_history = role == QueueRowRole::History;
     let is_live = is_current && app.is_playing();
     let menu_open = app.queue_ui.row_menu_slot == Some(slot);
-    let tid_like = tr.id.clone();
+    let uid = format!("{slot}-{}", tr.id);
+    let (tid_jump, tid_like) = (tr.id.clone(), tr.id.clone());
 
     let status_line: Option<String> = if is_current {
         let pct = ((app.session.elapsed / tr.duration.max(0.1)) * 100.0).round().clamp(0.0, 100.0) as u8;
@@ -55,7 +56,7 @@ pub fn render_queue_row(app: &OrbisApp, tr: &Track, slot: usize, role: QueueRowR
     let row_bg = if is_current { Rgba { a: 0.13, ..p.accent } } else { Rgba { a: 0.0, ..p.card } };
     let hover_bg = Rgba { a: 0.08, ..p.accent };
 
-    let row_key = format!("queue-row-{slot}");
+    let row_key = format!("queue-row-{uid}");
     let mut row = div()
         .id(SharedString::from(row_key.clone()))
         .on_hover(bind_row_hover(row_key.clone(), cx))
@@ -76,7 +77,7 @@ pub fn render_queue_row(app: &OrbisApp, tr: &Track, slot: usize, role: QueueRowR
     // Upcoming rows: the number turns into the drag grip on hover (not mid-drag), as in playlists.
     let show_grip = app.hovered_track_row.as_deref() == Some(row_key.as_str()) && !cx.has_active_drag();
     let mut idx_cell = div()
-        .id(SharedString::from(format!("q-idx-{slot}")))
+        .id(SharedString::from(format!("q-idx-{uid}")))
         .w(p.px(26.0))
         .flex_shrink_0()
         .flex()
@@ -97,7 +98,8 @@ pub fn render_queue_row(app: &OrbisApp, tr: &Track, slot: usize, role: QueueRowR
         .when(is_history, |el| el.child(div().size(p.px(5.0)).rounded(p.r(999.0)).bg(p.edge)));
 
     if is_upcoming {
-        let drag_val = DraggedQueueSlot { slot, title: SharedString::from(tr.title.clone()), artist: SharedString::from(tr.artist.clone()), p };
+        let drag_val =
+            DraggedQueueSlot { slot, track_id: tr.id.clone(), title: SharedString::from(tr.title.clone()), artist: SharedString::from(tr.artist.clone()), p };
         idx_cell = idx_cell.cursor(CursorStyle::OpenHand).on_drag(drag_val, |d, _, _, cx| cx.new(|_| d.clone()));
         row = row
             .drag_over::<DraggedQueueSlot>(
@@ -106,7 +108,7 @@ pub fn render_queue_row(app: &OrbisApp, tr: &Track, slot: usize, role: QueueRowR
                 },
             )
             .on_drop(cx.listener(move |this, dragged: &DraggedQueueSlot, _, cx| {
-                this.move_queue_slot(dragged.slot, slot);
+                this.move_queue_slot(dragged.slot, slot, dragged.track_id.clone());
                 this.invalidate(Dirty::Queue, cx);
             }));
     }
@@ -115,7 +117,7 @@ pub fn render_queue_row(app: &OrbisApp, tr: &Track, slot: usize, role: QueueRowR
         .child(idx_cell)
         .child(
             div()
-                .id(SharedString::from(format!("q-main-{slot}")))
+                .id(SharedString::from(format!("q-main-{uid}")))
                 .flex_1()
                 .min_w(p.px(0.0))
                 .flex()
@@ -196,14 +198,14 @@ pub fn render_queue_row(app: &OrbisApp, tr: &Track, slot: usize, role: QueueRowR
                         }),
                 )
                 .on_click(cx.listener(move |this, _, _, cx| {
-                    this.jump_to_queue_slot(slot);
+                    this.jump_to_queue_row(slot, tid_jump.clone());
                     this.invalidate_each([Dirty::Queue, Dirty::Transport], cx);
                 })),
         )
         .child(div().w(p.px(44.0)).text_size(p.text(12.2)).text_color(p.muted).flex_shrink_0().child(format_clock(tr.duration)))
         .child(
             div()
-                .id(SharedString::from(format!("q-like-{slot}")))
+                .id(SharedString::from(format!("q-like-{uid}")))
                 .icon_tip(t(loc, if liked { "modal.remove_favorite" } else { "modal.add_favorite" }), p)
                 .size(p.px(30.0))
                 .rounded(p.r(999.0))
@@ -225,7 +227,7 @@ pub fn render_queue_row(app: &OrbisApp, tr: &Track, slot: usize, role: QueueRowR
                 .relative()
                 .flex_shrink_0()
                 .child(
-                    menu_btn(format!("q-opt-{slot}"), 30.0, false, menu_open, p, cx, move |this| {
+                    menu_btn(format!("q-opt-{uid}"), 30.0, false, menu_open, p, cx, move |this| {
                         this.queue_ui.close_menus();
                         this.queue_ui.row_menu_slot = Some(slot);
                     })

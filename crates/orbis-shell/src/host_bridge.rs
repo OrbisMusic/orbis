@@ -2,10 +2,12 @@
 
 use crate::io_backend::AsyncIoBackend;
 use crate::storage::LocalStorageState;
-use orbis_deck::{ModManifest, OrbisHome, UserSettings};
+use orbis_deck::{ModManifest, OrbisHome, SharedStore, UserSettings};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use std::cell::RefCell;
 use std::collections::BTreeMap;
+use std::rc::Rc;
 use std::time::{Duration, Instant};
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
@@ -132,6 +134,7 @@ pub struct ModVmServices {
     pub io: Option<AsyncIoBackend>,
     pub settings: UserSettings,
     pub shipped_verified: bool,
+    pub shared_store: Option<Rc<RefCell<SharedStore>>>,
 }
 
 #[derive(Debug)]

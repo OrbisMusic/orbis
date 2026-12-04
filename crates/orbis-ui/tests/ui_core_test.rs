@@ -9,7 +9,7 @@ use orbis_ui::deck_materializer::apply_deck_theme;
 use orbis_ui::shell_host::tree_has_slot;
 use orbis_ui::tag_editor_modal::TagEditorState;
 use orbis_ui::theme::Palette;
-use orbis_ui::thumb_cache::resolve_thumbnail;
+use orbis_ui::thumb_cache::resolve_blocking;
 use std::path::PathBuf;
 
 #[path = "ui_core_test/helpers.rs"]
@@ -160,13 +160,13 @@ fn deck_materializer_theme_sandbox_vimage_and_lru_eviction_work() {
     let src_png = dir.join("cover_src.png");
     let img = image::RgbaImage::from_fn(400, 400, |x, y| image::Rgba([(x % 255) as u8, (y % 255) as u8, 180, 255]));
     img.save(&src_png).expect("write test png");
-    let thumb = resolve_thumbnail(&src_png, false);
+    let thumb = resolve_blocking(&src_png, false);
     assert!(thumb.exists());
     let decoded = image::open(&thumb).expect("decode thumb");
     assert!(decoded.width() <= 320 && decoded.height() <= 320);
 
     let missing = PathBuf::from("/nonexistent/orbis_cover.png");
-    assert_eq!(resolve_thumbnail(&missing, false), missing);
+    assert_eq!(resolve_blocking(&missing, false), missing);
 
     // 4. Recursive DeckLayout sidebar detection & TagEditorState diff generation.
     let studio = orbis_deck::studio_reference_layout_v2();

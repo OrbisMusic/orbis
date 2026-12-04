@@ -33,7 +33,15 @@ fn bind_readers_and_actions<'js>(ctx: &Ctx<'js>, host: &Object<'js>, bridge: &Rc
         "sharedGet",
         Function::new(ctx.clone(), move |key: String| -> Option<String> {
             let st = b.borrow();
-            let val = st.shared_overrides.get(&key).or_else(|| st.snapshot.shared.get(&key))?;
+            if let Some(val) = st.shared_overrides.get(&key) {
+                return serde_json::to_string(val).ok();
+            }
+            if let Some(ref store) = st.services.shared_store
+                && let Some(val) = store.borrow().get(&key)
+            {
+                return serde_json::to_string(val).ok();
+            }
+            let val = st.snapshot.shared.get(&key)?;
             serde_json::to_string(val).ok()
         })?,
     )?;

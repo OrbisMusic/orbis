@@ -207,6 +207,9 @@ impl OrbisApp {
             self.invalidate(Dirty::Queue, cx);
             self.notify_other_windows(cx);
         }
+        if crate::thumb_cache::take_ready() {
+            self.invalidate_each([Dirty::Library, Dirty::Track], cx);
+        }
         // The preset name shows in the titlebar and in the Settings browser.
         if self.viz_poll() {
             let changed = [Dirty::Layer(LayerKind::VizOverlay), Dirty::Layer(LayerKind::Titlebar), Dirty::Local(ViewKey::Slot(NativeSlot::Settings))];
@@ -370,8 +373,12 @@ impl OrbisApp {
             self.engine_ui.search_hits.clear();
             return;
         }
+        let search_gen = self.engine_ui.search_gen;
         // The Cmd+K modal shows the hits.
-        self.audio.request(OrbisCommand::Search { query: q, limit: 12 }, |app, r, cx| {
+        self.audio.request(OrbisCommand::Search { query: q, limit: 12 }, move |app, r, cx| {
+            if app.engine_ui.search_gen != search_gen {
+                return;
+            }
             if let OrbisResponse::Search(hits) = r {
                 app.engine_ui.search_hits = hits;
                 app.invalidate(Dirty::Layer(LayerKind::Modal), cx);

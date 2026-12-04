@@ -136,6 +136,20 @@ impl OrbisApp {
         self.ui_socket = Some(server);
         cx.spawn(async move |this, cx| {
             while let Ok((cmd, args, reply)) = rx.recv().await {
+                if cmd == "shot" {
+                    let captured = this.update(cx, |app, _| {
+                        let res = window_shot::capture_raw_args(&args);
+                        let _ = app.wake_tx.try_send(());
+                        res
+                    });
+                    let out = match captured {
+                        Ok(Ok((path, w, h, rgba))) => cx.background_executor().spawn(async move { window_shot::save_captured_png(&path, w, h, rgba) }).await,
+                        Ok(Err(error)) => json!({ "ok": false, "error": error }),
+                        Err(_) => json!({ "ok": false, "error": "window closed" }),
+                    };
+                    let _ = reply.send(out).await;
+                    continue;
+                }
                 let out =
                     this.update(cx, |app, cx| app.handle_sock_command(&cmd, args, cx)).unwrap_or_else(|_| json!({ "ok": false, "error": "window closed" }));
                 let _ = reply.send(out).await;
@@ -147,7 +161,6 @@ impl OrbisApp {
     fn handle_sock_command(&mut self, cmd: &str, args: Value, cx: &mut Context<'_, Self>) -> Value {
         let out = match cmd {
             "status" => json!({ "ok": true, "result": self.live_status() }),
-            "shot" => window_shot::shot_command(&args),
             _ => self.execute_ui_command(cmd, args, cx),
         };
         let _ = self.wake_tx.try_send(());

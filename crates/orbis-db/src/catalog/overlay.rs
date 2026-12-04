@@ -44,8 +44,13 @@ pub(crate) fn overlay_tracks(
         // The user's own tags win: a tagged file only takes catalog names when its title is a placeholder
         // (file name, "Track 01") or differs by case alone. Untagged rips (no real album) take everything.
         let tagged = tr.has_album();
-        let title = clean(tm.and_then(|m| m.canonical_title.as_deref()).or(online_tr.map(|o| o.title.as_str())))
-            .filter(|t| !tagged || title_is_placeholder(tr) || norm_key(t) == norm_key(&tr.title));
+        let user_of = |k: &str| tm.and_then(|m| m.field_sources.get(k)).map(String::as_str) == Some("user");
+        let title = (!user_of("title"))
+            .then(|| {
+                clean(tm.and_then(|m| m.canonical_title.as_deref()).or(online_tr.map(|o| o.title.as_str())))
+                    .filter(|t| !tagged || title_is_placeholder(tr) || norm_key(t) == norm_key(&tr.title))
+            })
+            .flatten();
         if let Some(t) = title
             && tr.title != t
         {
@@ -69,7 +74,8 @@ pub(crate) fn overlay_tracks(
         // The track's own verified release wins; the album's only covers tracks on its tracklist.
         let album_name =
             clean(tm.and_then(|m| m.canonical_album.as_deref())).or_else(|| clean(online_tr.and(album).and_then(|a| a.canonical_title.as_deref())));
-        if !tr.has_album()
+        if !user_of("album")
+            && !tr.has_album()
             && let Some(a) = album_name
             && tr.album != a
         {
@@ -78,7 +84,8 @@ pub(crate) fn overlay_tracks(
         }
         let old_artist = tr.artist.clone();
         let artist_placeholder = !tagged || tr.artist.trim().is_empty() || tr.artist.eq_ignore_ascii_case("Unknown Artist");
-        if artist_placeholder
+        if !user_of("artist")
+            && artist_placeholder
             && let Some(c) = clean(artists.get(&artist_key(&tr.artist)).and_then(|m| m.canonical_name.as_deref()))
             && tr.artist != c
         {

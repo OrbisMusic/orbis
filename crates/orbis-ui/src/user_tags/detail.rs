@@ -18,18 +18,20 @@ use std::collections::HashSet;
 
 pub fn render_tag_detail(app: &OrbisApp, tag: &UserTag, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
-    let tagged: Vec<_> = tag.track_ids.iter().filter_map(|id| app.track_by_id(id)).collect();
     let tagged_set: HashSet<&str> = tag.track_ids.iter().map(String::as_str).collect();
-    let can_play = !tagged.is_empty();
-    let tr_n = tagged.len().to_string();
+    let can_play = !tag.track_ids.is_empty();
+    let tr_n = tag.track_ids.len().to_string();
     let (id_play, id_shuf, id_del) = (tag.id.clone(), tag.id.clone(), tag.id.clone());
 
     let picker = app.user_tags_view.adding_tracks.then(|| render_tag_picker(app, tag, &tagged_set, p, cx));
 
-    let no_rows = tagged.is_empty();
+    let no_rows = tag.track_ids.is_empty();
     // `render_track_row_with` rows are 56px tall (min height; their content is shorter).
-    let rows = windowed_rows(&app.user_tags_view.row_window, tagged.len(), p.px(56.0), |idx| {
-        let tr = tagged[idx];
+    // Resolve only the visible window from `TrackCache` so tags with >1,000 tracks do not thrash the LRU.
+    let rows = windowed_rows(&app.user_tags_view.row_window, tag.track_ids.len(), p.px(56.0), |idx| {
+        let Some(tr) = app.track_by_id(&tag.track_ids[idx]) else {
+            return div().h(p.px(56.0)).into_any_element();
+        };
         let (tgid, tid) = (tag.id.clone(), tr.id.clone());
         let remove = div()
             .id(SharedString::from(format!("utag-rm-{idx}")))

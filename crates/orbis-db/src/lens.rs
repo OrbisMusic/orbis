@@ -25,7 +25,7 @@ fn escape_like_literal(s: &str) -> String {
 /// `< 5ms` dynamic Facet Lens query and multi-dimensional histogram builder powered by `SeaQuery`.
 /// `only_ids` (from the tantivy index) replaces the SQL `LIKE` scan for `criteria.query`.
 pub fn query_lens(conn: &Connection, criteria: &LensCriteria, only_ids: Option<&[String]>) -> Result<LensResult> {
-    let mut cond = Cond::all();
+    let mut cond = Cond::all().add(Expr::col(Alias::new("missing")).eq(0_i64));
     if criteria.online_only {
         cond = cond.add(Expr::col(Alias::new("is_online")).eq(1_i64));
     }

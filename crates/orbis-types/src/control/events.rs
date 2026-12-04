@@ -66,6 +66,10 @@ pub enum OrbisResponse {
         applied: bool,
         diffs: Vec<TagDiff>,
     },
+    TagPlanPreview(crate::TagPlanPreviewResult),
+    TagJobStarted {
+        job_id: u64,
+    },
     AuPlugins(Vec<crate::AuPluginInfo>),
     AuChain {
         chain: crate::AuChainConfig,
@@ -97,13 +101,39 @@ pub enum CoreEvent {
     StateChanged(CoreSnapshot),
     LedgerUpdated(FidelityLedger),
     MeterUpdated(MeterTapSnapshot),
-    DeckChanged { deck_id: String },
-    LibraryUpdated { track_count: usize },
+    DeckChanged {
+        deck_id: String,
+    },
+    LibraryUpdated {
+        track_count: usize,
+    },
     TrackEnded,
     PreviewEnded,
-    LoadFailed { message: String },
-    Toast { message: String },
-    ReadFailed { name: String, error: String },
+    LoadFailed {
+        message: String,
+    },
+    Toast {
+        message: String,
+    },
+    ReadFailed {
+        name: String,
+        error: String,
+    },
+    TagJobProgress {
+        job_id: u64,
+        done: u64,
+        total: u64,
+        failed: u64,
+    },
+    TagJobFinished {
+        job_id: u64,
+        tx_id: Option<String>,
+        applied: u64,
+        failed: u64,
+        failures_sample: Vec<String>,
+        touched_cover_paths: Vec<std::path::PathBuf>,
+        renames: crate::catalog_keys::Renames,
+    },
 }
 
 impl CoreEvent {

@@ -67,10 +67,10 @@ fn focus_lens_and_editions_read_an_index() {
     let (_l, raw) = analyzed("plan-focus");
     let genres = plan(&raw, super::GENRE_FACETS);
     assert!(genres.iter().any(|d| d.contains("COVERING INDEX idx_cards_genre")), "{genres:?}");
-    // What `query_lens` builds (sea-query) for the default drawer: online, not hidden, by id.
-    let lens = r#"SELECT "id", "genre", "format", "sample_rate", "lra", "dr_score", "musical_key" FROM "tracks" WHERE "is_online" = ? AND "curation_state" <> ? ORDER BY "id" ASC"#;
+    // What `query_lens` builds (sea-query) for the default drawer: not missing, online, not hidden, by id.
+    let lens = r#"SELECT "id", "genre", "format", "sample_rate", "lra", "dr_score", "musical_key" FROM "tracks" WHERE "missing" = ? AND "is_online" = ? AND "curation_state" <> ? ORDER BY "id" ASC"#;
     let lines = plan(&raw, lens);
-    assert!(lines.iter().any(|d| d.starts_with("SCAN tracks USING COVERING INDEX idx_tracks_lens_v2")), "{lines:?}");
+    assert!(lines.iter().any(|d| d.starts_with("SCAN tracks USING COVERING INDEX idx_tracks_lens_v3")), "{lines:?}");
     assert!(!lines.iter().any(|d| d.contains("TEMP B-TREE")), "{lines:?}");
     let editions = crate::editions::edition_rows_sql(true);
     let lines = plan(&raw, &editions);

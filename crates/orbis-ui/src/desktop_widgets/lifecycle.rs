@@ -22,6 +22,14 @@ pub fn install(main: WindowHandle<OrbisApp>, cx: &mut App) {
         let app = cx.entity();
         window.on_window_should_close(cx, move |window, cx| match quit_policy(app.read(cx).desktop_widgets.count(), crate::spotlight::hotkey_active()) {
             CloseAction::HideMain => {
+                let _ = app.update(cx, |a, _| {
+                    a.visualizer.open = false;
+                    a.visualizer.fullscreen = false;
+                    #[cfg(all(target_os = "macos", feature = "visualizer"))]
+                    {
+                        a.visualizer.stage = None;
+                    }
+                });
                 window_ctl::order_out(window);
                 false
             }

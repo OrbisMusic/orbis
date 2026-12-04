@@ -115,7 +115,8 @@ impl AsyncIoBackend {
         let allowlist = manifest.capabilities.net.clone();
         let url_owned = url.to_string();
 
-        self.rt.spawn(run_fetch_with_redirects(client, url_owned, allowlist, opts)).await.map_err(|e| CapError::IoError(format!("fetch task failed: {e}")))?
+        let mut task = AbortOnDrop(self.rt.spawn(run_fetch_with_redirects(client, url_owned, allowlist, opts)));
+        (&mut task.0).await.map_err(|e| CapError::IoError(format!("fetch task failed: {e}")))?
     }
 
     /// Reads a UTF-8 regular file up to [`MAX_TEXT_FILE_BYTES`] without blocking on FIFOs/devices.
@@ -185,7 +186,16 @@ impl AsyncIoBackend {
         };
         let bin_owned = bin.to_string();
         let args_owned = args.to_vec();
-        self.rt.spawn(run_bounded_exec(bin_owned, args_owned, resolved_cwd, opts)).await.map_err(|e| CapError::IoError(format!("exec task failed: {e}")))?
+        let mut task = AbortOnDrop(self.rt.spawn(run_bounded_exec(bin_owned, args_owned, resolved_cwd, opts)));
+        (&mut task.0).await.map_err(|e| CapError::IoError(format!("exec task failed: {e}")))?
+    }
+}
+
+struct AbortOnDrop<T>(tokio::task::JoinHandle<T>);
+
+impl<T> Drop for AbortOnDrop<T> {
+    fn drop(&mut self) {
+        self.0.abort();
     }
 }
 

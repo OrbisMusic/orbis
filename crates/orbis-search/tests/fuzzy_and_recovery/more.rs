@@ -142,3 +142,24 @@ fn removed_tracks_leave_db_and_index_but_offline_and_present_files_stay() {
     assert!(!index.unified_search("waltz debby", 5).unwrap().iter().any(|h| h.id == "kept"));
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn reset_for_restore_clears_index_and_refills_on_next_sync() {
+    let dir = std::env::temp_dir().join(format!("orbis-search-reset-restore-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+    let db = OrbisDb::open(&dir.join("db.sqlite")).expect("open db");
+    db.ingest_batch(vec![plain_track("t1", "Peace Piece", PathBuf::from("/tmp/t1.flac"))]).unwrap();
+    let index = SearchIndex::open(&dir.join("tantivy")).unwrap();
+    index.sync_from_db(&db).unwrap();
+    assert!(!index.unified_search("peace piece", 5).unwrap().is_empty());
+    assert!(index.synced_seq() > 0);
+
+    index.reset_for_restore().unwrap();
+    assert_eq!(index.synced_seq(), 0);
+    assert!(index.unified_search("peace piece", 5).unwrap().is_empty());
+
+    index.sync_from_db(&db).unwrap();
+    assert!(index.unified_search("peace piece", 5).unwrap().iter().any(|h| h.id == "t1"));
+    let _ = fs::remove_dir_all(&dir);
+}

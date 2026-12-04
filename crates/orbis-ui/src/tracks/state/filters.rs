@@ -64,6 +64,7 @@ impl TracksViewState {
 
     pub fn reset_page_transient(&mut self) {
         self.popover = None;
+        self.focus_format = None;
         self.format_search.clear();
         self.active_search = None;
         self.title_query.clear();

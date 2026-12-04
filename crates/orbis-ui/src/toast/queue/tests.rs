@@ -75,3 +75,16 @@ fn inbox_logs_settled_toasts_folds_repeats_and_keeps_one_update() {
     }
     assert_eq!(q.inbox.len(), INBOX_CAP);
 }
+
+#[test]
+fn persistent_toast_does_not_animate_until_dismissed() {
+    let t0 = Instant::now();
+    let mut q = ToastQueue::new();
+    let upd_id = q.push_at(ToastKind::Update, "Update available", t0);
+    assert!(!q.animating());
+    q.dismiss_at(upd_id, t0);
+    assert!(q.animating());
+    let mut q2 = ToastQueue::new();
+    q2.push_at(ToastKind::Success, "Saved", t0);
+    assert!(q2.animating());
+}

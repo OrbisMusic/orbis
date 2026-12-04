@@ -165,7 +165,7 @@ pub fn render_track_options_body(app: &OrbisApp, id: &str, p: Palette, cx: &mut 
                 this.open_spectrogram(&id9);
                 this.invalidate_each(
                     [
-                        crate::region_views::Dirty::Layer(crate::render_counters::LayerKind::VizOverlay),
+                        crate::region_views::Dirty::Layer(crate::render_counters::LayerKind::Drawers),
                         crate::region_views::Dirty::Layer(crate::render_counters::LayerKind::Modal),
                         crate::region_views::Dirty::player_right(),
                     ],

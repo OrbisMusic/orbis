@@ -151,9 +151,11 @@ impl OrbisApp {
         }
     }
 
-    /// Whether the page a location points at is (or may still be: a library page's summary not answered yet) there.
+    /// Whether the page a location points at is (or may still be: a library page's summary or uncached track not answered yet) there.
     pub fn location_exists(&self, loc: &NavLocation) -> bool {
-        self.describe_location(loc).is_some() || library_page_query(loc).is_some_and(|q| self.pages.summary(&q).is_none())
+        self.describe_location(loc).is_some()
+            || library_page_query(loc).is_some_and(|q| self.pages.summary(&q).is_none())
+            || (loc.nav == ActiveNav::Tracks && loc.detail.as_deref().is_some_and(|id| !self.pages.cache.is_absent(id)))
     }
 
     pub fn is_bookmarked(&self, route: &str) -> bool {

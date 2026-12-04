@@ -139,18 +139,18 @@ fn refresh_rows(conn: &Connection, ids: &[String], renames: &mut Renames) -> Res
         Ok((track, prev))
     })?;
     for row in rows {
-        let (mut t, prev) = row?;
-        // Titles stored before capitalization existed get it too.
-        crate::scanner::capitalize_words(&mut t.title);
+        let (t, prev) = row?;
         tracks.push(t);
         prevs.push(prev);
     }
-    // The batch's own profiles only, keyed as the overlay looks them up (by the tags).
     let (mut by_track, mut by_album, mut by_artist) =
         (HashMap::<String, TrackMetadata>::new(), HashMap::<String, AlbumMetadata>::new(), HashMap::<String, ArtistMetadata>::new());
-    for t in &tracks {
+    for t in &mut tracks {
         if let Some(m) = meta(conn, TRACK_PREFIX, &t.id)? {
             by_track.insert(t.id.clone(), m);
+        }
+        if by_track.get(&t.id).and_then(|m| m.field_sources.get("title")).map(String::as_str) != Some("user") {
+            crate::scanner::capitalize_words(&mut t.title);
         }
         let ck = t.cluster_key();
         if !by_album.contains_key(&ck)
@@ -165,7 +165,10 @@ fn refresh_rows(conn: &Connection, ids: &[String], renames: &mut Renames) -> Res
             by_artist.insert(ak, m);
         }
     }
-    let (_, release_pos) = overlay_tracks(&mut tracks, &by_album, &by_track, &by_artist, renames);
+    let (_, mut release_pos) = overlay_tracks(&mut tracks, &by_album, &by_track, &by_artist, renames);
+    for (id, pos) in crate::tag_target::load_embedded_positions(conn, ids)? {
+        release_pos.insert(id, pos);
+    }
     write_rows(conn, &tracks, &prevs, &release_pos)
 }
 

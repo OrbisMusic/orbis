@@ -23,6 +23,7 @@ pub struct TrackCache {
     absent: HashSet<String>,
     /// Ids a render looked up (`lookup`) that are missing or stale; `ask_looked_up` queues them.
     looked_up: RefCell<Vec<String>>,
+    looked_up_seen: RefCell<HashSet<String>>,
     pub(super) queries: QueryHandle,
 }
 
@@ -36,6 +37,7 @@ impl TrackCache {
             fresh: false,
             absent: HashSet::new(),
             looked_up: RefCell::default(),
+            looked_up_seen: RefCell::default(),
             queries,
         }
     }
@@ -50,6 +52,10 @@ impl TrackCache {
         self.rows.get(id).map(|(_, t)| t)
     }
 
+    pub fn is_absent(&self, id: &str) -> bool {
+        self.absent.contains(id)
+    }
+
     /// Like [`Self::cached`] from code that sees only `&self` (renders): a missing or stale row is noted for
     /// `ask_looked_up` (event loop); true in `.1` when this is the first note since the last one (the caller wakes the event loop).
     pub fn lookup(&self, id: &str) -> (Option<&Track>, bool) {
@@ -57,17 +63,20 @@ impl TrackCache {
         if row.is_some_and(|(read_at, _)| *read_at == self.generation) || self.absent.contains(id) || self.pending.contains(id) {
             return (row.map(|(_, t)| t), false);
         }
-        let mut asked = self.looked_up.borrow_mut();
-        let first = asked.is_empty();
-        if !asked.iter().any(|a| a == id) {
+        let mut seen = self.looked_up_seen.borrow_mut();
+        if seen.insert(id.to_owned()) {
+            let mut asked = self.looked_up.borrow_mut();
+            let first = asked.is_empty();
             asked.push(id.to_owned());
+            return (row.map(|(_, t)| t), first);
         }
-        (row.map(|(_, t)| t), first)
+        (row.map(|(_, t)| t), false)
     }
 
     /// Queues the ids renders looked up; true when a flush is due.
     #[allow(dead_code)]
     pub(super) fn queue_looked_up(&mut self) -> bool {
+        self.looked_up_seen.get_mut().clear();
         let ids = std::mem::take(self.looked_up.get_mut());
         ids.iter().fold(false, |due, id| self.queue(id) | due)
     }

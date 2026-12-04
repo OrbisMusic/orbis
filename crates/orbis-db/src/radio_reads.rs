@@ -19,7 +19,7 @@ impl OrbisDb {
             let rows = candidate_rows(c, seed_id, &[], salt, limit)?;
             let ids: Vec<String> = rows.values().cloned().collect();
             let row_of: HashMap<&str, i64> = rows.iter().map(|(&row, id)| (id.as_str(), row)).collect();
-            Ok(track_rows(c, &ids, "")?.into_iter().filter_map(|t| Some((*row_of.get(t.id.as_str())?, t))).collect())
+            Ok(track_rows(c, &ids, " AND missing = 0")?.into_iter().filter_map(|t| Some((*row_of.get(t.id.as_str())?, t))).collect())
         })
     }
 
@@ -28,8 +28,9 @@ impl OrbisDb {
     pub fn orbit_candidates(&self, seed_id: &str, also: &[&str], limit: usize) -> Result<Vec<EmbeddingRow>> {
         self.with_reader(|c| {
             let rows: Vec<i64> = candidate_rows(c, seed_id, also, 0, limit)?.into_keys().collect();
-            let mut stmt =
-                c.prepare_cached("SELECT id, curation_state, is_online, mel_json FROM tracks WHERE rowid IN (SELECT value FROM json_each(?1)) ORDER BY rowid")?;
+            let mut stmt = c.prepare_cached(
+                "SELECT id, curation_state, is_online, mel_json FROM tracks WHERE rowid IN (SELECT value FROM json_each(?1)) AND missing = 0 ORDER BY rowid",
+            )?;
             let found = stmt.query_map([serde_json::to_string(&rows)?], |r| {
                 let mel: String = r.get(3)?;
                 Ok((r.get(0)?, CurationState::parse(&r.get::<_, String>(1)?), r.get::<_, i64>(2)? != 0, serde_json::from_str(&mel).unwrap_or_default()))

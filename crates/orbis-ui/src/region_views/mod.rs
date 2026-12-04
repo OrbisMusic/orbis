@@ -61,7 +61,6 @@ pub struct RegionView {
 impl Render for RegionView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
         let key = self.key.clone();
-        eprintln!("RENDER_VIEW {key:?}");
         let body = self.app.update(cx, |app, cx| render_region(app, &key, cx)).unwrap_or_default();
         div().size_full().flex().flex_col().children(body)
     }
@@ -120,7 +119,6 @@ impl RegionViews {
         };
         for (key, view) in &self.views {
             if self.placed.contains(key) && r.intersects(hosted_by(key)) {
-                eprintln!("  NOTIFY_VIEW {key:?} id={:?}", view.entity_id());
                 view.update(cx, |_, cx| cx.notify());
             }
         }

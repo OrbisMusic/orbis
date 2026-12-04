@@ -207,7 +207,7 @@ impl OrbisCore {
             core.close_queue_saver();
         })?;
 
-        let queries = crate::local_work::serve_local_work(queries);
+        let queries = crate::local_work::serve_local_work_with_db(queries, Some(writer.clone()));
         let mut handle = CoreHandle { queries: Some(queries), writer: Some(writer), ..CoreHandle::from_channel(req_tx, event_subs) };
         if let Ok(tap) = tap_rx.recv_timeout(Duration::from_secs(3)) {
             handle = handle.with_meter_tap(tap);

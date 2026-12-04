@@ -14,7 +14,8 @@ use std::collections::HashSet;
 /// First distinct covers among a tag's tracks; drives both the vault mosaic and each card's strip.
 fn covers_of<'a>(app: &'a OrbisApp, ids: &mut dyn Iterator<Item = &'a String>, max: usize) -> Vec<&'a Track> {
     let mut seen = HashSet::new();
-    ids.filter_map(|id| app.track_by_id(id))
+    ids.take(max * 8)
+        .filter_map(|id| app.track_by_id(id))
         .filter(|tr| seen.insert(tr.cover_path.as_ref().map(|c| c.to_string_lossy().into_owned()).unwrap_or_else(|| tr.id.clone())))
         .take(max)
         .collect()

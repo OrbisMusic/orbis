@@ -4,6 +4,7 @@ pub mod bookmarks_and_profiles;
 mod catalog;
 pub mod catalog_graph;
 mod classical_index;
+pub mod dsf_id3;
 pub mod editions;
 mod error;
 mod graph_queries;
@@ -23,6 +24,8 @@ pub mod separators;
 mod session;
 mod store_ops;
 pub mod tag_credits;
+pub mod tag_target;
+pub mod tag_undo;
 #[cfg(test)]
 mod testing;
 mod user_profile;
@@ -31,6 +34,7 @@ pub mod writer;
 mod writer_ops;
 
 pub use error::{Error, Result};
+pub use library_reads::ANALYSIS_WINDOW;
 pub use qos::set_user_initiated_qos;
 pub use queue_store::QueueStore;
 pub use radio_reads::ORBIT_CANDIDATES;

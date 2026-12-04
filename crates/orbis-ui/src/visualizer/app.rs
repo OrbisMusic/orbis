@@ -213,14 +213,22 @@ impl OrbisApp {
         }
         #[cfg(all(target_os = "macos", feature = "visualizer"))]
         {
-            if !self.visualizer.open || self.audio.is_remote() {
+            if !self.visualizer.open || self.mini_player.active || self.audio.is_remote() {
                 self.visualizer.stage = None;
                 return;
             }
             if self.visualizer.stage.is_none() {
                 self.visualizer.stage = mac::Stage::new(window, self.audio.handle(), self.audio.device_rate).map(std::rc::Rc::new);
             }
-            let covered = self.modal.is_some() || self.output_picker.open || self.avatar_menu_open || self.notif_open || self.has_popover_menu();
+            let covered = self.modal.is_some()
+                || self.output_picker.open
+                || self.avatar_menu_open
+                || self.notif_open
+                || self.spectro_drawer.open
+                || self.compact_sidebar_open
+                || self.ai_ui.model_menu.open
+                || !self.shell.overlays.is_empty()
+                || self.has_popover_menu();
             if let Some(s) = &self.visualizer.stage {
                 s.set_preset_secs(self.session.visualizer_secs);
                 s.set_prefs(self.session.visualizer_favorites_only, &self.session.visualizer_favorites, self.session.visualizer_locked.as_ref());

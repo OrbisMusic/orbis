@@ -1,0 +1,161 @@
+#![allow(clippy::unwrap_used)]
+
+use lofty::config::WriteOptions;
+use lofty::flac::FlacFile;
+use lofty::ogg::VorbisComments;
+use lofty::tag::{Accessor, TagExt};
+use orbis_control::OrbisCore;
+use orbis_db::OrbisDb;
+use orbis_library::read_file_tag_snapshot;
+use orbis_types::{
+    AggregatedValue, CoreEvent, FieldEdit, InspectTagsRequest, OrbisCommand, OrbisPaths, OrbisResponse, QueryRequest, StoreWrite, TagFieldId, TagFormPatch,
+    TagPlan, TagTarget, Track, track_id_for_path,
+};
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
+use std::time::{Duration, Instant};
+
+fn minimal_flac(title: &str, artist: &str, album: &str, path: &Path) {
+    let mut out = Vec::new();
+    out.extend_from_slice(b"fLaC");
+    out.push(0x00);
+    out.extend_from_slice(&[0, 0, 34]);
+    let mut info = [0_u8; 34];
+    info[0..2].copy_from_slice(&4096_u16.to_be_bytes());
+    info[2..4].copy_from_slice(&4096_u16.to_be_bytes());
+    info[10] = 0x0A;
+    info[11] = 0xC4;
+    info[12] = 0x42;
+    info[13] = 0xF0;
+    out.extend_from_slice(&info);
+    out.push(0x81);
+    out.extend_from_slice(&[0, 0, 4]);
+    out.extend_from_slice(&[0; 4]);
+    fs::write(path, &out).unwrap();
+
+    let mut f = fs::File::open(path).unwrap();
+    let mut flac = <FlacFile as lofty::file::AudioFile>::read_from(&mut f, lofty::config::ParseOptions::new().read_properties(false)).unwrap();
+    flac.set_vorbis_comments(VorbisComments::default());
+    let vc = flac.vorbis_comments_mut().unwrap();
+    vc.set_title(title.into());
+    vc.set_artist(artist.into());
+    vc.set_album(album.into());
+    flac.save_to_path(path, WriteOptions::default()).unwrap();
+}
+
+fn wait_for_tag_finish(rx: &async_channel::Receiver<CoreEvent>, expected_job: u64) -> CoreEvent {
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while Instant::now() < deadline {
+        if let Ok(ev) = rx.recv_blocking()
+            && matches!(&ev, CoreEvent::TagJobFinished { job_id, .. } if *job_id == expected_job)
+        {
+            return ev;
+        }
+    }
+    panic!("timed out waiting for TagJobFinished({expected_job})");
+}
+
+fn flac_track(path: PathBuf, title: &str, artist: &str, album: &str) -> Track {
+    Track {
+        id: track_id_for_path(&path),
+        title: title.into(),
+        album: album.into(),
+        artist: artist.into(),
+        genre: "Jazz".into(),
+        duration: 180.0,
+        sample_rate: 44_100,
+        bit_depth: 16,
+        format: "FLAC".into(),
+        is_lossy: false,
+        is_dsd: false,
+        wave: vec![],
+        cover_path: None,
+        audio_path: path,
+    }
+}
+
+#[test]
+fn inspect_preview_batch_write_undo_and_external_edit_guard() {
+    let dir = std::env::temp_dir().join(format!("orbis-tag-job-it-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+    let p1 = dir.join("01.flac");
+    let p2 = dir.join("02.flac");
+    minimal_flac("First Song", "Shared Artist", "Old Album", &p1);
+    minimal_flac("Second Song", "Shared Artist", "Old Album", &p2);
+
+    let t1 = flac_track(p1.clone(), "First Song", "Shared Artist", "Old Album");
+    let t2 = flac_track(p2.clone(), "Second Song", "Shared Artist", "Old Album");
+    let paths = OrbisPaths::from_root(&dir);
+    let db = OrbisDb::open(&paths.db_file).unwrap();
+    db.store(StoreWrite::UserTracks(vec![t1.clone(), t2.clone()])).unwrap();
+
+    let core = OrbisCore::start(&dir, db, vec![t1.clone(), t2.clone()]).unwrap();
+    let queries = core.queries().unwrap();
+    let events = core.subscribe_events();
+    let target = TagTarget::TrackIds { ids: vec![t1.id.clone(), t2.id.clone()] };
+
+    // 1. InspectTags aggregates SQL + file reads cleanly.
+    let summary = queries
+        .ask_blocking(|r| QueryRequest::InspectTags(InspectTagsRequest { target: target.clone(), cancel: Arc::new(AtomicBool::new(false)) }, r))
+        .expect("inspect summary");
+    assert_eq!(summary.track_count, 2);
+    assert_eq!(summary.writable_count, 2);
+    assert_eq!(summary.fields.get(&TagFieldId::Artist), Some(&AggregatedValue::Same("Shared Artist".into())));
+    assert!(matches!(summary.fields.get(&TagFieldId::Title), Some(AggregatedValue::Mixed { .. })));
+
+    // 2. PreviewTagPlan computes dry-run diff without modifying files.
+    let mut form = TagFormPatch::default();
+    form.set(TagFieldId::Album, "lowercase album");
+    form.set(TagFieldId::Composer, "Bach");
+    let preview = core.send_blocking(OrbisCommand::PreviewTagPlan { target: target.clone(), plan: TagPlan::Form(form.clone()) });
+    let OrbisResponse::TagPlanPreview(p) = preview else { panic!("expected preview, got {preview:?}") };
+    assert_eq!(p.affected_tracks, 2);
+    assert_eq!(p.diffs.len(), 4);
+    assert_eq!(read_file_tag_snapshot(&p1).unwrap().fields.get(&TagFieldId::Composer), None);
+
+    // 3. StartTagJob writes disk + DB + undo history + rename keys.
+    let started = core.send_blocking(OrbisCommand::StartTagJob { target: target.clone(), plan: TagPlan::Form(form), label: "Rename Album".into() });
+    let OrbisResponse::TagJobStarted { job_id } = started else { panic!("expected TagJobStarted, got {started:?}") };
+    let CoreEvent::TagJobFinished { applied, failed, tx_id, renames, .. } = wait_for_tag_finish(&events, job_id) else { unreachable!() };
+    assert_eq!((applied, failed), (2, 0));
+    let tx_id = tx_id.expect("tx_id recorded");
+    assert_eq!(renames.albums.len(), 1);
+    assert_eq!(renames.albums[0].title, "lowercase album");
+    assert_eq!(read_file_tag_snapshot(&p1).unwrap().fields.get(&TagFieldId::Composer).map(String::as_str), Some("Bach"));
+
+    // Exact lowercase title edit on one track is preserved in DB display rows.
+    let single_target = TagTarget::TrackIds { ids: vec![t1.id.clone()] };
+    let mut lower_title = TagFormPatch::default();
+    lower_title.set(TagFieldId::Title, "lowercase track one");
+    let OrbisResponse::TagJobStarted { job_id: j2 } =
+        core.send_blocking(OrbisCommand::StartTagJob { target: single_target, plan: TagPlan::Form(lower_title), label: "Lowercase Title".into() })
+    else {
+        panic!("expected start");
+    };
+    let _ = wait_for_tag_finish(&events, j2);
+    let rows = queries.ask_blocking(|r| QueryRequest::Rows(vec![t1.id.clone()], r)).unwrap();
+    assert_eq!(rows[0].title, "lowercase track one");
+
+    // 4. Undo latest transaction succeeds.
+    let undo_meta = queries.ask_blocking(QueryRequest::RecentTagUndo).flatten().expect("undo entry");
+    let OrbisResponse::TagJobStarted { job_id: j3 } = core.send_blocking(OrbisCommand::UndoTagTransaction { tx_id: undo_meta.tx_id }) else {
+        panic!("expected undo start");
+    };
+    let CoreEvent::TagJobFinished { applied: u_applied, failed: u_failed, .. } = wait_for_tag_finish(&events, j3) else { unreachable!() };
+    assert_eq!((u_applied, u_failed), (1, 0));
+    assert_eq!(read_file_tag_snapshot(&p1).unwrap().fields.get(&TagFieldId::Title).map(String::as_str), Some("First Song"));
+
+    // 5. External modification guard skips modified file during earlier tx undo.
+    minimal_flac("Externally Altered", "Shared Artist", "Other", &p2);
+    let OrbisResponse::TagJobStarted { job_id: j4 } = core.send_blocking(OrbisCommand::UndoTagTransaction { tx_id }) else {
+        panic!("expected undo start");
+    };
+    let CoreEvent::TagJobFinished { applied: u2_applied, failed: u2_failed, .. } = wait_for_tag_finish(&events, j4) else { unreachable!() };
+    assert_eq!((u2_applied, u2_failed), (1, 1));
+    assert_eq!(read_file_tag_snapshot(&p2).unwrap().fields.get(&TagFieldId::Title).map(String::as_str), Some("Externally Altered"));
+
+    let _ = fs::remove_dir_all(&dir);
+}

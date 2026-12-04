@@ -41,8 +41,8 @@ pub(crate) struct AutoEnrichSession {
 impl AutoEnrichSession {
     /// Starts the background worker pool and UI persistence loop for a library scan.
     pub(crate) fn start(app: &OrbisApp, cx: &mut Context<'_, OrbisApp>) -> Self {
-        let (job_tx, job_rx) = async_channel::unbounded::<EnrichJob>();
-        let (ev_tx, ev_rx) = async_channel::unbounded::<EnrichEvent>();
+        let (job_tx, job_rx) = async_channel::bounded::<EnrichJob>(256);
+        let (ev_tx, ev_rx) = async_channel::bounded::<EnrichEvent>(128);
         let queries = app.queries.clone();
         let media_dir = orbis_types::app_support_dir();
 

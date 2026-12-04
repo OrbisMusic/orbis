@@ -88,7 +88,11 @@ pub(crate) fn build_fidelity_ledger(
         && dsp.dsd_modulator != DsdModulatorMode::Off
         && hal.is_some_and(|h| h.target.exclusive_hog && h.target.dop_capable && Some(device_rate) == dsp.dsd_modulator.dop_carrier_rate());
     let expected_hw_rate = if track.is_dsd {
-        if stream_mode == StreamMode::BitPerfectDoP { (track.sample_rate / 16).max(88_200) } else { (track.sample_rate / 32).max(44_100) }
+        if stream_mode == StreamMode::BitPerfectDoP {
+            (track.sample_rate / 16).max(88_200)
+        } else {
+            orbis_decoder::dsf_dff::dsd_pcm_output_rate(track.sample_rate)
+        }
     } else {
         track.sample_rate
     };

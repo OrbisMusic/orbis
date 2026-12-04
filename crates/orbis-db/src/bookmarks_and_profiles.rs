@@ -75,11 +75,14 @@ pub fn ensure_v3_schema(conn: &Connection) -> Result<()> {
     )?;
     conn.execute_batch("CREATE INDEX IF NOT EXISTS idx_movements_track ON movements(track_id);")?;
     // Covering index for `query_lens`: facet scans read these narrow columns in id order instead of wide track rows.
-    // `_v2` adds `musical_key`, which the lens selects: without it every matching row was a table lookup.
-    conn.execute_batch(
-        "DROP INDEX IF EXISTS idx_tracks_lens; CREATE INDEX IF NOT EXISTS idx_tracks_lens_v2 \
-         ON tracks(id, genre, format, sample_rate, lra, dr_score, curation_state, is_online, musical_key);",
-    )?;
+    // `_v3` appends `missing` so deleted-file rows stay excluded without table lookups.
+    crate::tag_undo::ensure_tag_schema(conn)?;
+    if conn.prepare("SELECT missing FROM tracks LIMIT 0").is_ok() {
+        conn.execute_batch(
+            "DROP INDEX IF EXISTS idx_tracks_lens; DROP INDEX IF EXISTS idx_tracks_lens_v2; CREATE INDEX IF NOT EXISTS idx_tracks_lens_v3 \
+             ON tracks(id, genre, format, sample_rate, lra, dr_score, curation_state, is_online, musical_key, missing);",
+        )?;
+    }
     Ok(())
 }
 
@@ -225,19 +228,13 @@ mod tests {
         ensure_v3_schema(&conn).unwrap();
         conn.execute_batch("DELETE FROM kv_state WHERE key = 'migr_vorbis_silence_v1';").unwrap();
         let insert = |id: &str, format: &str| {
-            conn.execute(
-                "INSERT INTO tracks (id, title, album, artist, genre, duration, sample_rate, bit_depth, format, cluster_key, edition_label, audio_path, lufs, true_peak_dbtp, mel_json) \
-                 VALUES (?1, 't', 'a', 'r', 'g', 1.0, 44100, 16, ?2, 'k', 'e', '/x', -70.0, -96.0, '[1.0]')",
-                [id, format],
-            )
-            .unwrap();
+            let sql = "INSERT INTO tracks (id, title, album, artist, genre, duration, sample_rate, bit_depth, format, cluster_key, edition_label, audio_path, lufs, true_peak_dbtp, mel_json) VALUES (?1, 't', 'a', 'r', 'g', 1.0, 44100, 16, ?2, 'k', 'e', '/x', -70.0, -96.0, '[1.0]')";
+            conn.execute(sql, [id, format]).unwrap();
         };
         insert("ogg", "OGG");
         insert("flac", "FLAC");
         ensure_v3_schema(&conn).unwrap();
-        let state = |id: &str| {
-            conn.query_row("SELECT lufs, mel_json FROM tracks WHERE id = ?1", [id], |r| Ok((r.get::<_, Option<f64>>(0)?, r.get::<_, String>(1)?))).unwrap()
-        };
+        let state = |id: &str| conn.query_row("SELECT lufs, mel_json FROM tracks WHERE id = ?1", [id], |r| Ok((r.get::<_, Option<f64>>(0)?, r.get::<_, String>(1)?))).unwrap();
         assert_eq!(state("ogg"), (None, "[]".into()));
         assert_eq!(state("flac"), (Some(-70.0), "[1.0]".into()));
         // Runs once: a silent OGG analysed after the fix keeps its analysis on the next launch.

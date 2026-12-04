@@ -84,7 +84,7 @@ pub fn render_smart_body(app: &OrbisApp, ed: &SmartEditor, p: Palette, cx: &mut 
                     } else if let Some(ed) = this.smart_editor_mut() {
                         fill_from_preset(ed, preset_rules(id, &[]), label);
                     }
-                    this.invalidate(crate::region_views::Dirty::stage_page(), cx);
+                    this.invalidate(crate::region_views::Dirty::Layer(crate::render_counters::LayerKind::Modal), cx);
                 }))
         })
         .collect::<Vec<_>>();
@@ -122,7 +122,7 @@ pub fn render_smart_body(app: &OrbisApp, ed: &SmartEditor, p: Palette, cx: &mut 
                 if let Some(ed) = this.smart_editor_mut()
                     && ed.open_select.take().is_some()
                 {
-                    this.invalidate(crate::region_views::Dirty::stage_page(), cx);
+                    this.invalidate(crate::region_views::Dirty::Layer(crate::render_counters::LayerKind::Modal), cx);
                 }
             }),
         )

@@ -18,6 +18,7 @@ const MAX_QUERY_BYTES: usize = 256;
 const MAX_SEARCH_TOKENS: usize = 8;
 const MAX_TOKEN_CHARS: usize = 32;
 const MAX_FUZZY_CHARS: usize = 24;
+const MAX_SYNC_BATCHES: usize = 40;
 
 /// Ephemeral-writer `15MB` Tantivy search index synced via SQLite `search_seq` outbox.
 /// `IndexWriter` is created ONLY during mutations/sync and dropped immediately on idle.
@@ -83,6 +84,22 @@ impl SearchIndex {
         Ok(())
     }
 
+    /// Empties the search index and resets `search_seq.txt` after a catalog restore so the next sync refills it.
+    pub fn reset_for_restore(&self) -> Result<()> {
+        let mut writer: IndexWriter = self.index.writer(15_000_000)?;
+        writer.delete_all_documents()?;
+        writer.commit()?;
+        drop(writer);
+        self.reader.reload()?;
+        match fs::remove_file(self.dir.join("search_seq.txt")) {
+            Ok(()) => {}
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => return Err(e.into()),
+        }
+        self.recreated.store(true, Ordering::Relaxed);
+        Ok(())
+    }
+
     /// Replays SQLite outbox rows newer than `synced_seq()` in bounded batches and prunes committed rows.
     pub fn sync_from_db(&self, db: &OrbisDb) -> Result<u64> {
         if self.recreated.load(Ordering::Relaxed) {
@@ -96,11 +113,16 @@ impl SearchIndex {
         }
         let mut writer: IndexWriter = self.index.writer(15_000_000)?;
         let mut any_indexed = false;
+        let mut batches = 0_usize;
         loop {
+            if batches >= MAX_SYNC_BATCHES {
+                break;
+            }
             let docs = db.fetch_outbox_since(last_seq)?;
             if docs.is_empty() {
                 break;
             }
+            batches += 1;
             any_indexed = true;
             for d in docs {
                 if d.entity_kind == "credit_clear" {

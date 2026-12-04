@@ -58,7 +58,7 @@ pub fn is_remote_command_allowed(cmd: &OrbisCommand) -> bool {
         // Read-only browsing used by the Mac-to-Mac GPUI client.
         | OrbisCommand::Search { .. }
         | OrbisCommand::QueryLens { .. }
-        | OrbisCommand::ListEditions { .. }
+        | OrbisCommand::ListEditions { cluster_key: Some(_) }
         | OrbisCommand::ListDecks
         | OrbisCommand::ListTargets
         | OrbisCommand::ListLensBookmarks

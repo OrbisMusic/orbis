@@ -150,13 +150,13 @@ impl HomeHotWatcher {
     /// Returns an error if initializing the `notify` watcher or registering the watch root fails.
     pub fn start_with_wake(home: &OrbisHome, wake: impl Fn() + Send + 'static) -> Result<Self> {
         let root = home.paths().root.clone();
-        let canonical_root = fs::canonicalize(&root).ok();
-        let watch_target = canonical_root.clone().unwrap_or_else(|| root.clone());
+        let watch_target = fs::canonicalize(&root).unwrap_or(root);
+        let effective_root = watch_target.clone();
 
         let pending: Arc<Mutex<Vec<HomeChangeKind>>> = Arc::default();
         let sink = Arc::clone(&pending);
-        let cb_root = root.clone();
         let mut watcher = notify::recommended_watcher(move |res: notify::Result<Event>| {
+            const MAX_PENDING_CHANGES: usize = 256;
             let Ok(ev) = res else { return };
             if matches!(ev.kind, EventKind::Access(_)) {
                 return;
@@ -164,13 +164,17 @@ impl HomeHotWatcher {
             let mut fresh = false;
             for path in ev.paths {
                 // Mods write `data/` and `shared.json` constantly; those must not wake the UI.
-                let kind = classify_home_path(&cb_root, &path).or_else(|| canonical_root.as_deref().and_then(|cr| classify_home_path(cr, &path)));
-                if let Some(kind) = kind
-                    && let Ok(mut list) = sink.lock()
-                    && !list.contains(&kind)
-                {
-                    list.push(kind);
-                    fresh = true;
+                let Some(mut kind) = classify_home_path(&effective_root, &path) else { continue };
+                if let Ok(mut list) = sink.lock() {
+                    if list.len() >= MAX_PENDING_CHANGES
+                        && let HomeChangeKind::Asset(_) = kind
+                    {
+                        kind = HomeChangeKind::Asset(PathBuf::from("*"));
+                    }
+                    if list.len() < MAX_PENDING_CHANGES && !list.contains(&kind) {
+                        list.push(kind);
+                        fresh = true;
+                    }
                 }
             }
             if fresh {

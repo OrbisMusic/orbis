@@ -99,7 +99,8 @@ pub async fn check_for_updates(current_version: &str) -> crate::Result<Option<Up
     if !resp.status().is_success() {
         return Err(Error::UpdateServer(resp.status()));
     }
-    let body = resp.text().await.map_err(Error::ReadRelease)?;
+    let bytes = orbis_catalog::security::read_body_bounded(resp, 1024 * 1024).await?;
+    let body = String::from_utf8_lossy(&bytes);
     parse_release_update(current_version, &body)
 }
 

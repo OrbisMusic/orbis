@@ -14,7 +14,9 @@ use orbis_control::TokioRuntimeHost;
 use orbis_deck::{OrbisHome, SharedStore, UserSettings};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use std::cell::RefCell;
 use std::collections::BTreeMap;
+use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -32,7 +34,7 @@ pub struct ShellRuntime {
     home: OrbisHome,
     io: Option<AsyncIoBackend>,
     settings: UserSettings,
-    shared_store: Option<SharedStore>,
+    shared_store: Option<Rc<RefCell<SharedStore>>>,
     mounts: BTreeMap<String, MountedMod>,
     queued_actions: Vec<ModActionRequest>,
     missing_mount_tree: UiNodeSpec,
@@ -83,13 +85,13 @@ impl ShellRuntime {
 
     /// Attaches a [`SharedStore`] (`shared.json`) used to persist `orbis.setShared` actions.
     pub fn set_shared_store(&mut self, store: SharedStore) {
-        self.shared_store = Some(store);
+        self.shared_store = Some(Rc::new(RefCell::new(store)));
     }
 
     /// Reconciles active mounts with `mounts`: shuts down removed keys, keeps unchanged mounts
     /// alive, mounts new or modified keys, and isolates failures into `ErrorCard` + `.error` files.
     pub fn sync_mounts(&mut self, mounts: &[ModMountSpec], snap: &OrbisHostSnapshot) {
-        let env = MountEnv { home: &self.home, io: self.io.as_ref(), settings: &self.settings };
+        let env = MountEnv { home: &self.home, io: self.io.as_ref(), settings: &self.settings, shared_store: self.shared_store.as_ref() };
         sync_mounts_impl(env, &mut self.mounts, &mut self.queued_actions, mounts, snap);
     }
 
@@ -100,7 +102,7 @@ impl ShellRuntime {
     /// Returns an error string when manifest loading, JS compilation, `init`, or initial `render`
     /// fails or trips runtime limits; previous live VMs remain active in that case.
     pub fn reload_mod(&mut self, mod_name: &str, snap: &OrbisHostSnapshot) -> crate::error::Result<()> {
-        let env = MountEnv { home: &self.home, io: self.io.as_ref(), settings: &self.settings };
+        let env = MountEnv { home: &self.home, io: self.io.as_ref(), settings: &self.settings, shared_store: self.shared_store.as_ref() };
         reload_mod_impl(env, &mut self.mounts, &mut self.queued_actions, mod_name, snap).map_err(crate::error::Error::Mount)
     }
 
@@ -131,19 +133,19 @@ impl ShellRuntime {
         let was_tripped = vm.is_tripped();
         let actions = vm.dispatch_event(handler_id, payload);
         record_runtime_trip(&self.home, entry, was_tripped);
-        persist_shared_actions(self.shared_store.as_mut(), actions)
+        persist_shared_actions(self.shared_store.as_ref(), actions)
     }
 
     /// Fires due `cx.timer` callbacks across all mounted VMs and returns queued actions.
     pub fn tick_timers(&mut self, now: Instant) -> Vec<ModActionRequest> {
         let out = step_all_vms(&self.home, &mut self.mounts, |vm| vm.tick_timers(now));
-        persist_shared_actions(self.shared_store.as_mut(), out)
+        persist_shared_actions(self.shared_store.as_ref(), out)
     }
 
     /// Settles completed Tokio async calls and microtasks across all mounted VMs.
     pub fn poll_async(&mut self) -> Vec<ModActionRequest> {
         let out = step_all_vms(&self.home, &mut self.mounts, ModVmInstance::poll_async);
-        persist_shared_actions(self.shared_store.as_mut(), out)
+        persist_shared_actions(self.shared_store.as_ref(), out)
     }
 
     /// Returns `true` when any mounted mod tree declares animations or 120Hz audio primitives.
@@ -190,10 +192,10 @@ impl ShellRuntime {
                 out.extend(vm.drain_actions());
             }
         }
-        let out = persist_shared_actions(self.shared_store.as_mut(), out);
+        let out = persist_shared_actions(self.shared_store.as_ref(), out);
         // The host calls this once per tick, so `shared.json` is written at most that often.
-        if let Some(store) = self.shared_store.as_mut() {
-            store.flush();
+        if let Some(store) = self.shared_store.as_ref() {
+            store.borrow_mut().flush();
         }
         out
     }
@@ -203,9 +205,9 @@ impl ShellRuntime {
         for (_, entry) in std::mem::take(&mut self.mounts) {
             shutdown_entry(entry, &mut self.queued_actions);
         }
-        apply_shared_actions(self.shared_store.as_mut(), &self.queued_actions);
-        if let Some(store) = self.shared_store.as_mut() {
-            store.flush();
+        apply_shared_actions(self.shared_store.as_ref(), &self.queued_actions);
+        if let Some(store) = self.shared_store.as_ref() {
+            store.borrow_mut().flush();
         }
     }
 

@@ -75,25 +75,13 @@ pub fn record_isolated_wav(active_output: &AudioTargetInfo, stop: Arc<AtomicBool
     let (b, st, sc) = (buf.clone(), stop.clone(), cpal::StreamConfig::from(cfg.clone()));
 
     let stream = match cfg.sample_format() {
-        cpal::SampleFormat::F32 => device.build_input_stream(&sc, move |d: &[f32], _| push_mono(&b, &st, d, ch, cap), |_| {}, None)?,
-        cpal::SampleFormat::I16 => device.build_input_stream(
-            &sc,
-            move |d: &[i16], _| {
-                let f: Vec<f32> = d.iter().map(|&s| f32::from(s) / 32768.0).collect();
-                push_mono(&b, &st, &f, ch, cap);
-            },
-            |_| {},
-            None,
-        )?,
-        cpal::SampleFormat::U16 => device.build_input_stream(
-            &sc,
-            move |d: &[u16], _| {
-                let f: Vec<f32> = d.iter().map(|&s| (f32::from(s) - 32768.0) / 32768.0).collect();
-                push_mono(&b, &st, &f, ch, cap);
-            },
-            |_| {},
-            None,
-        )?,
+        cpal::SampleFormat::F32 => device.build_input_stream(&sc, move |d: &[f32], _| push_mono_samples(&b, &st, d, ch, cap, |s| s), |_| {}, None)?,
+        cpal::SampleFormat::I16 => {
+            device.build_input_stream(&sc, move |d: &[i16], _| push_mono_samples(&b, &st, d, ch, cap, |s| f32::from(s) / 32768.0), |_| {}, None)?
+        }
+        cpal::SampleFormat::U16 => {
+            device.build_input_stream(&sc, move |d: &[u16], _| push_mono_samples(&b, &st, d, ch, cap, |s| (f32::from(s) - 32768.0) / 32768.0), |_| {}, None)?
+        }
         other => return Err(Error::UnsupportedSampleFormat(other)),
     };
 
@@ -108,16 +96,17 @@ pub fn record_isolated_wav(active_output: &AudioTargetInfo, stop: Arc<AtomicBool
     Ok((dev_name, encode_pcm16_wav(&downsample_16k_i16(&mono, src_rate), TARGET_SAMPLE_RATE)))
 }
 
-fn push_mono(buf: &Arc<Mutex<Vec<f32>>>, stop: &AtomicBool, data: &[f32], ch: usize, cap: usize) {
+fn push_mono_samples<S: Copy>(buf: &Arc<Mutex<Vec<f32>>>, stop: &AtomicBool, data: &[S], ch: usize, cap: usize, mut to_f32: impl FnMut(S) -> f32) {
     if stop.load(Ordering::Relaxed) {
         return;
     }
-    if let Ok(mut g) = buf.lock() {
+    if let Ok(mut g) = buf.try_lock() {
         for frame in data.chunks(ch) {
             if g.len() >= cap {
                 break;
             }
-            g.push(frame.iter().copied().sum::<f32>() / frame.len().max(1) as f32);
+            let sum: f32 = frame.iter().copied().map(&mut to_f32).sum();
+            g.push(sum / frame.len().max(1) as f32);
         }
     }
 }

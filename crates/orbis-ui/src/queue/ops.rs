@@ -88,8 +88,22 @@ impl OrbisApp {
     }
 
     pub fn jump_to_queue_slot(&mut self, slot: usize) {
+        self.jump_to_slot_checked(slot, None);
+    }
+
+    /// `track_id` guards against a stale slot if the queue changed before the action ran.
+    pub fn jump_to_queue_row(&mut self, slot: usize, track_id: String) {
+        self.jump_to_slot_checked(slot, Some(track_id));
+    }
+
+    fn jump_to_slot_checked(&mut self, slot: usize, expected_id: Option<String>) {
         self.queue_serial(move |app| {
             if slot as u64 >= app.queue.len {
+                return;
+            }
+            if let Some(ref id) = expected_id
+                && app.queue.get(slot as u64).as_deref() != Some(id.as_str())
+            {
                 return;
             }
             app.queue_ui.close_menus();
@@ -104,9 +118,9 @@ impl OrbisApp {
         });
     }
 
-    pub fn move_queue_slot(&mut self, from: usize, to: usize) {
+    pub fn move_queue_slot(&mut self, from: usize, to: usize, track_id: String) {
         self.queue_serial(move |app| {
-            if from == to || from as u64 <= app.queue.slot || to as u64 <= app.queue.slot {
+            if from == to || from as u64 <= app.queue.slot || to as u64 <= app.queue.slot || app.queue.get(from as u64).as_deref() != Some(track_id.as_str()) {
                 return;
             }
             app.queue_ui.row_menu_slot = None;
@@ -114,10 +128,10 @@ impl OrbisApp {
         });
     }
 
-    pub fn play_slot_next(&mut self, idx: usize) {
+    pub fn play_slot_next(&mut self, idx: usize, track_id: String) {
         self.queue_serial(move |app| {
             app.queue_ui.close_menus();
-            if idx as u64 >= app.queue.len || idx as u64 == app.queue.slot {
+            if idx as u64 >= app.queue.len || idx as u64 == app.queue.slot || app.queue.get(idx as u64).as_deref() != Some(track_id.as_str()) {
                 return;
             }
             app.queue_edit(QueueEdit::CopyOrMoveNext { idx: idx as u64 });
@@ -125,10 +139,10 @@ impl OrbisApp {
         });
     }
 
-    pub fn remove_queue_slot(&mut self, idx: usize) {
+    pub fn remove_queue_slot(&mut self, idx: usize, track_id: String) {
         self.queue_serial(move |app| {
             app.queue_ui.close_menus();
-            if idx as u64 >= app.queue.len {
+            if idx as u64 >= app.queue.len || app.queue.get(idx as u64).as_deref() != Some(track_id.as_str()) {
                 return;
             }
             app.queue_edit(QueueEdit::Remove { positions: vec![idx as u64] });

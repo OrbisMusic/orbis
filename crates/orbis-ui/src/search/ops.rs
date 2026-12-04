@@ -73,7 +73,10 @@ impl OrbisApp {
     fn execute_committed_search(&mut self, q: String, req_gen: u64, cx: &mut Context<'_, Self>) {
         self.search_view.committed_query = q.clone();
         if !self.remote_bridge.is_remote_client() {
-            self.audio.request(OrbisCommand::Search { query: q.clone(), limit: 30 }, |app, r, cx| {
+            self.audio.request(OrbisCommand::Search { query: q.clone(), limit: 30 }, move |app, r, cx| {
+                if app.search_view.is_stale_gen(req_gen) {
+                    return;
+                }
                 if let OrbisResponse::Search(hits) = r {
                     app.search_view.offline_hits = hits;
                     app.search_view.offline_hits_rev = app.search_view.offline_hits_rev.wrapping_add(1);

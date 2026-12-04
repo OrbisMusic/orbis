@@ -81,6 +81,11 @@ impl ToastQueue {
         self.items.is_empty()
     }
 
+    /// `true` while any toast has an active timer or exit animation (persistent Update/Loading toasts idle at 0Hz).
+    pub fn animating(&self) -> bool {
+        self.items.iter().any(|t| t.duration.is_some() || t.dismissed_at.is_some())
+    }
+
     pub fn live_count(&self) -> usize {
         self.items.iter().filter(|t| t.dismissed_at.is_none()).count()
     }

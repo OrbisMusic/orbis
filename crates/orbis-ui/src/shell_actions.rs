@@ -121,6 +121,12 @@ impl OrbisApp {
                     self.set_volume_capped(args.get("volume").and_then(Value::as_f64).unwrap_or(0.0) as u8);
                     self.invalidate(crate::region_views::Dirty::Volume, cx);
                 }
+                ModActionRequest::RunCommand { name, args } if name == "playback.mute" => {
+                    if args.get("muted").and_then(Value::as_bool) == Some(true) || (args.get("muted").is_none() && !self.session.muted) {
+                        self.set_muted(true);
+                        self.invalidate(crate::region_views::Dirty::Volume, cx);
+                    }
+                }
                 ModActionRequest::RunCommand { name, args } => {
                     let out = self.execute_ui_command(&name, args, cx);
                     if out["ok"] == false {

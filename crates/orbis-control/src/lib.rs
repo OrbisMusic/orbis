@@ -16,6 +16,8 @@ mod preview;
 mod queue_ops;
 mod scan_job;
 pub mod slash_parser;
+mod tag_inspect;
+mod tag_job;
 pub mod tokio_bridge;
 pub mod uds_client;
 pub mod uds_server;

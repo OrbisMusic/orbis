@@ -20,9 +20,10 @@ pub fn row(ctx: &WidgetCtx<'_>, slot: usize, w: f32, compact: bool) -> Option<An
     let k = ctx.ink;
     let cover = if compact { 30.0 } else { 36.0 };
     let text_w = w - cover - 10.0 - 44.0;
+    let tid = tr.id.clone();
     Some(
         div()
-            .id(SharedString::from(format!("q-{slot}")))
+            .id(SharedString::from(format!("q-{slot}-{}", tr.id)))
             .w(px(w))
             .flex()
             .items_center()
@@ -31,7 +32,7 @@ pub fn row(ctx: &WidgetCtx<'_>, slot: usize, w: f32, compact: bool) -> Option<An
             .rounded(px(8.0))
             .cursor_pointer()
             .hover(|s| s.bg(k.track))
-            .on_click(ctx.act(move |a| a.jump_to_queue_slot(slot)))
+            .on_click(ctx.act(move |a| a.jump_to_queue_row(slot, tid.clone())))
             .child(div().size(px(cover)).rounded(px(6.0)).overflow_hidden().flex_shrink_0().child(render_track_cover(tr, px(6.0))))
             .child(
                 div()

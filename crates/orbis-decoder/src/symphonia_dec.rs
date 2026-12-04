@@ -22,6 +22,8 @@ pub(crate) struct SymphoniaInner {
     sample_spec: Option<(u64, SignalSpec)>,
     raw_frames: Vec<[f32; 2]>,
     resampler: SincResampler,
+    src_rate: u32,
+    out_rate: u32,
     out_frames: Vec<[f32; 2]>,
     out_idx: usize,
     /// The resampler tail has been pushed for this end of stream.
@@ -69,6 +71,8 @@ impl SymphoniaInner {
                 sample_spec: None,
                 raw_frames: Vec::new(),
                 resampler: SincResampler::new(src_rate, out_rate),
+                src_rate,
+                out_rate,
                 out_frames: Vec::new(),
                 out_idx: 0,
                 flushed: false,
@@ -130,6 +134,13 @@ impl SymphoniaInner {
                 Ok(()) => {
                     self.resampler.process_stereo_f32(&self.raw_frames, &mut self.out_frames);
                 }
+                Err(SymphoniaError::ResetRequired) => {
+                    if let Err(e) = self.handle_reset_required() {
+                        self.read_error = Some(e.to_string());
+                        return None;
+                    }
+                    continue;
+                }
                 Err(SymphoniaError::DecodeError(_)) => continue,
                 Err(e) => {
                     self.keep_read_error(&e);
@@ -140,6 +151,23 @@ impl SymphoniaInner {
         let f = self.out_frames[self.out_idx];
         self.out_idx += 1;
         Some(f)
+    }
+
+    fn handle_reset_required(&mut self) -> Result<()> {
+        let track = self.reader.tracks().iter().find(|t| t.codec_params.codec != CODEC_TYPE_NULL).ok_or(Error::NoAudioTrack)?;
+        self.track_id = track.id;
+        self.decoder = symphonia::default::get_codecs().make(&track.codec_params, &DecoderOptions::default())?;
+        if let Some(sr) = track.codec_params.sample_rate {
+            let new_rate = sr.clamp(8_000, 768_000);
+            if new_rate != self.src_rate {
+                self.src_rate = new_rate;
+                self.resampler = SincResampler::new(new_rate, self.out_rate);
+            }
+        }
+        self.sample_buf = None;
+        self.sample_spec = None;
+        self.raw_frames.clear();
+        Ok(())
     }
 }
 
@@ -198,32 +226,5 @@ fn downmix_gains(layout: Channels) -> [[f32; 2]; 32] {
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
-mod tests {
-    use super::*;
-    use symphonia::core::audio::{AudioBuffer, Signal};
-
-    #[test]
-    fn five_one_folds_to_stereo_without_lfe() {
-        let layout = Channels::FRONT_LEFT | Channels::FRONT_RIGHT | Channels::FRONT_CENTRE | Channels::LFE1 | Channels::REAR_LEFT | Channels::REAR_RIGHT;
-        let mut buf = AudioBuffer::<f32>::new(1, SignalSpec::new(48_000, layout));
-        buf.render_reserved(Some(1));
-        // FL, FR, C, LFE, BL, BR
-        for (i, v) in [0.1, 0.2, 0.3, 0.9, 0.4, 0.5].into_iter().enumerate() {
-            buf.chan_mut(i)[0] = v;
-        }
-        let mut out = Vec::new();
-        extract_interleaved(&mut None, &mut None, AudioBufferRef::F32(std::borrow::Cow::Borrowed(&buf)), &mut out);
-        let h = std::f32::consts::FRAC_1_SQRT_2;
-        let [l, r] = out[0];
-        assert!((l - (0.1 + h * (0.3 + 0.4))).abs() < 1e-6 && (r - (0.2 + h * (0.3 + 0.5))).abs() < 1e-6, "{l} {r}");
-    }
-
-    #[test]
-    fn empty_stereo_packet_yields_no_frames() {
-        // Vorbis's first decoded packet is empty; it must not panic.
-        let buf = AudioBuffer::<f32>::new(0, SignalSpec::new(44_100, Channels::FRONT_LEFT | Channels::FRONT_RIGHT));
-        let mut out = vec![[1.0, 1.0]];
-        extract_interleaved(&mut None, &mut None, AudioBufferRef::F32(std::borrow::Cow::Borrowed(&buf)), &mut out);
-        assert!(out.is_empty());
-    }
-}
+#[path = "symphonia_dec_tests.rs"]
+mod tests;

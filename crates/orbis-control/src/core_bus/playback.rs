@@ -102,6 +102,8 @@ impl OrbisCore {
         if let Ok(Some(tr)) = self.queue_track_at(self.slot + 1) {
             let same_album = self.current_track().is_some_and(|cur| cur.cluster_key() == tr.cluster_key());
             self.audio.preload_next(tr.audio_path.clone(), tr.duration, same_album);
+        } else {
+            self.audio.clear_preload();
         }
     }
 
@@ -155,6 +157,7 @@ impl OrbisCore {
             self.poll_watcher(disk_ev);
         }
         self.poll_library_jobs();
+        self.poll_tag_job();
         self.poll_queue_save(false);
     }
 }

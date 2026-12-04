@@ -14,6 +14,8 @@ pub(crate) const SETTLED: &str = "(mel_json = ?1 OR CASE WHEN json_valid(mel_jso
 
 /// Rows one `library_volumes` query reads, so the shared reader is never held for long.
 const VOLUME_BATCH: i64 = 20_000;
+/// Rowid span one `pending_analysis_after` query scans so an already-analyzed library never blocks the shared reader.
+pub const ANALYSIS_WINDOW: i64 = 5_000;
 
 impl OrbisDb {
     /// The catalog's tracks among `ids` as the UI shows them, in the order of `ids` (duplicates kept); ids without a
@@ -40,12 +42,18 @@ impl OrbisDb {
         .unwrap_or(false)
     }
 
-    /// Bounded keyset page of `(rowid, id, file)` for tracks not yet settled for `dim`-long vectors.
+    /// Highest `tracks.rowid`, or `0` when the catalog is empty.
+    pub fn max_track_rowid(&self) -> Result<i64> {
+        self.with_reader(|c| Ok(c.query_row("SELECT COALESCE(MAX(rowid), 0) FROM tracks", [], |r| r.get(0))?))
+    }
+
+    /// Bounded keyset page of `(rowid, id, file)` for tracks not yet settled for `dim`-long vectors inside `(after_rowid, after_rowid + ANALYSIS_WINDOW]`.
     pub fn pending_analysis_after(&self, dim: usize, after_rowid: i64, limit: usize) -> Result<Vec<(i64, String, PathBuf)>> {
         self.with_reader(|c| {
-            let mut stmt =
-                c.prepare_cached(&format!("SELECT rowid, id, audio_path FROM tracks WHERE rowid > ?3 AND NOT COALESCE({SETTLED}, 0) ORDER BY rowid LIMIT ?4"))?;
-            let rows = stmt.query_map(params![ANALYSIS_FAILED, dim as i64, after_rowid, limit as i64], |r| {
+            let mut stmt = c.prepare_cached(&format!(
+                "SELECT rowid, id, audio_path FROM tracks WHERE rowid > ?3 AND rowid <= ?3 + ?5 AND NOT COALESCE({SETTLED}, 0) ORDER BY rowid LIMIT ?4"
+            ))?;
+            let rows = stmt.query_map(params![ANALYSIS_FAILED, dim as i64, after_rowid, limit as i64, ANALYSIS_WINDOW], |r| {
                 Ok((r.get(0)?, r.get(1)?, PathBuf::from(r.get::<_, String>(2)?)))
             })?;
             Ok(rows.collect::<rusqlite::Result<_>>()?)
@@ -98,7 +106,7 @@ mod tests {
     fn the_core_reads_tracks_by_id_and_by_volume() {
         let dir = std::env::temp_dir().join(format!("orbis-db-library-reads-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
-        let (db, ..) = crate::testing::open(&dir, "orbis.sqlite");
+        let (db, _store, raw) = crate::testing::open(&dir, "orbis.sqlite");
         let all = [track("a", "/Volumes/Ext/a.flac"), track("b", "/x/b.flac"), track("c", "/Volumes/Nas/m/c.flac")];
         db.store(StoreWrite::UserTracks(all.to_vec())).unwrap();
         let item = |t: &Track| IngestTrack {
@@ -133,6 +141,13 @@ mod tests {
         assert!(!db.has_scanned_track("legacy"));
         db.store(StoreWrite::UserTracks(vec![legacy])).unwrap();
         assert!(db.has_scanned_track("legacy"));
+
+        raw.execute("UPDATE tracks SET rowid = 6000 WHERE id = 'c'", []).unwrap();
+        assert_eq!(db.max_track_rowid().unwrap(), 6000);
+        let first_win = db.pending_analysis_after(83, 0, 10).unwrap();
+        assert_eq!(first_win.iter().map(|(_, id, _)| id.as_str()).collect::<Vec<_>>(), ["a", "legacy"]);
+        let next_win = db.pending_analysis_after(83, super::ANALYSIS_WINDOW, 10).unwrap();
+        assert_eq!(next_win.iter().map(|(_, id, _)| id.as_str()).collect::<Vec<_>>(), ["c"]);
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

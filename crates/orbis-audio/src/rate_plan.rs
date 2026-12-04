@@ -5,7 +5,11 @@ pub fn target_hw_rate(src_rate: u32, is_dsd: bool, mode: StreamMode) -> u32 {
     if !is_dsd {
         return src_rate.clamp(8_000, 768_000);
     }
-    if mode == StreamMode::BitPerfectDoP { (src_rate / 16).clamp(88_200, 768_000) } else { (src_rate / 32).clamp(44_100, 768_000) }
+    if mode == StreamMode::BitPerfectDoP {
+        (src_rate / 16).clamp(88_200, 768_000)
+    } else {
+        orbis_decoder::dsf_dff::dsd_pcm_output_rate(src_rate).clamp(44_100, 768_000)
+    }
 }
 
 /// DoP packs 16 DSD bits per PCM word, so DSD above 16 x 768 kHz (DSD512+) has no valid DoP carrier.
@@ -70,6 +74,7 @@ mod tests {
         assert_eq!(target_hw_rate(2_822_400, true, StreamMode::BitPerfectDoP), 176_400);
         assert_eq!(target_hw_rate(5_644_800, true, StreamMode::BitPerfectDoP), 352_800);
         assert_eq!(target_hw_rate(2_822_400, true, StreamMode::ActiveDspF64), 88_200);
+        assert_eq!(target_hw_rate(5_644_800, true, StreamMode::ActiveDspF64), 88_200);
         let dac_rates = [44_100, 48_000, 88_200, 96_000, 176_400, 192_000, 352_800, 384_000];
         assert_eq!(target_hw_rate_with_upsample(44_100, false, StreamMode::ActiveDspF64, UpsampleMode::MaxPcmPow2, &dac_rates), 352_800);
         assert_eq!(target_hw_rate_with_upsample(48_000, false, StreamMode::ActiveDspF64, UpsampleMode::MaxPcmPow2, &dac_rates), 384_000);

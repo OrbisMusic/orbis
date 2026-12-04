@@ -65,11 +65,13 @@ pub struct GearProfile {
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
 pub enum PlaybackPolicy {
     #[default]
+    #[serde(alias = "enqueue_next")]
     EnqueueNext,
+    #[serde(alias = "interrupt_current")]
     InterruptCurrent,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
 pub struct TagPatch {
     pub track_id: String,
     pub title: Option<String>,

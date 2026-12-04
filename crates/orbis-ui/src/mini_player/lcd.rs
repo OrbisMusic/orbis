@@ -107,21 +107,45 @@ fn render_title_marquee(app: &OrbisApp, cur: &Track, ink: Rgba, p: Palette, cx: 
         .into_any_element()
 }
 
-fn file_size_label(tr: &Track, cache: &std::cell::RefCell<(String, String)>) -> String {
-    let mut c = cache.borrow_mut();
+fn file_size_label(tr: &Track, size_cache: &std::cell::RefCell<(String, String)>, cx: &mut Context<'_, OrbisApp>) -> String {
+    let mut c = size_cache.borrow_mut();
     if c.0 != tr.id {
-        let label = match std::fs::metadata(&tr.audio_path) {
-            Ok(m) => format!("{:.1} MB", m.len() as f64 / 1_048_576.0),
-            Err(_) => "—".into(),
-        };
-        *c = (tr.id.clone(), label);
+        *c = (tr.id.clone(), "—".into());
+        drop(c);
+        let (tid, path) = (tr.id.clone(), tr.audio_path.clone());
+        cx.spawn(async move |this, cx| {
+            let label = cx
+                .background_executor()
+                .spawn(async move {
+                    match std::fs::metadata(&path) {
+                        Ok(m) => format!("{:.1} MB", m.len() as f64 / 1_048_576.0),
+                        Err(_) => "—".into(),
+                    }
+                })
+                .await;
+            let _ = this.update(cx, |app, cx| {
+                let mut c = app.mini_player.size_label.borrow_mut();
+                if c.0 == tid {
+                    c.1 = label;
+                    drop(c);
+                    app.invalidate(crate::region_views::Dirty::Layer(crate::render_counters::LayerKind::MiniPlayer), cx);
+                }
+            });
+        })
+        .detach();
+        return "—".into();
     }
     c.1.clone()
 }
 
-pub(super) fn render_info_column(cur: Option<&Track>, size_cache: &std::cell::RefCell<(String, String)>, p: Palette) -> AnyElement {
+pub(super) fn render_info_column(
+    cur: Option<&Track>,
+    size_cache: &std::cell::RefCell<(String, String)>,
+    p: Palette,
+    cx: &mut Context<'_, OrbisApp>,
+) -> AnyElement {
     let rows: [String; 3] = match cur {
-        Some(tr) => [format_clock(tr.duration), tr.format.to_uppercase(), file_size_label(tr, size_cache)],
+        Some(tr) => [format_clock(tr.duration), tr.format.to_uppercase(), file_size_label(tr, size_cache, cx)],
         None => ["--:--".into(), "—".into(), "—".into()],
     };
     let mut col = div().w(p.px(INFO_W)).h_full().flex_shrink_0().pl(p.px(6.0)).pr(p.px(10.0)).py(p.px(6.0)).flex().flex_col();

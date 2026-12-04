@@ -15,6 +15,14 @@ impl OrbisApp {
         self.close_output_picker();
         self.queue_ui.close_menus();
         self.tracks_view.close_popovers();
+        self.visualizer.open = false;
+        self.visualizer.fullscreen = false;
+        #[cfg(all(target_os = "macos", feature = "visualizer"))]
+        {
+            self.visualizer.stage = None;
+        }
+        self.karaoke_open = false;
+        self.spectro_drawer.set_open(false);
         self.mini_player.active = true;
         self.mini_player.knob_vis = if self.session.muted { 0.0 } else { f32::from(self.session.volume) };
         self.shell.mini_fallback = false;
@@ -164,7 +172,7 @@ impl OrbisApp {
 
     /// Restarts the title marquee on track change; true while it needs frames.
     pub fn tick_mini_marquee(&mut self, now: Instant) -> bool {
-        if !self.mini_player.active {
+        if !self.mini_player.active || !self.is_playing() {
             return false;
         }
         let id = self.current_track().map(|t| t.id.clone()).unwrap_or_default();

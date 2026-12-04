@@ -53,17 +53,21 @@ impl super::PairingManager {
     /// Persists the revocation first; memory is only mutated once the DB write succeeded so a revoked device
     /// cannot silently come back on next launch. Returns `Ok(false)` when the id is unknown.
     pub fn revoke_device(&self, id: &str) -> crate::Result<bool> {
-        let mut tokens = self.tokens.lock().unwrap_or_else(|e| e.into_inner());
-        if !tokens.values().any(|d| d.id == id) {
-            return Ok(false);
+        {
+            let tokens = self.tokens.lock().unwrap_or_else(|e| e.into_inner());
+            if !tokens.values().any(|d| d.id == id) {
+                return Ok(false);
+            }
         }
         if let Some(ref db) = self.db {
             db.revoke_remote_device(id)?;
         }
-        for dev in tokens.values_mut().filter(|d| d.id == id) {
-            dev.revoked = true;
+        {
+            let mut tokens = self.tokens.lock().unwrap_or_else(|e| e.into_inner());
+            for dev in tokens.values_mut().filter(|d| d.id == id) {
+                dev.revoked = true;
+            }
         }
-        drop(tokens);
         let _ = self.revoked_tx.send(id.to_string());
         Ok(true)
     }

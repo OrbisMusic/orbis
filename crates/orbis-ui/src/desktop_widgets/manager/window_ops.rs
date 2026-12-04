@@ -95,11 +95,24 @@ impl OrbisApp {
         cx.defer(move |cx| {
             let opened: Vec<_> =
                 to_open.into_iter().filter_map(|(spec, disp, want)| open_widget_window(app.clone(), &spec, disp, cx).map(|h| (spec.id, h, want))).collect();
+            let mut to_close: Vec<AnyWindowHandle> = Vec::new();
             app.update(cx, |app, _| {
                 for (id, h, want) in opened {
-                    app.desktop_widgets.windows.insert(id, (h, want));
+                    let still_wanted = app
+                        .desktop_widgets
+                        .placed
+                        .iter()
+                        .any(|(d, s)| s.id == id && Placed { display: d.clone(), col: s.col, row: s.row, size: s.size } == want);
+                    if !still_wanted {
+                        to_close.push(h.into());
+                    } else if let Some((prev, _)) = app.desktop_widgets.windows.insert(id, (h, want)) {
+                        to_close.push(prev.into());
+                    }
                 }
             });
+            for h in to_close {
+                close_deferred(h, cx);
+            }
         });
     }
 }

@@ -153,7 +153,7 @@ impl OrbisApp {
         let busy = self.shell.reload_due.is_some()
             || self.remote_bridge.is_booting()
             || self.persist_dirty
-            || !self.toasts.is_empty()
+            || self.toasts.animating()
             || self.mini_player.hud_until.is_some()
             || self.output_picker.open
             || self.spectro.is_pending()

@@ -5,14 +5,20 @@
 use serde_json::{Value, json};
 use std::path::Path;
 
-/// `shot` over `ui.sock`: `{ path: "/abs/file.png" }` -> `{ok, result: {path, width, height}}`.
-pub fn shot_command(args: &Value) -> Value {
-    let out = args
-        .get("path")
-        .and_then(Value::as_str)
-        .ok_or_else(|| "shot: missing 'path'".to_string())
-        .and_then(|p| validate_png_path(Path::new(p)))
-        .and_then(capture_png);
+/// Validates `args["path"]` and captures the main-thread RGBA buffer `(path, w, h, rgba)`.
+pub fn capture_raw_args(args: &Value) -> Result<(std::path::PathBuf, u32, u32, Vec<u8>), String> {
+    let p = args.get("path").and_then(Value::as_str).ok_or_else(|| "shot: missing 'path'".to_string())?;
+    let path = validate_png_path(Path::new(p))?.to_path_buf();
+    let (w, h, rgba) = capture_own_window_raw()?;
+    Ok((path, w, h, rgba))
+}
+
+/// Encodes and writes captured RGBA pixels to `path` (safe to run off the UI thread).
+pub fn save_captured_png(path: &Path, w: u32, h: u32, rgba: Vec<u8>) -> Value {
+    let out = image::RgbaImage::from_raw(w, h, rgba)
+        .ok_or_else(|| "shot: bad pixel buffer".to_string())
+        .and_then(|img| img.save_with_format(path, image::ImageFormat::Png).map_err(|e| format!("shot: write {}: {e}", path.display())))
+        .map(|()| json!({ "path": path, "width": w, "height": h }));
     match out {
         Ok(result) => json!({ "ok": true, "result": result }),
         Err(error) => json!({ "ok": false, "error": error }),
@@ -28,16 +34,13 @@ fn validate_png_path(p: &Path) -> Result<&Path, String> {
 }
 
 #[cfg(not(target_os = "macos"))]
-fn capture_png(_: &Path) -> Result<Value, String> {
+fn capture_own_window_raw() -> Result<(u32, u32, Vec<u8>), String> {
     Err("shot: window capture is only supported on macOS".into())
 }
 
 #[cfg(target_os = "macos")]
-fn capture_png(path: &Path) -> Result<Value, String> {
-    let (w, h, rgba) = mac::capture_own_window()?;
-    let img = image::RgbaImage::from_raw(w, h, rgba).ok_or("shot: bad pixel buffer")?;
-    img.save_with_format(path, image::ImageFormat::Png).map_err(|e| format!("shot: write {}: {e}", path.display()))?;
-    Ok(json!({ "path": path, "width": w, "height": h }))
+fn capture_own_window_raw() -> Result<(u32, u32, Vec<u8>), String> {
+    mac::capture_own_window()
 }
 
 #[cfg(target_os = "macos")]

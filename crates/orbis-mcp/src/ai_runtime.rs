@@ -60,8 +60,8 @@ fn build_system_prompt(ctx: &AiLiveContext) -> String {
          <untrusted_library_data>\n{live_json}\n</untrusted_library_data>\n\n\
          ONLY when the user asks to control playback, tune EQ/DSP, filter, search, curate radio, or switch deck, append ONE fenced block at the very end:\n\
          ```orbis-actions\n[{{\"cmd\":\"...\"}}]\n```\n\
-         Valid cmds: play|pause|toggle_play|next|prev, set_volume(volume:0..100), set_mute(muted:bool), play_track(track_id,policy:\"enqueue_next\"), \
-         start_orbit_radio(seed_track_id,limit:1..25,policy:\"enqueue_next\"), apply_gear_profile(profile_id), \
+         Valid cmds: play|pause|toggle_play|next|prev, set_volume(volume:0..100), set_mute(muted:bool), play_track(track_id,policy:\"EnqueueNext\"), \
+         start_orbit_radio(seed_track_id,limit:1..25,policy:\"EnqueueNext\"), apply_gear_profile(profile_id), \
          apply_dsp(config:{{preset_name,preamp_db,crossfeed_enabled,dither_24bit,bands:[{{freq_hz,gain_db,q,enabled}}]}}), \
          query_lens(criteria:{{include_genres,exclude_formats,min_lra,min_sample_rate,exclude_hidden:true,online_only:true,limit:25}}), search(query,limit), switch_deck(deck_id).\n\
          PEQ rule: gain_db in [-15,15], preamp_db <= -(max_boost+0.5). Omit ```orbis-actions for pure Q&A."

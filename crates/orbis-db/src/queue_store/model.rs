@@ -33,7 +33,7 @@ impl Hash for QueueEntry {
 
 const WINDOW_CAP: u64 = 500;
 
-type Undo = (Vec<QueueEntry>, Vec<i64>, u64);
+type Undo = (Vec<QueueEntry>, Vec<i64>, bool, u64);
 
 #[derive(Debug, Default)]
 pub struct QueueModel {
@@ -97,6 +97,7 @@ impl QueueModel {
         if entries.is_empty() {
             return false;
         }
+        self.undo = None;
         self.base = entries.iter().map(|e| e.row).collect();
         self.queue = match shuffle {
             Some((anchor, seed)) => build_shuffled_queue(&entries, at(anchor), seed),

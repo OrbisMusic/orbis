@@ -9,6 +9,9 @@ use std::io::{self, Read, Write};
 use std::path::Path;
 
 const BLOCK: usize = 512;
+const MAX_MANIFEST_BYTES: u64 = 1024 * 1024;
+const MAX_EXTRACT_TOTAL_BYTES: u64 = 4 * 1024 * 1024 * 1024;
+const MAX_USTAR_ENTRY_BYTES: u64 = (1_u64 << 33) - 1;
 
 /// Writes a `.orbisbackup` archive from `entries` (`(archive_rel_path, disk_path)`).
 pub(super) fn write_archive(dest: &Path, entries: &[(String, &Path)]) -> io::Result<()> {
@@ -36,8 +39,11 @@ pub(super) fn read_manifest(archive: &Path) -> io::Result<BackupManifest> {
         if !read_exact_or_eof(&mut gz, &mut hdr)? || hdr.iter().all(|&b| b == 0) {
             return Err(io::Error::new(io::ErrorKind::NotFound, "manifest.json missing"));
         }
-        let (name, size) = parse_header(&hdr)?;
+        let (name, size, _is_dir) = parse_header(&hdr)?;
         if name == "manifest.json" {
+            if size > MAX_MANIFEST_BYTES {
+                return Err(io::Error::new(io::ErrorKind::InvalidData, "manifest.json exceeds size cap"));
+            }
             let mut buf = vec![0_u8; size as usize];
             gz.read_exact(&mut buf)?;
             return serde_json::from_slice(&buf).map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e));
@@ -46,19 +52,29 @@ pub(super) fn read_manifest(archive: &Path) -> io::Result<BackupManifest> {
     }
 }
 
-/// Extracts all entries in `archive` into `dest_dir` (blocking path traversal).
+/// Extracts all entries in `archive` into `dest_dir` (blocking path traversal and links).
 pub(super) fn extract_archive(archive: &Path, dest_dir: &Path) -> io::Result<()> {
     let file = File::open(archive)?;
     let mut gz = GzDecoder::new(file);
     let mut hdr = [0_u8; BLOCK];
     let mut buf = [0_u8; 64 * 1024];
+    let mut total_extracted = 0_u64;
     while read_exact_or_eof(&mut gz, &mut hdr)? && !hdr.iter().all(|&b| b == 0) {
-        let (name, size) = parse_header(&hdr)?;
+        let (name, size, is_dir) = parse_header(&hdr)?;
         let rel = Path::new(&name);
-        if rel.is_absolute() || rel.components().any(|c| matches!(c, std::path::Component::ParentDir)) {
+        if name.is_empty() || !rel.components().all(|c| matches!(c, std::path::Component::Normal(_))) {
             return Err(io::Error::new(io::ErrorKind::InvalidData, "unsafe archive path"));
         }
         let out_path = dest_dir.join(rel);
+        if is_dir {
+            fs::create_dir_all(&out_path)?;
+            skip_padded(&mut gz, size)?;
+            continue;
+        }
+        total_extracted = total_extracted
+            .checked_add(size)
+            .filter(|&t| t <= MAX_EXTRACT_TOTAL_BYTES)
+            .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "archive exceeds extraction cap"))?;
         if let Some(parent) = out_path.parent() {
             fs::create_dir_all(parent)?;
         }
@@ -79,19 +95,23 @@ pub(super) fn extract_archive(archive: &Path, dest_dir: &Path) -> io::Result<()>
 }
 
 fn append_file(out: &mut impl Write, rel: &str, src: &Path) -> io::Result<()> {
-    let mut file = File::open(src)?;
+    let file = File::open(src)?;
     let size = file.metadata()?.len();
     let hdr = build_header(rel, size)?;
     out.write_all(&hdr)?;
     let mut buf = [0_u8; 64 * 1024];
     let mut copied = 0_u64;
+    let mut limited = file.take(size);
     loop {
-        let n = file.read(&mut buf)?;
+        let n = limited.read(&mut buf)?;
         if n == 0 {
             break;
         }
         out.write_all(&buf[..n])?;
         copied += n as u64;
+    }
+    if copied != size {
+        return Err(io::Error::new(io::ErrorKind::UnexpectedEof, "file shrank while archiving"));
     }
     let pad = (BLOCK - (copied as usize % BLOCK)) % BLOCK;
     if pad > 0 {
@@ -101,6 +121,9 @@ fn append_file(out: &mut impl Write, rel: &str, src: &Path) -> io::Result<()> {
 }
 
 fn build_header(rel: &str, size: u64) -> io::Result<[u8; BLOCK]> {
+    if size > MAX_USTAR_ENTRY_BYTES {
+        return Err(io::Error::new(io::ErrorKind::InvalidInput, "archive entry exceeds ustar 8 GiB limit"));
+    }
     let bytes = rel.as_bytes();
     if bytes.len() > 255 {
         return Err(io::Error::new(io::ErrorKind::InvalidInput, "archive path too long"));
@@ -132,17 +155,28 @@ fn build_header(rel: &str, size: u64) -> io::Result<[u8; BLOCK]> {
     Ok(hdr)
 }
 
-fn parse_header(hdr: &[u8; BLOCK]) -> io::Result<(String, u64)> {
+fn parse_header(hdr: &[u8; BLOCK]) -> io::Result<(String, u64, bool)> {
     let cstr = |s: &[u8]| -> String {
         let end = s.iter().position(|&b| b == 0).unwrap_or(s.len());
         String::from_utf8_lossy(&s[..end]).into_owned()
+    };
+    let chk_str = cstr(&hdr[148..156]);
+    let expected = u32::from_str_radix(chk_str.trim(), 8).map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
+    let actual: u32 = hdr[..148].iter().chain(&[b' '; 8]).chain(&hdr[156..]).map(|&b| u32::from(b)).sum();
+    if actual != expected {
+        return Err(io::Error::new(io::ErrorKind::InvalidData, "invalid tar header checksum"));
+    }
+    let is_dir = match hdr[156] {
+        b'0' | 0 => false,
+        b'5' => true,
+        _ => return Err(io::Error::new(io::ErrorKind::InvalidData, "unsupported tar entry type")),
     };
     let name = cstr(&hdr[0..100]);
     let prefix = cstr(&hdr[345..500]);
     let full = if prefix.is_empty() { name } else { format!("{prefix}/{name}") };
     let size_str = cstr(&hdr[124..136]);
     let size = u64::from_str_radix(size_str.trim(), 8).map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
-    Ok((full, size))
+    Ok((full, size, is_dir))
 }
 
 fn read_exact_or_eof(r: &mut impl Read, buf: &mut [u8]) -> io::Result<bool> {

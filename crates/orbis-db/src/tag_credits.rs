@@ -1,3 +1,4 @@
+use lofty::config::ParseOptions;
 use lofty::file::TaggedFileExt;
 use lofty::probe::Probe;
 use lofty::tag::ItemKey;
@@ -28,11 +29,21 @@ pub fn extract_file_tag_graph(track_id: &str, artist: &str, title: &str, path: &
     if !std::fs::symlink_metadata(path).is_ok_and(|m| m.file_type().is_file()) {
         return out;
     }
-    let Ok(tagged) = Probe::open(path).and_then(Probe::read) else {
-        return out;
-    };
-    let Some(tag) = tagged.primary_tag().or_else(|| tagged.first_tag()) else {
-        return out;
+    let dsf_tag;
+    let tagged_file;
+    let tag = if path.extension().and_then(|s| s.to_str()).is_some_and(|e| e.eq_ignore_ascii_case("dsf")) {
+        dsf_tag = crate::dsf_id3::read_dsf_as_generic_tag(path);
+        match dsf_tag.as_ref() {
+            Some(t) => t,
+            None => return out,
+        }
+    } else {
+        let Ok(Ok(tf)) = std::panic::catch_unwind(|| Probe::open(path).and_then(|p| p.options(ParseOptions::new().read_properties(false)).read())) else {
+            return out;
+        };
+        tagged_file = tf;
+        let Some(t) = tagged_file.primary_tag().or_else(|| tagged_file.first_tag()) else { return out };
+        t
     };
 
     let mut seen = HashSet::<(String, &'static str)>::new();
@@ -52,6 +63,7 @@ pub fn extract_file_tag_graph(track_id: &str, artist: &str, title: &str, path: &
     let text = |k: ItemKey| tag.get_string(&k).map(str::trim).filter(|s| !s.is_empty()).map(|s| s.chars().take(128).collect::<String>());
     let mbid = |k: ItemKey| text(k).map(|s| s.to_ascii_lowercase()).filter(|s| is_mbid(s));
     let count = |k: ItemKey| text(k).and_then(|s| s.split('/').next_back()?.trim().parse::<u16>().ok()).filter(|&n| n > 0);
+    let head_count = |k: ItemKey| text(k).and_then(|s| s.split(['/', '\0']).next()?.trim().parse::<u16>().ok()).filter(|&n| n > 0);
     out.facts = TagFacts {
         mb_release: mbid(ItemKey::MusicBrainzReleaseId),
         mb_recording: mbid(ItemKey::MusicBrainzRecordingId),
@@ -62,6 +74,9 @@ pub fn extract_file_tag_graph(track_id: &str, artist: &str, title: &str, path: &
         catalog_number: text(ItemKey::CatalogNumber),
         total_tracks: count(ItemKey::TrackTotal),
         total_discs: count(ItemKey::DiscTotal),
+        track_number: head_count(ItemKey::TrackNumber),
+        disc_number: head_count(ItemKey::DiscNumber),
+        album_artist: text(ItemKey::AlbumArtist),
     };
 
     out.year =

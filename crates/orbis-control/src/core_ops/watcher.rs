@@ -25,6 +25,9 @@ impl OrbisCore {
         let known = catalog_ids_at(&self.db, &files);
         let (mut retagged, mut unknown) = (Vec::new(), Vec::new());
         for path in files {
+            if self.is_recent_tag_write(&path) {
+                continue;
+            }
             if known.contains(&track_id_for_path(&path)) {
                 retagged.extend(orbis_db::scanner::read_track_from_path(&path));
             } else {

@@ -47,6 +47,12 @@ pub struct DsdStream {
     pub(crate) read_error: Option<String>,
 }
 
+/// PCM sample rate produced by `DsdToPcm64` decimation for a given native DSD rate.
+pub fn dsd_pcm_output_rate(dsd_rate: u32) -> u32 {
+    let decim_bytes = ((dsd_rate / 88_200) / 8).clamp(4, 16);
+    (dsd_rate / (decim_bytes * 8)).max(44_100)
+}
+
 impl DsdStream {
     pub fn open(path: &Path) -> Result<Self> {
         let mut file = File::open(path).map_err(|source| Error::Open { path: path.to_path_buf(), source })?;
@@ -76,8 +82,7 @@ impl DsdStream {
     }
 
     pub fn pcm_output_rate(&self) -> u32 {
-        let decim_bytes = ((self.meta.dsd_rate / 88_200) / 8).clamp(4, 16);
-        (self.meta.dsd_rate / (decim_bytes * 8)).max(44_100)
+        dsd_pcm_output_rate(self.meta.dsd_rate)
     }
 
     pub fn seek(&mut self, seconds: f64) -> bool {

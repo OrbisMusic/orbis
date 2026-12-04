@@ -187,14 +187,19 @@ pub fn render_peq_controls(app: &OrbisApp, p: Palette, cx: &mut Context<'_, Orbi
                                 if let Ok(Ok(Some(paths))) = rx.await
                                     && let Some(path) = paths.into_iter().next()
                                 {
-                                    let parsed = std::fs::metadata(&path)
-                                        .ok()
-                                        .filter(|m| m.len() <= MAX_AUTOEQ_BYTES)
-                                        .and_then(|_| std::fs::read_to_string(&path).ok())
-                                        .map(|text| {
-                                            let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("AutoEQ").to_string();
-                                            parse_autoeq_parametric(stem, &text)
-                                        });
+                                    let parsed = cx
+                                        .background_executor()
+                                        .spawn(async move {
+                                            std::fs::metadata(&path)
+                                                .ok()
+                                                .filter(|m| m.len() <= MAX_AUTOEQ_BYTES)
+                                                .and_then(|_| std::fs::read_to_string(&path).ok())
+                                                .map(|text| {
+                                                    let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("AutoEQ").to_string();
+                                                    parse_autoeq_parametric(stem, &text)
+                                                })
+                                        })
+                                        .await;
                                     let _ = entity.update(cx, |app, cx| {
                                         if let Some(cfg) = parsed
                                             && !cfg.bands.is_empty()

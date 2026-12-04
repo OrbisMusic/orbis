@@ -75,17 +75,34 @@ pub(super) fn apply_user_data(s: &mut PersistedSession, snap: UserDataSnapshot) 
     s.removed_tracks = snap.removed_tracks;
 }
 
+fn is_allowed_pack_top(name: &str, is_dir: bool) -> bool {
+    if is_dir {
+        matches!(name, "themes" | "layouts" | "mods" | "fonts" | "data" | "locales" | "visualizer-presets")
+    } else {
+        matches!(name, "settings.json" | "keys.json" | "shared.json" | "installed.json")
+    }
+}
+
 pub(super) fn collect_pack_files(root: &Path, dir: &Path, out: &mut Vec<(String, PathBuf)>) {
+    let is_root = dir == root;
     let Ok(rd) = fs::read_dir(dir) else { return };
     for entry in rd.flatten() {
         let name = entry.file_name();
-        if name.to_string_lossy().starts_with('.') {
+        let name_str = name.to_string_lossy();
+        if name_str.starts_with('.') {
+            continue;
+        }
+        let Ok(ty) = entry.file_type() else { continue };
+        if ty.is_symlink() {
+            continue;
+        }
+        if is_root && !is_allowed_pack_top(&name_str, ty.is_dir()) {
             continue;
         }
         let path = entry.path();
-        if path.is_dir() {
+        if ty.is_dir() {
             collect_pack_files(root, &path, out);
-        } else if path.is_file()
+        } else if ty.is_file()
             && let Ok(rel) = path.strip_prefix(root)
         {
             out.push((format!("packs/{}", rel.to_string_lossy().replace('\\', "/")), path));
@@ -94,34 +111,45 @@ pub(super) fn collect_pack_files(root: &Path, dir: &Path, out: &mut Vec<(String,
 }
 
 pub(super) fn strip_user_data_from_settings(s: &mut PersistedSession) {
-    s.liked.clear();
-    s.playlists.clear();
-    s.listen_later.clear();
-    s.ratings.clear();
-    s.play_counts.clear();
-    s.bookmarks.clear();
+    apply_user_data(s, UserDataSnapshot::default());
 }
 
 pub(super) fn copy_user_data_into(dst: &mut PersistedSession, src: &PersistedSession) {
-    dst.liked = src.liked.clone();
-    dst.playlists = src.playlists.clone();
-    dst.listen_later = src.listen_later.clone();
-    dst.ratings = src.ratings.clone();
-    dst.play_counts = src.play_counts.clone();
-    dst.bookmarks = src.bookmarks.clone();
+    apply_user_data(dst, snapshot_user_data(src));
 }
 
 pub(super) fn copy_dir_all(src: &Path, dst: &Path) -> std::io::Result<()> {
+    copy_dir_filtered(src, dst, true)
+}
+
+fn copy_dir_filtered(src: &Path, dst: &Path, is_root: bool) -> std::io::Result<()> {
     fs::create_dir_all(dst)?;
     for entry in fs::read_dir(src)? {
         let entry = entry?;
         let ty = entry.file_type()?;
-        let target = dst.join(entry.file_name());
+        if ty.is_symlink() {
+            continue;
+        }
+        let name = entry.file_name();
+        let name_str = name.to_string_lossy();
+        if name_str.starts_with('.') || (is_root && !is_allowed_pack_top(&name_str, ty.is_dir())) {
+            continue;
+        }
+        let target = dst.join(&name);
         if ty.is_dir() {
-            copy_dir_all(&entry.path(), &target)?;
+            copy_dir_filtered(&entry.path(), &target, false)?;
         } else if ty.is_file() {
             fs::copy(entry.path(), target)?;
         }
     }
     Ok(())
+}
+
+pub(super) fn staged_archive_path(stage: &Path, file_name: &str) -> Result<PathBuf, String> {
+    Path::new(file_name)
+        .file_name()
+        .and_then(|s| s.to_str())
+        .filter(|n| super::gdrive::safe_backup_name(n))
+        .map(|n| stage.join(n))
+        .ok_or_else(|| "Invalid backup file name".to_string())
 }

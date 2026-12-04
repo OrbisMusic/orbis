@@ -105,3 +105,19 @@ fn decade_candidates_use_the_year_index() {
     }
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn missing_tracks_are_excluded_from_radio_orbit_and_lens() {
+    let dir = std::env::temp_dir().join(format!("orbis-db-radio-missing-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let (db, _store, raw) = crate::testing::open(&dir, "orbis.sqlite");
+    db.store(StoreWrite::UserTracks((0..300).map(track).collect())).unwrap();
+    raw.execute("UPDATE tracks SET missing = 1 WHERE id = 't5'", []).unwrap();
+
+    assert!(!db.radio_candidates("t4", 9, 2_048).unwrap().iter().any(|(_, t)| t.id == "t5"));
+    assert!(!db.orbit_candidates("t4", &[], 2_048).unwrap().iter().any(|r| r.0 == "t5"));
+    let lens = db.query_lens(&orbis_types::LensCriteria { online_only: false, ..Default::default() }).unwrap();
+    assert!(!lens.track_ids.iter().any(|id| id == "t5"));
+    assert_eq!(lens.total_tracks, 299);
+    let _ = std::fs::remove_dir_all(&dir);
+}

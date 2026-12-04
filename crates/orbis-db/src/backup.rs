@@ -57,7 +57,11 @@ pub(super) fn exec_restore_from(conn: &mut Connection, src_path: &Path) -> Resul
         backup.run_to_completion(256, Duration::from_millis(5), None)?;
     }
     crate::catalog::ensure_catalog_schema(conn)?;
-    crate::catalog::display::refresh_after(conn, 0, &mut crate::catalog::display::Refreshed::default())?;
+    let mut out = crate::catalog::display::Refreshed::default();
+    let mut at = 0;
+    while let Some(next) = crate::catalog::display::refresh_after(conn, at, &mut out)? {
+        at = next;
+    }
     Ok(())
 }
 

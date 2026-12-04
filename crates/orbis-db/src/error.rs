@@ -15,6 +15,10 @@ pub enum Error {
     /// Evicted from the open listings, never opened, or asked for the other kind of page.
     #[error("listing {0} is not open")]
     ListingClosed(u64),
+    #[error(transparent)]
+    Tag(#[from] lofty::error::LoftyError),
+    #[error("invalid or corrupt DSF header")]
+    InvalidDsf,
 }
 
 pub type Result<T> = std::result::Result<T, Error>;

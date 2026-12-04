@@ -46,6 +46,9 @@ pub(crate) struct Background {
     scan: Option<ScanJob>,
     /// The running missing-file check.
     reconcile: Option<Receiver<ReconcileMsg>>,
+    pub(crate) tag_job: Option<crate::tag_job::TagJob>,
+    pub(crate) next_tag_job_id: u64,
+    pub(crate) recent_tag_writes: std::sync::Arc<std::sync::Mutex<crate::tag_job::RecentTagWrites>>,
 }
 
 impl OrbisCore {
@@ -170,11 +173,10 @@ fn start_scan(db: OrbisDb, roots: Vec<PathBuf>, unchanged_since: u64, skip: Hash
                     return;
                 }
                 let ingested = ingested_by_id(&db, &batch);
-                if db.store(StoreWrite::UserTracks(batch.clone())).is_err() {
+                if db.store(StoreWrite::UserTracks(batch.clone())).is_err() || ingest_into_db(&db, &batch).is_err() {
                     saved = false;
                     return;
                 }
-                ingest_into_db(&db, &batch);
                 let _ = tx.send(ScanMsg::Batch(batch, ingested));
             });
         }

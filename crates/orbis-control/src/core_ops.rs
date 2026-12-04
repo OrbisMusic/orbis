@@ -43,8 +43,10 @@ impl OrbisCore {
     /// `initial`: the start's library, ingested only into an empty catalog.
     pub(crate) fn bootstrap_graph_and_analysis(&mut self, initial: &[Track]) {
         let pending = tracks_needing_ingest(&self.db, initial);
-        if !pending.is_empty() {
-            ingest_into_db(&self.db, &pending);
+        if !pending.is_empty()
+            && let Err(e) = ingest_into_db(&self.db, &pending)
+        {
+            eprintln!("orbis: startup ingest failed: {e}");
         }
         let _ = self.search.sync_from_db(&self.db);
         self.analyzer.start_backfill();
@@ -82,7 +84,9 @@ impl OrbisCore {
         if !fresh.is_empty() || !retagged.is_empty() {
             if persist {
                 let all: Vec<Track> = fresh.iter().chain(&retagged).cloned().collect();
-                ingest_into_db(&self.db, &all);
+                if let Err(e) = ingest_into_db(&self.db, &all) {
+                    return OrbisResponse::Error { code: "ingest_failed".into(), message: e.to_string() };
+                }
                 let _ = self.search.sync_from_db(&self.db);
             }
             self.forget_cached_tracks();
@@ -192,12 +196,13 @@ pub(crate) fn ingested_by_id(db: &OrbisDb, tracks: &[Track]) -> HashMap<String, 
 }
 
 /// Writes the tracks' graph rows (fingerprint, credits, works) and search docs through the writer.
-pub(crate) fn ingest_into_db(db: &OrbisDb, tracks: &[Track]) {
+pub(crate) fn ingest_into_db(db: &OrbisDb, tracks: &[Track]) -> crate::Result<()> {
     let (items, works) = build_ingest_batch(tracks);
-    let _ = db.ingest_batch(items);
+    db.ingest_batch(items)?;
     for (w, mvs) in works {
-        let _ = db.save_work(w, mvs);
+        db.save_work(w, mvs)?;
     }
+    Ok(())
 }
 
 fn build_ingest_batch(tracks: &[Track]) -> (Vec<IngestTrack>, Vec<(Work, Vec<Movement>)>) {

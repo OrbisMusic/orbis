@@ -15,7 +15,7 @@ pub const CPU_WINDOW: Duration = Duration::from_secs(1);
 
 /// Why a new VM may not be mounted right now, if so.
 pub(crate) fn mount_refusal(mounts: &BTreeMap<String, MountedMod>) -> Option<String> {
-    let vms = || mounts.values().filter_map(|e| e.vm.as_ref());
+    let vms = || mounts.values().filter_map(|e| e.vm.as_ref()).filter(|vm| !vm.is_tripped());
     if vms().count() >= MAX_LIVE_VMS {
         return Some(format!("too many mods (at most {MAX_LIVE_VMS} run at once)"));
     }

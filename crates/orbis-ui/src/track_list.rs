@@ -175,7 +175,7 @@ pub fn render_track_row_with(
                 hover_right,
                 move |this| {
                     if let Some(s) = slot {
-                        this.jump_to_queue_slot(s);
+                        this.jump_to_queue_row(s, tid_play.clone());
                     } else if this.current_track().is_some_and(|c| c.id == tid_play) {
                         this.toggle_play();
                     } else {

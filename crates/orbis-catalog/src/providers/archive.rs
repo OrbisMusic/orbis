@@ -1,11 +1,13 @@
 //! Internet Archive (`archive.org`) open-licensed audio & lossless FLAC release search provider.
 
 use crate::Result;
-use crate::security::encode_url_path;
+use crate::security::{encode_url_path, read_body_bounded};
 use crate::types::{AudioFormat, OnlineItem, OnlineLicense, OnlineSource};
 use reqwest::Client;
 use serde::Deserialize;
 use std::time::Duration;
+
+const MAX_SEARCH_JSON_BYTES: usize = 8 * 1024 * 1024;
 
 pub use super::archive_meta::{fetch_release_tracks, parse_release_metadata};
 
@@ -68,7 +70,8 @@ pub async fn search(client: &Client, query: &str, lossless_only: bool, limit: us
         .send()
         .await?
         .error_for_status()?;
-    let body = resp.text().await?;
+    let bytes = read_body_bounded(resp, MAX_SEARCH_JSON_BYTES).await?;
+    let body = String::from_utf8_lossy(&bytes);
     parse_search_json(&body, lossless_only)
 }
 

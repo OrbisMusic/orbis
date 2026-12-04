@@ -9,7 +9,10 @@ pub mod s3;
 mod s3_sig;
 
 use crate::CoreHandle;
-use helpers::{apply_user_data, collect_pack_files, copy_dir_all, copy_user_data_into, enforce_retention, snapshot_user_data, strip_user_data_from_settings};
+use helpers::{
+    apply_user_data, collect_pack_files, copy_dir_all, copy_user_data_into, enforce_retention, snapshot_user_data, staged_archive_path,
+    strip_user_data_from_settings,
+};
 use orbis_types::{
     BackupConfig, BackupLocation, BackupManifest, BackupScope, BackupVersionEntry, PersistedSession, StoreWrite, UserDataSnapshot, default_backup_dir,
 };
@@ -32,6 +35,18 @@ pub fn resolved_dir(cfg: &BackupConfig) -> PathBuf {
 
 /// Creates a `.orbisbackup` archive for the selected `scope`, saves it locally, and trims old versions.
 pub fn create_backup(core: &CoreHandle, cfg: &BackupConfig, session: &PersistedSession, packs_dir: &Path, note: &str) -> Result<BackupVersionEntry, String> {
+    let entry = create_backup_unpruned(core, cfg, session, packs_dir, note)?;
+    enforce_retention(&resolved_dir(cfg), cfg.retention.max(1));
+    Ok(entry)
+}
+
+fn create_backup_unpruned(
+    core: &CoreHandle,
+    cfg: &BackupConfig,
+    session: &PersistedSession,
+    packs_dir: &Path,
+    note: &str,
+) -> Result<BackupVersionEntry, String> {
     if !cfg.scope.any() {
         return Err("Select at least one backup category".into());
     }
@@ -45,9 +60,7 @@ pub fn create_backup(core: &CoreHandle, cfg: &BackupConfig, session: &PersistedS
     fs::create_dir_all(&stage).map_err(|e| format!("stage dir: {e}"))?;
     let res = build_staged_archive(db, (&dir, &stage), cfg.scope, session, packs_dir, now, note);
     let _ = fs::remove_dir_all(&stage);
-    let entry = res?;
-    enforce_retention(&dir, cfg.retention.max(1));
-    Ok(entry)
+    res
 }
 
 fn build_staged_archive(
@@ -139,7 +152,7 @@ pub fn restore_backup(
     packs_dir: &Path,
 ) -> Result<RestoreOutcome, String> {
     let db = core.writer().ok_or_else(|| "Restore requires a local database".to_string())?;
-    let auto_snapshot = create_backup(core, cfg, current, packs_dir, "pre-restore").ok();
+    let auto_snapshot = Some(create_backup_unpruned(core, cfg, current, packs_dir, "pre-restore").map_err(|e| format!("Safety snapshot failed: {e}"))?);
     let dir = resolved_dir(cfg);
     let stage = dir.join(format!(".restore-{}", std::process::id()));
     let _ = fs::remove_dir_all(&stage);
@@ -148,13 +161,13 @@ pub fn restore_backup(
     let local_archive = match entry.location {
         BackupLocation::Local => entry.local_path.clone().ok_or_else(|| "Missing local path".to_string())?,
         BackupLocation::GoogleDrive => {
-            let p = stage.join(&entry.file_name);
+            let p = staged_archive_path(&stage, &entry.file_name)?;
             let id = entry.remote_id.as_deref().ok_or_else(|| "Missing Drive file id".to_string())?;
             gdrive::download(cfg, id, &p)?;
             p
         }
         BackupLocation::S3 => {
-            let p = stage.join(&entry.file_name);
+            let p = staged_archive_path(&stage, &entry.file_name)?;
             let key = entry.remote_id.as_deref().ok_or_else(|| "Missing S3 key".to_string())?;
             s3::download(cfg, key, &p)?;
             p
@@ -163,6 +176,11 @@ pub fn restore_backup(
 
     let res = apply_extracted_restore(db, &local_archive, &stage, scope, current, packs_dir, auto_snapshot);
     let _ = fs::remove_dir_all(&stage);
+    if let Ok(ref out) = res
+        && out.restored_catalog
+    {
+        let _ = core.post(orbis_types::OrbisCommand::ReindexSearch);
+    }
     res
 }
 

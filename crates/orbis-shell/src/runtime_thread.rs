@@ -140,8 +140,10 @@ impl ShellLoop {
             for req in first.into_iter().chain(requests.try_iter()) {
                 self.handle(rt, req, &mut actions);
             }
-            actions.extend(rt.tick_timers(Instant::now()));
-            actions.extend(rt.poll_async());
+            if self.cpu.retry_at(Instant::now()).is_none() {
+                actions.extend(rt.tick_timers(Instant::now()));
+                actions.extend(rt.poll_async());
+            }
             actions.extend(rt.drain_actions());
             if self.last_heap_check.is_none_or(|t| t.elapsed() >= HEAP_CHECK_INTERVAL) {
                 self.last_heap_check = Some(Instant::now());
@@ -166,10 +168,14 @@ impl ShellLoop {
     }
 
     /// How long to sleep: until the earliest timer deadline, deferred render or async poll; `None` blocks for a message.
+    /// While throttled (`render_at` is `Some`), never wake earlier than `render_at` for overdue timers or async polls.
     fn wait(&self, rt: &ShellRuntime) -> Option<Duration> {
         let now = Instant::now();
+        if let Some(until) = self.render_at {
+            return Some(until.saturating_duration_since(now));
+        }
         let poll = rt.has_pending_async().then(|| now + ASYNC_POLL_INTERVAL);
-        [rt.next_timer_deadline(), self.render_at, poll].into_iter().flatten().min().map(|at| at.saturating_duration_since(now))
+        [rt.next_timer_deadline(), poll].into_iter().flatten().min().map(|at| at.saturating_duration_since(now))
     }
 
     fn handle(&mut self, rt: &mut ShellRuntime, req: ShellRequest, actions: &mut Vec<ModActionRequest>) {

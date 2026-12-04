@@ -136,7 +136,7 @@ pub(crate) fn render_right(app: &OrbisApp, cur: &Track, p: Palette, cx: &mut Con
                     el.child(toggle("btn-player-spectrogram", "activity", t(loc, "tip.spectrogram"), spectro_on, p).on_click(cx.listener(
                         move |this, _, _, cx| {
                             this.open_spectrogram(&cur_id);
-                            this.invalidate_each([Dirty::Layer(LayerKind::VizOverlay), Dirty::player_right()], cx);
+                            this.invalidate_each([Dirty::Layer(LayerKind::Drawers), Dirty::player_right()], cx);
                         },
                     )))
                 }),

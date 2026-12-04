@@ -17,6 +17,14 @@ pub fn disconnect() -> Result<(), String> {
     keychain::delete_secret(GDRIVE_TOKEN_KEY)
 }
 
+pub(super) fn safe_backup_name(name: &str) -> bool {
+    !name.is_empty()
+        && !name.contains('/')
+        && !name.contains('\\')
+        && !name.contains("..")
+        && Path::new(name).file_name().and_then(|s| s.to_str()) == Some(name)
+}
+
 pub(super) fn list_backups(cfg: &BackupConfig) -> Result<Vec<BackupVersionEntry>, String> {
     let token = valid_access_token(&cfg.gdrive_client_id)?;
     let mut url = url::Url::parse("https://www.googleapis.com/drive/v3/files").map_err(|e| e.to_string())?;
@@ -27,6 +35,9 @@ pub(super) fn list_backups(cfg: &BackupConfig) -> Result<Vec<BackupVersionEntry>
     for f in files {
         let Some(id) = f.get("id").and_then(|v| v.as_str()).map(str::to_owned) else { continue };
         let Some(name) = f.get("name").and_then(|v| v.as_str()).map(str::to_owned) else { continue };
+        if !safe_backup_name(&name) {
+            continue;
+        }
         let size = f.get("size").and_then(|v| v.as_str()).and_then(|s| s.parse().ok()).unwrap_or(0);
         let created_unix = name.strip_prefix("orbis-").and_then(|s| s.split('-').next()).and_then(|n| n.parse().ok()).unwrap_or(0);
         out.push(BackupVersionEntry {
@@ -141,4 +152,19 @@ fn http_json(method: &str, url: &str, token: &str, body: Option<String>) -> Resu
         }
         if bytes.is_empty() { Ok(serde_json::json!({})) } else { serde_json::from_slice(&bytes).map_err(|e| e.to_string()) }
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::safe_backup_name;
+
+    #[test]
+    fn safe_backup_name_rejects_traversal() {
+        assert!(safe_backup_name("orbis-123-0-manual.orbisbackup"));
+        assert!(!safe_backup_name(""));
+        assert!(!safe_backup_name("../../../Library/LaunchAgents/x.orbisbackup.plist"));
+        assert!(!safe_backup_name("a/b.orbisbackup"));
+        assert!(!safe_backup_name("a\\b.orbisbackup"));
+        assert!(!safe_backup_name("..orbisbackup"));
+    }
 }

@@ -21,8 +21,6 @@ impl WorkerState {
                 self.crossfade.reset();
                 self.direct_hal = None;
                 self.eof_pending = false;
-                tel.hal_direct_active.store(false, Ordering::Release);
-                tel.sdm_active.store(false, Ordering::Release);
                 tel.clipped_samples.store(0, Ordering::Relaxed);
                 tel.peak_l_bits.store(0, Ordering::Relaxed);
                 tel.peak_r_bits.store(0, Ordering::Relaxed);
@@ -103,6 +101,13 @@ impl WorkerState {
                 self.preloaded_duration = if duration_secs.is_finite() { duration_secs.max(0.0) } else { 0.0 };
                 self.preloaded_same_album = same_album;
             }
+            AudioCmd::ClearPreload => {
+                self.preloaded = None;
+                self.pending_preload = None;
+                self.preloaded_duration = 0.0;
+                self.preloaded_same_album = false;
+                self.crossfade.reset();
+            }
             AudioCmd::SetPlaying(play) => {
                 let eff = play && self.active.is_some();
                 tel.playing.store(eff, Ordering::Relaxed);
@@ -136,7 +141,7 @@ impl WorkerState {
             AudioCmd::UpdateDsp { cfg, linear_vol, loudness_db, vol_mode, vol_pct } => {
                 // A new preamp invalidates the old clip count, so the CLIP badge clears once the fix lands.
                 let preamp_changed = self.dsp_cfg.preamp_db != cfg.preamp_db;
-                (self.dsp_cfg, self.vol_mode, self.vol_pct) = (cfg.clone(), vol_mode, vol_pct);
+                (self.dsp_cfg, self.vol_mode, self.vol_pct, self.linear_vol) = (cfg.clone(), vol_mode, vol_pct, linear_vol);
                 if let Some(ref dec) = self.active
                     && dec.is_dsd
                     && self.resolve_mode(true, dec.src_rate) != StreamMode::BitPerfectDoP

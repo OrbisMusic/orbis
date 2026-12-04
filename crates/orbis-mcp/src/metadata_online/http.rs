@@ -92,16 +92,19 @@ fn image_ext(bytes: &[u8]) -> Option<&'static str> {
 /// Downloads a JPEG/PNG into `dir` (content-addressed, so re-runs reuse the file). Returns the saved path.
 pub async fn download_image(url: &str, dir: &Path) -> Option<PathBuf> {
     let bytes = get_bytes(reqwest::Url::parse(url).ok()?, MAX_IMAGE_BYTES).await?;
-    save_content_addressed(&bytes, image_ext(&bytes)?, dir)
+    let ext = image_ext(&bytes)?;
+    let dir = dir.to_path_buf();
+    tokio::task::spawn_blocking(move || save_content_addressed(&bytes, ext, &dir)).await.ok().flatten()
 }
 
 pub(super) fn save_content_addressed(bytes: &[u8], ext: &str, dir: &Path) -> Option<PathBuf> {
+    static PART_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     std::fs::create_dir_all(dir).ok()?;
     let hash = blake3::hash(bytes).to_hex();
     let path = dir.join(format!("{hash}.{ext}"));
     if !path.exists() {
-        // Temp named by content: concurrent writers of the same hash write identical bytes.
-        let tmp = dir.join(format!(".{hash}.{}.part", std::process::id()));
+        let seq = PART_SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let tmp = dir.join(format!(".{hash}.{}.{seq}.part", std::process::id()));
         std::fs::write(&tmp, bytes).ok()?;
         std::fs::rename(&tmp, &path).ok()?;
     }

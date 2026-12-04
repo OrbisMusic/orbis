@@ -95,6 +95,8 @@ impl ModVmInstance {
         self.bridge.borrow_mut().cancel_all_background_work();
         let name = self.bridge.borrow().manifest.name.clone();
         self.last_tree = UiNodeSpec::error_card(format!("Mod Error ({name})"), msg);
+        self.view = None;
+        self.ctx = None;
         self.rt.run_gc();
     }
 }

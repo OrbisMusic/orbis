@@ -30,7 +30,7 @@ pub(crate) fn read_regular_text_blocking(path: &Path) -> Result<String, CapError
     #[cfg(unix)]
     {
         use std::os::unix::fs::OpenOptionsExt;
-        opts.custom_flags(libc::O_NONBLOCK);
+        opts.custom_flags(libc::O_NONBLOCK | libc::O_NOFOLLOW);
     }
     let file = opts.open(path).map_err(|e| CapError::IoError(e.to_string()))?;
     let fd_meta = file.metadata().map_err(|e| CapError::IoError(e.to_string()))?;
@@ -50,6 +50,9 @@ pub(crate) fn read_regular_text_blocking(path: &Path) -> Result<String, CapError
 }
 
 pub(crate) fn write_regular_text_blocking(path: &Path, content: &str) -> Result<(), CapError> {
+    if content.len() > MAX_TEXT_FILE_BYTES {
+        return Err(CapError::FileTooLarge);
+    }
     match fs::symlink_metadata(path) {
         Ok(meta) if !meta.is_file() => return Err(CapError::NotRegularFile),
         Ok(_) => {}
@@ -68,7 +71,7 @@ pub(crate) async fn run_fetch_with_redirects(
     let timeout = clamped_timeout(opts.timeout_ms);
     let mut method = parse_method(opts.method.as_deref())?;
     let mut current_url = reqwest::Url::parse(&initial_url).map_err(|_| CapError::DomainNotAllowed)?;
-    let headers = opts.headers;
+    let mut headers = opts.headers;
     let mut body = opts.body;
 
     tokio::time::timeout(timeout, async move {
@@ -92,9 +95,15 @@ pub(crate) async fn run_fetch_with_redirects(
                 let loc_str = loc.to_str().map_err(|_| CapError::DomainNotAllowed)?;
                 let next_url = current_url.join(loc_str).map_err(|_| CapError::DomainNotAllowed)?;
                 check_net_allowlist(next_url.as_str(), &allowlist)?;
+                if current_url.origin() != next_url.origin() {
+                    headers.retain(|k, _| {
+                        !k.eq_ignore_ascii_case("authorization") && !k.eq_ignore_ascii_case("proxy-authorization") && !k.eq_ignore_ascii_case("cookie")
+                    });
+                }
                 if status.as_u16() == 303 || (matches!(status.as_u16(), 301 | 302) && method == Method::POST) {
                     method = Method::GET;
                     body = None;
+                    headers.retain(|k, _| !k.eq_ignore_ascii_case("content-length") && !k.eq_ignore_ascii_case("content-type"));
                 }
                 current_url = next_url;
                 continue;

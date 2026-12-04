@@ -7,12 +7,15 @@ use crate::spec::{UiNodeKind, UiNodeSpec};
 use crate::vm_instance::ModVmInstance;
 use orbis_deck::{OrbisHome, SharedStore, UserSettings, load_mod_manifest, valid_slug};
 use serde_json::Value;
+use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
+use std::rc::Rc;
 
 pub(crate) struct MountEnv<'a> {
     pub home: &'a OrbisHome,
     pub io: Option<&'a AsyncIoBackend>,
     pub settings: &'a UserSettings,
+    pub shared_store: Option<&'a Rc<RefCell<SharedStore>>>,
 }
 
 pub(crate) struct MountedMod {
@@ -125,6 +128,7 @@ fn mount_fresh_vm(env: &MountEnv<'_>, mod_name: &str, props: &Value, snap: &Orbi
         io: env.io.cloned(),
         settings: env.settings.clone(),
         shipped_verified: is_shipped_mod_verified(env.home, mod_name),
+        shared_store: env.shared_store.cloned(),
     };
     let mut vm = ModVmInstance::mount_with_services(&mod_dir, manifest, props.clone(), false, snap, services).map_err(|e| e.to_string())?;
     if vm.is_tripped() {
@@ -179,8 +183,9 @@ pub(crate) fn record_runtime_trip(home: &OrbisHome, entry: &mut MountedMod, was_
     }
 }
 
-pub(crate) fn apply_shared_actions(shared_store: Option<&mut SharedStore>, actions: &[ModActionRequest]) {
+pub(crate) fn apply_shared_actions(shared_store: Option<&Rc<RefCell<SharedStore>>>, actions: &[ModActionRequest]) {
     if let Some(store) = shared_store {
+        let mut store = store.borrow_mut();
         for act in actions {
             if let ModActionRequest::SetShared { key, value } = act {
                 // In memory only (over-cap values are dropped); ShellRuntime flushes once per tick.
@@ -190,7 +195,7 @@ pub(crate) fn apply_shared_actions(shared_store: Option<&mut SharedStore>, actio
     }
 }
 
-pub(crate) fn persist_shared_actions(shared_store: Option<&mut SharedStore>, actions: Vec<ModActionRequest>) -> Vec<ModActionRequest> {
+pub(crate) fn persist_shared_actions(shared_store: Option<&Rc<RefCell<SharedStore>>>, actions: Vec<ModActionRequest>) -> Vec<ModActionRequest> {
     apply_shared_actions(shared_store, &actions);
     actions
 }

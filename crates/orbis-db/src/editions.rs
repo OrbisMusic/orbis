@@ -36,7 +36,7 @@ fn format_label(track: &Track) -> String {
 pub(crate) fn edition_rows_sql(one: bool) -> String {
     format!(
         "SELECT id, album, artist, cluster_key, edition_label, format, sample_rate, bit_depth, is_dsd, lra, dr_score, lufs, true_peak_dbtp \
-         FROM tracks WHERE curation_state != 'hidden'{} ORDER BY cluster_key, sample_rate DESC, id",
+         FROM tracks WHERE curation_state != 'hidden' AND missing = 0{} ORDER BY cluster_key, sample_rate DESC, id",
         if one { " AND cluster_key = ?1" } else { "" }
     )
 }
@@ -126,16 +126,23 @@ pub fn list_album_editions(conn: &Connection, cluster_key: Option<&str>) -> crat
             ed
         })
         .collect();
-    // Ensure each cluster has at least one preferred edition (highest sample rate fallback).
-    let mut seen_pref = std::collections::HashSet::new();
-    for ed in &out {
+    // Ensure each cluster has a preferred edition (fallback: highest DSD/sample-rate/bit-depth).
+    let mut best_for_cluster = BTreeMap::<String, (usize, (bool, u32, u8))>::new();
+    let mut has_pref = std::collections::HashSet::new();
+    for (idx, ed) in out.iter().enumerate() {
         if ed.preferred {
-            seen_pref.insert(ed.cluster_key.clone());
+            has_pref.insert(ed.cluster_key.clone());
+        } else {
+            let quality = (ed.is_dsd, ed.sample_rate, ed.bit_depth);
+            let slot = best_for_cluster.entry(ed.cluster_key.clone()).or_insert((idx, quality));
+            if quality > slot.1 {
+                *slot = (idx, quality);
+            }
         }
     }
-    for ed in &mut out {
-        if seen_pref.insert(ed.cluster_key.clone()) {
-            ed.preferred = true;
+    for (ck, (idx, _)) in best_for_cluster {
+        if !has_pref.contains(&ck) {
+            out[idx].preferred = true;
         }
     }
     Ok(out)

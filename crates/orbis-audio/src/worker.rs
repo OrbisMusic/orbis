@@ -22,6 +22,7 @@ struct WorkerState {
     dsp_cfg: DspConfig,
     vol_mode: VolumeMode,
     vol_pct: u8,
+    linear_vol: f64,
     hal: Arc<RwLock<MacAudioHal>>,
     direct_hal: Option<DirectHalChannel>,
     active: Option<DecodedStream>,
@@ -49,7 +50,7 @@ type IrLoad = (PathBuf, u32, Option<(Vec<f64>, Vec<f64>)>);
 
 impl WorkerState {
     fn resolve_mode(&self, is_dsd: bool, src_rate: u32) -> StreamMode {
-        let muted = self.vol_pct == 0 && self.vol_mode == VolumeMode::Dsp64Bit;
+        let muted = self.linear_vol <= 0.0 || (self.vol_pct == 0 && self.vol_mode == VolumeMode::Dsp64Bit);
         let mode = self.dsp_cfg.resolve_stream_mode_checked(is_dsd, self.vol_mode, self.vol_pct, muted, self.dsp.has_impulse_response() || self.au.is_active());
         // No user-confirmed DoP DAC (or no hog): DSD goes through the DSD -> PCM conversion path instead.
         let dop_ok = crate::rate_plan::dop_carrier_fits(src_rate) && self.hal.read().is_ok_and(|h| h.dop_allowed());

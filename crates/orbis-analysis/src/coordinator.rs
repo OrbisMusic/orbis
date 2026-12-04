@@ -89,36 +89,46 @@ fn sleep_interruptible(total: Duration, stop: &AtomicBool) {
     }
 }
 
-fn next_job(rx: &Receiver<Job>, db: &OrbisDb, cursor: &mut Option<i64>, buf: &mut VecDeque<(String, PathBuf)>) -> Option<(String, PathBuf)> {
+fn start_backfill_cursor(db: &OrbisDb, cursor: &mut Option<(i64, i64)>) {
+    if cursor.is_none()
+        && let Ok(max) = db.max_track_rowid()
+        && max > 0
+    {
+        *cursor = Some((0, max));
+    }
+}
+
+fn next_job(rx: &Receiver<Job>, db: &OrbisDb, cursor: &mut Option<(i64, i64)>, buf: &mut VecDeque<(String, PathBuf)>) -> Option<(String, PathBuf)> {
     loop {
         match rx.try_recv() {
             Ok(Job::Track(id, path)) => return Some((id, path)),
-            Ok(Job::Backfill) => {
-                if cursor.is_none() {
-                    *cursor = Some(0);
-                }
-            }
+            Ok(Job::Backfill) => start_backfill_cursor(db, cursor),
             Err(_) => {
                 if let Some(item) = buf.pop_front() {
                     return Some(item);
                 }
-                if let Some(after) = *cursor {
-                    match db.pending_analysis_after(crate::EMBEDDING_DIM, after, BACKFILL_BATCH) {
-                        Ok(rows) if !rows.is_empty() => {
-                            *cursor = rows.last().map(|(r, ..)| *r);
-                            buf.extend(rows.into_iter().map(|(_, id, path)| (id, path)));
-                            continue;
+                if let Some((after, max)) = *cursor {
+                    if after >= max {
+                        *cursor = None;
+                    } else {
+                        match db.pending_analysis_after(crate::EMBEDDING_DIM, after, BACKFILL_BATCH) {
+                            Ok(rows) if !rows.is_empty() => {
+                                *cursor = rows.last().map(|(r, ..)| (*r, max));
+                                buf.extend(rows.into_iter().map(|(_, id, path)| (id, path)));
+                                continue;
+                            }
+                            Ok(_) => {
+                                let next_after = after.saturating_add(orbis_db::ANALYSIS_WINDOW);
+                                *cursor = (next_after < max).then_some((next_after, max));
+                                continue;
+                            }
+                            Err(_) => *cursor = None,
                         }
-                        _ => *cursor = None,
                     }
                 }
                 match rx.recv() {
                     Ok(Job::Track(id, path)) => return Some((id, path)),
-                    Ok(Job::Backfill) => {
-                        if cursor.is_none() {
-                            *cursor = Some(0);
-                        }
-                    }
+                    Ok(Job::Backfill) => start_backfill_cursor(db, cursor),
                     Err(_) => return None,
                 }
             }

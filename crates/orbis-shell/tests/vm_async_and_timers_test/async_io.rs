@@ -70,7 +70,7 @@ export default class IoMod extends View {
     };
     let grant = CapabilityGrant { digest: manifest.capability_digest(), granted: true };
     let settings = UserSettings { capability_grants: BTreeMap::from([("io-mod".into(), grant)]), ..Default::default() };
-    let svc = ModVmServices { home: Some(home), io: Some(io), settings, shipped_verified: false };
+    let svc = ModVmServices { home: Some(home), io: Some(io), settings, shipped_verified: false, shared_store: None };
     let snap = OrbisHostSnapshot::default();
     let props = json!({ "url": format!("http://{addr}/data"), "file": note_path });
 

@@ -46,7 +46,7 @@ impl OrbisApp {
     /// next one, so the move is as continuous as the word fill. Big jumps (seek, opening) glide in instead.
     /// Returns `true` while it moves, so frames keep coming at display rate.
     pub(crate) fn step_karaoke_glide(&mut self, now: Instant) -> bool {
-        if !self.karaoke_open {
+        if !self.karaoke_open || self.mini_player.active || self.wizard.active {
             self.karaoke_glide_at = None;
             self.karaoke_manual_until = None;
             self.karaoke_hovered = false;

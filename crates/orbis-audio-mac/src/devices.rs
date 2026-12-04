@@ -92,16 +92,26 @@ pub(crate) mod ffi {
         read_prop_vec::<AudioObjectID>(dev_id, &a).unwrap_or_default()
     }
 
+    pub fn is_supported_integer_asbd(asbd: &AudioStreamBasicDescription) -> bool {
+        let fl = asbd.format_flags;
+        if asbd.format_id != K_AUDIO_FORMAT_LINEAR_PCM
+            || (fl & K_AUDIO_FORMAT_FLAG_IS_BIG_ENDIAN) != 0
+            || (fl & K_AUDIO_FORMAT_FLAG_IS_SIGNED_INTEGER) == 0
+            || (fl & K_AUDIO_FORMAT_FLAG_IS_NON_MIXABLE) == 0
+        {
+            return false;
+        }
+        let expected_ch = if (fl & K_AUDIO_FORMAT_FLAG_IS_NON_INTERLEAVED) != 0 { 1 } else { asbd.channels_per_frame.max(1) };
+        (asbd.bits_per_channel == 24 && asbd.bytes_per_frame == expected_ch * 3) || (asbd.bits_per_channel == 32 && asbd.bytes_per_frame == expected_ch * 4)
+    }
+
     pub fn probe_integer_stream(streams: &[AudioObjectID]) -> bool {
         let a = addr(K_AUDIO_STREAM_PROP_AVAIL_PHYS_FORMATS, K_AUDIO_OBJECT_PROPERTY_SCOPE_GLOBAL);
         for &sid in streams {
             let Some(descs) = read_prop_vec::<AudioStreamRangedDescription>(sid, &a) else {
                 continue;
             };
-            if descs.iter().any(|d| {
-                let fl = d.format.format_flags;
-                (fl & K_AUDIO_FORMAT_FLAG_IS_SIGNED_INTEGER) != 0 && (fl & K_AUDIO_FORMAT_FLAG_IS_NON_MIXABLE) != 0
-            }) {
+            if descs.iter().any(|d| is_supported_integer_asbd(&d.format)) {
                 return true;
             }
         }
@@ -113,7 +123,7 @@ pub(crate) mod ffi {
         let Some(ranges) = read_prop_vec::<AudioValueRange>(dev_id, &a) else {
             return vec![44_100, 48_000];
         };
-        let std_rates = [44_100_u32, 48_000, 88_200, 96_000, 176_400, 192_000, 352_800, 384_000];
+        let std_rates = [44_100_u32, 48_000, 88_200, 96_000, 176_400, 192_000, 352_800, 384_000, 705_600, 768_000];
         let mut out: Vec<u32> =
             std_rates.into_iter().filter(|&r| ranges.iter().any(|rg| f64::from(r) >= rg.min - 1.0 && f64::from(r) <= rg.max + 1.0)).collect();
         if out.is_empty() {
@@ -218,30 +228,5 @@ pub fn default_output_target() -> AudioTargetInfo {
 }
 
 #[cfg(test)]
-mod pick_tests {
-    use super::pick_by_uid;
-    use orbis_types::AudioTargetInfo;
-
-    #[test]
-    fn selecting_by_uid_picks_the_right_one_of_two_same_name_devices() {
-        let dev = |id: &str, uid: &str| AudioTargetInfo { id: id.into(), uid: uid.into(), name: "USB Audio DAC".into(), ..Default::default() };
-        let list = || vec![dev("40", "dac-a"), dev("41", "dac-b")];
-        assert_eq!(pick_by_uid(list(), "dac-b").map(|d| d.id).as_deref(), Some("41"));
-        assert_eq!(pick_by_uid(list(), "dac-a").map(|d| d.id).as_deref(), Some("40"));
-        // Never by name, and never a device without a UID.
-        assert!(pick_by_uid(list(), "USB Audio DAC").is_none());
-        assert!(pick_by_uid(vec![dev("42", "")], "").is_none());
-    }
-}
-
-#[cfg(all(test, target_os = "macos"))]
-mod tests {
-    #[test]
-    #[ignore = "reads the real CoreAudio device list"]
-    fn every_output_device_has_a_distinct_uid() {
-        let devices = super::list_output_devices();
-        let uids: std::collections::HashSet<&str> = devices.iter().map(|d| d.uid.as_str()).collect();
-        assert!(devices.iter().all(|d| !d.uid.is_empty()), "{devices:?}");
-        assert_eq!(uids.len(), devices.len());
-    }
-}
+#[path = "devices_tests.rs"]
+mod devices_tests;

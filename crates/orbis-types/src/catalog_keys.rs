@@ -1,4 +1,5 @@
 use crate::Track;
+use serde::{Deserialize, Serialize};
 
 fn is_placeholder_genre(raw: &str) -> bool {
     let low = raw.trim().to_lowercase();
@@ -131,7 +132,7 @@ pub fn norm_key(s: &str) -> String {
 }
 
 /// An album or artist whose key changed because of an in-app rename, with its new display names.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct KeyMove {
     pub old: String,
     pub new: String,
@@ -140,7 +141,7 @@ pub struct KeyMove {
 }
 
 /// Keys the online overlay moved while the writer recomputed display columns (a placeholder album can split).
-#[derive(Debug, Default)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Renames {
     pub albums: std::collections::HashSet<KeyMove>,
     pub artists: std::collections::HashSet<KeyMove>,

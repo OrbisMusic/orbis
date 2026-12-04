@@ -32,18 +32,24 @@ extern "C" fn render_input(
     frames: u32,
     data: *mut StereoBufferList,
 ) -> OSStatus {
+    if ref_con.is_null() || data.is_null() {
+        return -50;
+    }
     // SAFETY: `ref_con` is the worker-owned `RenderIo` set in `configure`; the AU calls this
     // synchronously from inside `AudioUnitRender` on that same worker thread.
     let (io, list) = unsafe { (&mut *ref_con.cast::<RenderIo>(), &mut *data) };
     let n = (frames as usize).min(io.frames);
-    for (ch, buf) in list.buffers.iter_mut().take(list.count.min(2) as usize).enumerate() {
+    let ch_count = (list.count as usize).min(2);
+    for (ch, buf) in list.buffers.iter_mut().take(ch_count).enumerate() {
         if buf.data.is_null() {
             buf.data = io.input[ch].as_mut_ptr().cast();
+            buf.bytes = (n * 4) as u32;
         } else {
-            // SAFETY: the AU supplied a buffer of at least `frames` f32 samples.
-            unsafe { std::ptr::copy_nonoverlapping(io.input[ch].as_ptr(), buf.data.cast::<f32>(), n) };
+            let cap = (buf.bytes as usize / std::mem::size_of::<f32>()).min(n);
+            // SAFETY: `buf.data` has at least `cap` writable `f32` samples per `buf.bytes`.
+            unsafe { std::ptr::copy_nonoverlapping(io.input[ch].as_ptr(), buf.data.cast::<f32>(), cap) };
+            buf.bytes = (cap * 4) as u32;
         }
-        buf.bytes = (n * 4) as u32;
     }
     0
 }
@@ -59,6 +65,7 @@ impl AuRender {
 
     /// (Re)initialises the plugin for stereo f32 at `rate`. Errors name the failing step.
     pub fn configure(&mut self, rate: u32) -> Result<()> {
+        self.rate = 0;
         let u = self.inst.unit;
         let asbd = Asbd {
             rate: f64::from(rate),
@@ -122,11 +129,14 @@ impl AuRender {
             r[..n].copy_from_slice(&self.io.input[1][..n]);
             return false;
         }
+        let ch_count = (list.count as usize).min(2);
         // A plugin may hand back its own buffers instead of filling ours.
-        for (buf, dst) in list.buffers.iter().zip([l.as_mut_ptr(), r.as_mut_ptr()]) {
-            if !buf.data.is_null() && buf.data.cast::<f32>() != dst {
-                // SAFETY: the AU returned `n` valid samples in its own buffer.
-                unsafe { std::ptr::copy_nonoverlapping(buf.data.cast::<f32>(), dst, n) };
+        for (buf, dst) in list.buffers.iter().take(ch_count).zip([l, r]) {
+            if !buf.data.is_null() && buf.data.cast::<f32>() != dst.as_mut_ptr() {
+                let avail = (buf.bytes as usize / std::mem::size_of::<f32>()).min(n);
+                // SAFETY: the AU returned `avail` valid samples in its own buffer.
+                unsafe { std::ptr::copy_nonoverlapping(buf.data.cast::<f32>(), dst.as_mut_ptr(), avail) };
+                dst[avail..n].fill(0.0);
             }
         }
         true
@@ -139,5 +149,30 @@ impl AuRender {
             let _ = AudioUnitReset(self.inst.unit, SCOPE_GLOBAL, 0);
         }
         self.sample_time = 0.0;
+    }
+}
+
+impl Drop for AuRender {
+    fn drop(&mut self) {
+        #[repr(C)]
+        struct NullCallback {
+            proc_: *const c_void,
+            ref_con: *const c_void,
+        }
+        let null_cb = NullCallback { proc_: std::ptr::null(), ref_con: std::ptr::null() };
+        // SAFETY: clears the render callback while `self.io` is still alive, and uninitializes only if configured.
+        unsafe {
+            let _ = AudioUnitSetProperty(
+                self.inst.unit,
+                PROP_RENDER_CALLBACK,
+                SCOPE_INPUT,
+                0,
+                (&raw const null_cb).cast(),
+                std::mem::size_of::<NullCallback>() as u32,
+            );
+            if self.rate != 0 {
+                let _ = AudioUnitUninitialize(self.inst.unit);
+            }
+        }
     }
 }

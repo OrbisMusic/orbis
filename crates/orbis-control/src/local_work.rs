@@ -19,6 +19,10 @@ const LYRICS_QUEUE: usize = 64;
 /// A handle that serves local work and hands every catalog read to `catalog`; `catalog` itself if no thread starts.
 /// The thread stops once every clone of the returned handle is dropped.
 pub fn serve_local_work(catalog: QueryHandle) -> QueryHandle {
+    serve_local_work_with_db(catalog, None)
+}
+
+pub(crate) fn serve_local_work_with_db(catalog: QueryHandle, db: Option<orbis_db::OrbisDb>) -> QueryHandle {
     let (tx, rx) = async_channel::unbounded::<QueryRequest>();
     let (fwd_tx, fwd_rx) = async_channel::unbounded::<QueryRequest>();
     let forward = catalog.clone();
@@ -33,12 +37,18 @@ pub fn serve_local_work(catalog: QueryHandle) -> QueryHandle {
     }
 
     let lyrics_tx = start_lyrics_pool();
+    let inspect_tx = crate::tag_inspect::start_inspect_pool(db);
     let spawned = thread::Builder::new().name("orbis-local-work".into()).spawn(move || {
         while let Ok(request) = rx.recv_blocking() {
             match request {
                 QueryRequest::LocalLyrics(path, reply) => {
                     if let Err(err) = lyrics_tx.try_send((path, reply)) {
                         eprintln!("orbis: lyrics worker queue full, dropping request: {err}");
+                    }
+                }
+                QueryRequest::InspectTags(req, reply) => {
+                    if let Err(err) = inspect_tx.try_send((req, reply)) {
+                        eprintln!("orbis: tag inspect worker queue full, dropping request: {err}");
                     }
                 }
                 QueryRequest::Spectrogram(job) => spawn("orbis-spectrogram", move || spectrogram(job)),

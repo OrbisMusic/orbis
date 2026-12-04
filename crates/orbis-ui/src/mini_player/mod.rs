@@ -65,7 +65,7 @@ pub fn render_mini_player(app: &OrbisApp, p: Palette, now: Instant, cx: &mut Con
                     None => render_empty_mini(app, p, cx),
                 }))
                 .child(div().w(p.px(KNOB_GAP_W)).flex_shrink_0())
-                .child(render_info_column(cur.as_ref(), &app.mini_player.size_label, p)),
+                .child(render_info_column(cur.as_ref(), &app.mini_player.size_label, p, cx)),
         )
         .child(render_transport_row(app, p, cx))
         .child(render_fx_row(app, p, cx))

@@ -33,9 +33,12 @@ pub(super) fn ensure(conn: &Connection) -> Result<()> {
          CREATE INDEX IF NOT EXISTS idx_tracks_lib_order ON tracks(visible, lib_order); \
          CREATE INDEX IF NOT EXISTS idx_tracks_year ON tracks(year, track_row, id); \
          CREATE INDEX IF NOT EXISTS idx_tracks_audio_path ON tracks(audio_path); \
+         DROP INDEX IF EXISTS idx_tracks_lens; DROP INDEX IF EXISTS idx_tracks_lens_v2; \
+         CREATE INDEX IF NOT EXISTS idx_tracks_lens_v3 ON tracks(id, genre, format, sample_rate, lra, dr_score, curation_state, is_online, musical_key, missing); \
          CREATE INDEX IF NOT EXISTS idx_cards_artist ON tracks(visible, artist_key, lib_order, album_key); \
          CREATE INDEX IF NOT EXISTS idx_cards_album ON tracks(visible, album_key, lib_order, has_album); \
          CREATE INDEX IF NOT EXISTS idx_cards_genre ON tracks(visible, genre_sort, lib_order, genre_resolved, has_album, album_key, id); \
+         CREATE INDEX IF NOT EXISTS idx_credits_role ON credits(LOWER(role), track_id); \
          DROP INDEX IF EXISTS idx_tracks_album_key; DROP INDEX IF EXISTS idx_tracks_genre; DROP INDEX IF EXISTS idx_credits_person; \
          DROP INDEX IF EXISTS idx_track_tags_tag; DROP INDEX IF EXISTS idx_track_tags_track;",
     )?;

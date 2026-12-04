@@ -55,7 +55,7 @@ pub fn render_prompt_messages(name: &str, arg: Option<&str>) -> Option<String> {
         )),
         "sonic-curator" => Some(format!(
             "Curate a session for '{target}'. Start with query_facet_lens (exclude Hidden tracks and lossy formats when lossless exists), \
-             then expand via start_orbit_radio using policy='enqueue_next' so active playback is never interrupted."
+             then expand via start_orbit_radio using policy='EnqueueNext' so active playback is never interrupted."
         )),
         _ => None,
     }

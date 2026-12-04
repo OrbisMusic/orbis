@@ -51,11 +51,12 @@ impl AuChainManager {
     }
 
     fn load(&self, chain: AuChainConfig, rate: u32, generation: u64, tx: Option<Sender<AudioCmd>>) {
-        let old_live = self.lock().live.clone();
+        let mut old_live = self.lock().live.clone();
         let (mut live, mut status, mut entries) = (Vec::new(), Vec::new(), Vec::new());
         for slot in &chain.slots {
             let mut st = AuSlotStatus { slot_id: slot.slot_id, ..Default::default() };
-            if let Some((_, inst)) = old_live.iter().find(|(id, inst)| *id == slot.slot_id && inst.id == slot.plugin) {
+            if let Some(pos) = old_live.iter().position(|(id, inst)| *id == slot.slot_id && inst.id == slot.plugin) {
+                let (_, inst) = old_live.swap_remove(pos);
                 st.loaded = true;
                 st.latency_ms = inst.latency_secs() * 1e3;
                 live.push((slot.slot_id, inst.clone()));

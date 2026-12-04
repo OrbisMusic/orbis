@@ -111,8 +111,9 @@ pub async fn generate_ui_deck(core: &CoreHandle, slug: String, layout_json: Stri
     resp
 }
 
-/// Commands an MCP agent may not trigger: `app.reset` moves user files aside.
-const MCP_DENIED_UI_COMMANDS: &[&str] = &["app.reset"];
+/// Commands an MCP agent may not trigger: reset/reload/volume/unrestricted playback & mod switches.
+const MCP_DENIED_UI_COMMANDS: &[&str] =
+    &["app.reset", "playback.volume", "playback.mute", "queue.play_track", "mod.enable", "mod.disable", "mod.clone", "window.reload"];
 
 /// `run_ui_command`: validated catalog call (or read-only `status`) on the live GUI's `ui.sock`.
 pub async fn run_ui_command(args: &Value) -> OrbisResponse {

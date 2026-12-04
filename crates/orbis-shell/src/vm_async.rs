@@ -66,9 +66,11 @@ struct ExecPayload {
 
 /// Host actions a mod may queue per frame; each one runs on the UI thread (some save settings with fsync).
 const MAX_PENDING_ACTIONS: usize = 64;
+const MAX_ACTION_PAYLOAD_BYTES: usize = 128 * 1024;
+const MAX_ASYNC_PAYLOAD_BYTES: usize = 2 * 1024 * 1024;
 
 pub(crate) fn push_host_action(st: &mut HostBridgeState, kind: &str, payload_json: &str) {
-    if st.pending_actions.len() >= MAX_PENDING_ACTIONS {
+    if st.pending_actions.len() >= MAX_PENDING_ACTIONS || payload_json.len() > MAX_ACTION_PAYLOAD_BYTES {
         return;
     }
     match kind {
@@ -124,6 +126,9 @@ pub(crate) fn start_host_async(st: &mut HostBridgeState, id: u64, op: &str, payl
     }
     if st.pending_async.contains_key(&id) {
         return Err(format!("async call id {id} is already in use"));
+    }
+    if payload_json.len() > MAX_ASYNC_PAYLOAD_BYTES {
+        return Err("async payload exceeds 2 MiB limit".into());
     }
     let Some(io) = st.services.io.clone() else {
         return Err("async I/O backend is not configured".into());

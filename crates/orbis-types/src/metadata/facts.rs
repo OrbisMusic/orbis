@@ -76,6 +76,12 @@ pub struct TagFacts {
     pub catalog_number: Option<String>,
     pub total_tracks: Option<u16>,
     pub total_discs: Option<u16>,
+    #[serde(default)]
+    pub track_number: Option<u16>,
+    #[serde(default)]
+    pub disc_number: Option<u16>,
+    #[serde(default)]
+    pub album_artist: Option<String>,
 }
 
 /// A MusicBrainz id as it may appear in a request URL: lowercase 8-4-4-4-12 hex.

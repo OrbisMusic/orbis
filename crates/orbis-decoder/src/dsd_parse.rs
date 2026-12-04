@@ -49,7 +49,7 @@ pub(crate) fn parse_dsf(f: &mut File) -> Result<DsdMeta> {
         dsd_rate: dsd_rate.clamp(MIN_DSD_RATE, MAX_DSD_RATE),
         channels,
         lsb_first: bits_per_sample == 1,
-        block_per_ch: block_per_ch.max(4096),
+        block_per_ch,
         data_offset,
         data_bytes,
         ch_bytes_limit: if samples_per_ch == 0 { u64::MAX } else { samples_per_ch.div_ceil(8) },

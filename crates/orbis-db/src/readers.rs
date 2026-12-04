@@ -87,8 +87,9 @@ fn serve(store: &OrbisStore, request: QueryRequest) {
         QueryRequest::SearchSection(q, hits, r) => answer(&r, || store.search_section(&q, &hits).ok()),
         QueryRequest::Measured(id, r) => answer(&r, || Some(store.measured_tempo_key(&id))),
         QueryRequest::MostCommonYear(ids, r) => answer(&r, || store.most_common_year(&ids)),
+        QueryRequest::RecentTagUndo(r) => answer(&r, || Some(store.load_latest_tag_undo())),
         // `orbis-control` serves these in front of the readers; one that got here closes its reply unanswered.
-        QueryRequest::LocalLyrics(..) | QueryRequest::Spectrogram(_) | QueryRequest::LiveRadio(_) => {}
+        QueryRequest::LocalLyrics(..) | QueryRequest::Spectrogram(_) | QueryRequest::LiveRadio(_) | QueryRequest::InspectTags(..) => {}
     }
 }
 

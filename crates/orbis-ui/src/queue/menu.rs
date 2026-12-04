@@ -68,37 +68,56 @@ pub(crate) fn render_row_popover(
     let can_up = is_upcoming && slot as u64 > app.queue.slot + 1;
     let can_down = is_upcoming && (slot as u64) + 1 < app.queue.len;
 
+    let uid = format!("{slot}-{track_id}");
+    let (tid_play, tid_next, tid_up, tid_dn, tid_rm) =
+        (track_id.to_string(), track_id.to_string(), track_id.to_string(), track_id.to_string(), track_id.to_string());
     let (tid_pl, tid_alb, tid_rad, tid_end) = (track_id.to_string(), track_id.to_string(), track_id.to_string(), track_id.to_string());
 
     let mut items: Vec<AnyElement> = vec![menu_item(
-        format!("qm-play-{slot}"),
+        format!("qm-play-{uid}"),
         if is_live { "pause-fill" } else { "play-fill" },
         t(loc, if is_live { "hero.pause" } else { "queue.play_now" }),
         false,
         p,
-        move |this, _| this.jump_to_queue_slot(slot),
+        move |this, _| this.jump_to_queue_row(slot, tid_play.clone()),
         cx,
     )];
     if !is_current && slot as u64 != app.queue.slot + 1 {
-        items.push(menu_item(format!("qm-next-{slot}"), "list-music", t(loc, "queue.play_next"), false, p, move |this, _| this.play_slot_next(slot), cx));
+        items.push(menu_item(
+            format!("qm-next-{uid}"),
+            "list-music",
+            t(loc, "queue.play_next"),
+            false,
+            p,
+            move |this, _| this.play_slot_next(slot, tid_next.clone()),
+            cx,
+        ));
     }
     if can_up {
-        items.push(menu_item(format!("qm-up-{slot}"), "arrow-up", t(loc, "queue.move_up"), false, p, move |this, _| this.move_queue_slot(slot, slot - 1), cx));
+        items.push(menu_item(
+            format!("qm-up-{uid}"),
+            "arrow-up",
+            t(loc, "queue.move_up"),
+            false,
+            p,
+            move |this, _| this.move_queue_slot(slot, slot - 1, tid_up.clone()),
+            cx,
+        ));
     }
     if can_down {
         items.push(menu_item(
-            format!("qm-dn-{slot}"),
+            format!("qm-dn-{uid}"),
             "arrow-down",
             t(loc, "queue.move_down"),
             false,
             p,
-            move |this, _| this.move_queue_slot(slot, slot + 1),
+            move |this, _| this.move_queue_slot(slot, slot + 1, tid_dn.clone()),
             cx,
         ));
     }
     if is_history {
         items.push(menu_item(
-            format!("qm-end-{slot}"),
+            format!("qm-end-{uid}"),
             "plus",
             t(loc, "modal.add_to_queue"),
             false,
@@ -111,7 +130,7 @@ pub(crate) fn render_row_popover(
         ));
     }
     items.push(menu_item(
-        format!("qm-rad-{slot}"),
+        format!("qm-rad-{uid}"),
         "radio",
         t(loc, "queue.start_radio_track"),
         false,
@@ -123,7 +142,7 @@ pub(crate) fn render_row_popover(
         cx,
     ));
     items.push(menu_item(
-        format!("qm-pl-{slot}"),
+        format!("qm-pl-{uid}"),
         "plus",
         t(loc, "modal.add_to_playlist"),
         false,
@@ -135,7 +154,7 @@ pub(crate) fn render_row_popover(
         cx,
     ));
     items.push(menu_item(
-        format!("qm-alb-{slot}"),
+        format!("qm-alb-{uid}"),
         "disc-3",
         t(loc, "modal.view_album"),
         false,
@@ -147,7 +166,15 @@ pub(crate) fn render_row_popover(
         cx,
     ));
     items.push(menu_sep(p));
-    items.push(menu_item(format!("qm-rm-{slot}"), "trash-2", t(loc, "queue.remove_track"), true, p, move |this, _| this.remove_queue_slot(slot), cx));
+    items.push(menu_item(
+        format!("qm-rm-{uid}"),
+        "trash-2",
+        t(loc, "queue.remove_track"),
+        true,
+        p,
+        move |this, _| this.remove_queue_slot(slot, tid_rm.clone()),
+        cx,
+    ));
 
-    anchored_menu(30.0, menu_card(format!("q-row-pop-{slot}"), p, cx).children(items), p)
+    anchored_menu(30.0, menu_card(format!("q-row-pop-{uid}"), p, cx).children(items), p)
 }

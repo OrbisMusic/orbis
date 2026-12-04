@@ -136,3 +136,28 @@ fn a_busy_mod_cannot_exceed_the_shell_cpu_cap() {
     drop(t);
     let _ = fs::remove_dir_all(&root);
 }
+
+#[test]
+fn two_timer_burning_mods_cannot_exceed_the_shell_cpu_cap() {
+    let burn = "import { View, text } from 'orbis-ui'; import { setShared } from 'orbis'; \
+        export default class T extends View { \
+        init(p, cx) { cx.timer.every(30, () => { const e = Date.now() + 14; while (Date.now() < e) {} setShared('tick', 1); }); } \
+        render() { return text('t'); } }";
+    let (root, home) = home_with_mod("timer_cpu", burn);
+    let t = ShellThread::spawn(home, UserSettings::default(), || {}).unwrap();
+    mount_n(&t, 2);
+    let _ = collect(&t, |m| m.len() == 2);
+    let until = Instant::now() + Duration::from_millis(900);
+    let mut fires = 0_usize;
+    while Instant::now() < until {
+        for reply in t.drain() {
+            if let ShellReply::Actions(a) = reply {
+                fires += a.len();
+            }
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert!(fires <= 32, "throttled 25% CPU cap should allow ~18 fires/s, got {fires}");
+    drop(t);
+    let _ = fs::remove_dir_all(&root);
+}

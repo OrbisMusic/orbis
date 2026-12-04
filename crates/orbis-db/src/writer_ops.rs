@@ -102,9 +102,9 @@ pub(crate) fn exec_ingest_batch(conn: &mut Connection, items: &[IngestTrack], sh
         tx.execute("DELETE FROM movements WHERE track_id = ?1", params![t.id])?;
         let f = &item.facts;
         tx.execute(
-            "INSERT OR REPLACE INTO track_tag_facts (track_id, mb_release, mb_recording, mb_work, isrc, barcode, label, catalog_number, total_tracks, total_discs) \
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
-            params![t.id, f.mb_release, f.mb_recording, f.mb_work, f.isrc, f.barcode, f.label, f.catalog_number, f.total_tracks, f.total_discs],
+            "INSERT OR REPLACE INTO track_tag_facts (track_id, mb_release, mb_recording, mb_work, isrc, barcode, label, catalog_number, total_tracks, total_discs, track_number, disc_number, album_artist) \
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
+            params![t.id, f.mb_release, f.mb_recording, f.mb_work, f.isrc, f.barcode, f.label, f.catalog_number, f.total_tracks, f.total_discs, f.track_number, f.disc_number, f.album_artist],
         )?;
         for c in &item.credits {
             tx.execute(
@@ -224,14 +224,26 @@ pub(crate) fn exec_remove_tracks(conn: &mut Connection, ids: &[String], force: b
     Ok(removed)
 }
 
-pub(crate) fn exec_set_volumes_online(conn: &mut Connection, volumes: &[(String, bool)]) -> Result<u64> {
+pub(crate) fn exec_set_volumes_online(conn: &mut Connection, volumes: &[(String, bool)], out: &mut Refreshed) -> Result<u64> {
     let tx = conn.transaction()?;
     let mut n = 0_u64;
-    for (name, online) in volumes {
-        let prefix = format!("/Volumes/{name}/");
-        n += tx
-            .execute("UPDATE tracks SET is_online = ?1 WHERE substr(audio_path, 1, length(?2)) = ?2 AND is_online != ?1", params![i64::from(*online), prefix])?
-            as u64;
+    let mut ids = Vec::new();
+    {
+        let mut sel = tx.prepare_cached("SELECT id FROM tracks WHERE audio_path >= ?2 AND audio_path < ?3 AND is_online != ?1")?;
+        let mut upd = tx.prepare_cached("UPDATE tracks SET is_online = ?1 WHERE audio_path >= ?2 AND audio_path < ?3 AND is_online != ?1")?;
+        for (name, online) in volumes {
+            let prefix = format!("/Volumes/{name}/");
+            let upper = format!("/Volumes/{name}0");
+            let flag = i64::from(*online);
+            let found: Vec<String> = sel.query_map(params![flag, prefix, upper], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
+            if !found.is_empty() {
+                n += upd.execute(params![flag, prefix, upper])? as u64;
+                ids.extend(found);
+            }
+        }
+    }
+    if !ids.is_empty() {
+        crate::catalog::display::refresh(&tx, &ids, out)?;
     }
     tx.commit()?;
     Ok(n)
@@ -320,5 +332,26 @@ mod added_at_tests {
         ensure_v3_schema(&conn).unwrap();
         let _ = std::fs::remove_file(&file);
         assert!(added(&conn).is_some_and(|t| t > 1_600_000_000));
+    }
+
+    #[test]
+    fn volumes_online_range_uses_audio_path_index() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(include_str!("../sql/0001_init.sql")).unwrap();
+        conn.execute_batch(include_str!("../sql/0002_graph_and_outbox.sql")).unwrap();
+        ensure_v3_schema(&conn).unwrap();
+        crate::catalog::ensure_catalog_schema(&conn).unwrap();
+        let mut stmt = conn.prepare("EXPLAIN QUERY PLAN SELECT id FROM tracks WHERE audio_path >= ?2 AND audio_path < ?3 AND is_online != ?1").unwrap();
+        let plan: Vec<String> = stmt.query_map(rusqlite::params![0_i64, "/Volumes/Ext/", "/Volumes/Ext0"], |r| r.get(3)).unwrap().map(Result::unwrap).collect();
+        assert!(plan.iter().any(|d| d.contains("idx_tracks_audio_path")), "{plan:?}");
+        drop(stmt);
+
+        ingest(&mut conn, "/Volumes/OrbisNoSuchVol/a.flac");
+        conn.execute("UPDATE tracks SET scan_order = 1, is_online = 1, visible = 1 WHERE id = 't1'", []).unwrap();
+        let mut out = crate::catalog::display::Refreshed::default();
+        let n = super::exec_set_volumes_online(&mut conn, &[("OrbisNoSuchVol".into(), false)], &mut out).unwrap();
+        assert_eq!(n, 1);
+        let vis: i64 = conn.query_row("SELECT visible FROM tracks WHERE id = 't1'", [], |r| r.get(0)).unwrap();
+        assert_eq!(vis, 0);
     }
 }

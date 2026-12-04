@@ -117,15 +117,23 @@ pub fn render_remote_pair_body(app: &OrbisApp, p: Palette, cx: &mut Context<'_, 
                         .cursor_pointer()
                         .child(t(loc, if d.revoked { "remote.status_revoked" } else { "remote.revoke_btn" }))
                         .on_click(cx.listener(move |this, _, _, cx| {
-                            match this.remote_auth.revoke_device(&id_copy) {
-                                Ok(true) => this.notify_toast(t(this.session.locale, "remote.toast_revoked")),
-                                Ok(false) => return,
-                                Err(e) => this.toast_error(tf(this.session.locale, "remote.toast_revoke_failed", &[("error", &e.to_string())])),
-                            }
-                            this.invalidate_each(
-                                [crate::region_views::Dirty::Layer(crate::render_counters::LayerKind::Modal), crate::region_views::Dirty::Toast],
-                                cx,
-                            );
+                            let auth = std::sync::Arc::clone(&this.remote_auth);
+                            let id = id_copy.clone();
+                            cx.spawn(async move |this, cx| {
+                                let res = cx.background_executor().spawn(async move { auth.revoke_device(&id) }).await;
+                                let _ = this.update(cx, |app, cx| {
+                                    match res {
+                                        Ok(true) => app.notify_toast(t(app.session.locale, "remote.toast_revoked")),
+                                        Ok(false) => return,
+                                        Err(e) => app.toast_error(tf(app.session.locale, "remote.toast_revoke_failed", &[("error", &e.to_string())])),
+                                    }
+                                    app.invalidate_each(
+                                        [crate::region_views::Dirty::Layer(crate::render_counters::LayerKind::Modal), crate::region_views::Dirty::Toast],
+                                        cx,
+                                    );
+                                });
+                            })
+                            .detach();
                         })),
                 )
                 .into_any_element()

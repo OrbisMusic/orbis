@@ -57,6 +57,8 @@ pub(crate) enum WriteOp {
     SaveQueue(Arc<QueueModel>, u64, Sender<Result<()>>),
     SaveQueueSlot(u64, Sender<Result<()>>),
     Backup(crate::backup::BackupOp, Sender<Result<()>>),
+    TagOp(crate::tag_undo::TagDbOp, Sender<Result<()>>),
+    PopTagUndo(Sender<Result<Option<(orbis_types::TagUndoSummary, crate::tag_undo::TagUndoPayload)>>>),
 }
 
 /// The queue save in progress and who waits for it.
@@ -165,9 +167,7 @@ fn exec(conn: &mut Connection, synced: &mut Option<SyncedState>, generation: &At
         WriteOp::SetPreferredEdition(ck, ed, r) => {
             let _ = r.send(set_preferred_edition(conn, &ck, &ed));
         }
-        WriteOp::SetVolumesOnline(vols, r) => {
-            let _ = r.send(exec_set_volumes_online(conn, &vols));
-        }
+        WriteOp::SetVolumesOnline(vols, r) => with_display(conn, before, generation, watch, r, |c, out| exec_set_volumes_online(c, &vols, out)),
         WriteOp::MarkMissing(flags, r) => with_display(conn, before, generation, watch, r, |c, out| crate::reconcile::exec_mark_missing(c, &flags, out)),
         WriteOp::ReenqueueAllSearch(r) => {
             let _ = r.send(exec_reenqueue_all_search(conn));
@@ -205,6 +205,10 @@ fn exec(conn: &mut Connection, synced: &mut Option<SyncedState>, generation: &At
             let _ = r.send(conn.execute("DELETE FROM search_outbox WHERE seq <= ?1", params![capped]).map(|_| ()).map_err(Into::into));
         }
         WriteOp::Backup(op, r) => crate::backup::exec_op(conn, op, synced, generation, r),
+        WriteOp::TagOp(op, r) => with_display(conn, before, generation, watch, r, |c, out| crate::tag_undo::exec_tag_op(c, generation, op, out)),
+        WriteOp::PopTagUndo(r) => {
+            let _ = r.send(crate::tag_undo::exec_pop_undo(conn));
+        }
         WriteOp::Store(w, done) => {
             let mut out = Refreshed::default();
             let result = crate::store_ops::exec_store(conn, synced, generation, &w, &mut out);
