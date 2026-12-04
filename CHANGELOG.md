@@ -3,6 +3,11 @@
 All notable changes to Orbis Music are documented in this file.
 Update the top version heading here (`## [X.Y.Z] - YYYY-MM-DD`) to update the version across the app, CLI, macOS bundle, and update checker automatically.
 
+## [0.9.20] - 2026-12-04
+
+### Fixed
+- **CI/CD (`orbis-shell`)**: Relaxed the upper-bound deadline slack in `a_timer_fires_at_its_deadline_without_polling` from 250ms to 600ms to tolerate macOS CI runner scheduling jitter.
+
 ## [0.9.19] - 2026-12-04
 
 ### Fixed
