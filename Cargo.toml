@@ -82,9 +82,11 @@ print_stdout = "warn"
 # visibly janky. Our own crates stay at opt-level 0 so incremental builds stay fast.
 [profile.dev.package."*"]
 opt-level = 2
+debug = 0
 # vendor/gpui is a path dependency, which "*" may not cover.
 [profile.dev.package.gpui]
 opt-level = 2
+debug = 0
 
 [profile.release]
 lto = "thin"
