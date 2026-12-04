@@ -1,14 +1,10 @@
 #![allow(clippy::unwrap_used)]
 
-use lofty::config::WriteOptions;
-use lofty::flac::FlacFile;
-use lofty::ogg::VorbisComments;
-use lofty::tag::{Accessor, TagExt};
 use orbis_control::OrbisCore;
 use orbis_db::OrbisDb;
 use orbis_library::read_file_tag_snapshot;
 use orbis_types::{
-    AggregatedValue, CoreEvent, FieldEdit, InspectTagsRequest, OrbisCommand, OrbisPaths, OrbisResponse, QueryRequest, StoreWrite, TagFieldId, TagFormPatch,
+    AggregatedValue, CoreEvent, InspectTagsRequest, OrbisCommand, OrbisPaths, OrbisResponse, QueryHandle, QueryRequest, StoreWrite, TagFieldId, TagFormPatch,
     TagPlan, TagTarget, Track, track_id_for_path,
 };
 use std::fs;
@@ -35,14 +31,17 @@ fn minimal_flac(title: &str, artist: &str, album: &str, path: &Path) {
     out.extend_from_slice(&[0; 4]);
     fs::write(path, &out).unwrap();
 
-    let mut f = fs::File::open(path).unwrap();
-    let mut flac = <FlacFile as lofty::file::AudioFile>::read_from(&mut f, lofty::config::ParseOptions::new().read_properties(false)).unwrap();
-    flac.set_vorbis_comments(VorbisComments::default());
-    let vc = flac.vorbis_comments_mut().unwrap();
-    vc.set_title(title.into());
-    vc.set_artist(artist.into());
-    vc.set_album(album.into());
-    flac.save_to_path(path, WriteOptions::default()).unwrap();
+    let tr = flac_track(path.to_path_buf(), title, artist, album);
+    let mut init = TagFormPatch::default();
+    init.set(TagFieldId::Title, title);
+    init.set(TagFieldId::Artist, artist);
+    init.set(TagFieldId::Album, album);
+    orbis_library::apply_tag_form_one(&tr, &init, false).unwrap();
+}
+
+fn ask_sync<T: Send + 'static>(queries: &QueryHandle, build: impl FnOnce(orbis_types::Reply<T>) -> QueryRequest) -> Option<T> {
+    let rt = tokio::runtime::Builder::new_current_thread().enable_time().build().unwrap();
+    rt.block_on(queries.ask(build))
 }
 
 fn wait_for_tag_finish(rx: &async_channel::Receiver<CoreEvent>, expected_job: u64) -> CoreEvent {
@@ -98,15 +97,18 @@ fn inspect_preview_batch_write_undo_and_external_edit_guard() {
     let target = TagTarget::TrackIds { ids: vec![t1.id.clone(), t2.id.clone()] };
 
     // 1. InspectTags aggregates SQL + file reads cleanly.
-    let summary = queries
-        .ask_blocking(|r| QueryRequest::InspectTags(InspectTagsRequest { target: target.clone(), cancel: Arc::new(AtomicBool::new(false)) }, r))
+    let summary = ask_sync(&queries, |r| QueryRequest::InspectTags(InspectTagsRequest { target: target.clone(), cancel: Arc::new(AtomicBool::new(false)) }, r))
         .expect("inspect summary");
     assert_eq!(summary.track_count, 2);
     assert_eq!(summary.writable_count, 2);
     assert_eq!(summary.fields.get(&TagFieldId::Artist), Some(&AggregatedValue::Same("Shared Artist".into())));
     assert!(matches!(summary.fields.get(&TagFieldId::Title), Some(AggregatedValue::Mixed { .. })));
 
-    // 2. PreviewTagPlan computes dry-run diff without modifying files.
+    // 2. PreviewTagPlan computes dry-run diff without modifying files and rejects invalid integers.
+    let mut bad_form = TagFormPatch::default();
+    bad_form.set(TagFieldId::TrackNumber, "abc");
+    assert!(matches!(core.send_blocking(OrbisCommand::PreviewTagPlan { target: target.clone(), plan: TagPlan::Form(bad_form) }), OrbisResponse::Error { .. }));
+
     let mut form = TagFormPatch::default();
     form.set(TagFieldId::Album, "lowercase album");
     form.set(TagFieldId::Composer, "Bach");
@@ -123,7 +125,7 @@ fn inspect_preview_batch_write_undo_and_external_edit_guard() {
     assert_eq!((applied, failed), (2, 0));
     let tx_id = tx_id.expect("tx_id recorded");
     assert_eq!(renames.albums.len(), 1);
-    assert_eq!(renames.albums[0].title, "lowercase album");
+    assert_eq!(renames.albums.iter().next().unwrap().title, "lowercase album");
     assert_eq!(read_file_tag_snapshot(&p1).unwrap().fields.get(&TagFieldId::Composer).map(String::as_str), Some("Bach"));
 
     // Exact lowercase title edit on one track is preserved in DB display rows.
@@ -136,11 +138,11 @@ fn inspect_preview_batch_write_undo_and_external_edit_guard() {
         panic!("expected start");
     };
     let _ = wait_for_tag_finish(&events, j2);
-    let rows = queries.ask_blocking(|r| QueryRequest::Rows(vec![t1.id.clone()], r)).unwrap();
+    let rows = ask_sync(&queries, |r| QueryRequest::Rows(vec![t1.id.clone()], r)).unwrap();
     assert_eq!(rows[0].title, "lowercase track one");
 
     // 4. Undo latest transaction succeeds.
-    let undo_meta = queries.ask_blocking(QueryRequest::RecentTagUndo).flatten().expect("undo entry");
+    let undo_meta = ask_sync(&queries, QueryRequest::RecentTagUndo).flatten().expect("undo entry");
     let OrbisResponse::TagJobStarted { job_id: j3 } = core.send_blocking(OrbisCommand::UndoTagTransaction { tx_id: undo_meta.tx_id }) else {
         panic!("expected undo start");
     };
@@ -156,6 +158,17 @@ fn inspect_preview_batch_write_undo_and_external_edit_guard() {
     let CoreEvent::TagJobFinished { applied: u2_applied, failed: u2_failed, .. } = wait_for_tag_finish(&events, j4) else { unreachable!() };
     assert_eq!((u2_applied, u2_failed), (1, 1));
     assert_eq!(read_file_tag_snapshot(&p2).unwrap().fields.get(&TagFieldId::Title).map(String::as_str), Some("Externally Altered"));
+
+    // 6. CancelTagJob completes cleanly even if requested immediately after start.
+    let mut cancel_form = TagFormPatch::default();
+    cancel_form.set(TagFieldId::Genre, "Ambient");
+    let OrbisResponse::TagJobStarted { job_id: j5 } =
+        core.send_blocking(OrbisCommand::StartTagJob { target, plan: TagPlan::Form(cancel_form), label: "Cancel Test".into() })
+    else {
+        panic!("expected start");
+    };
+    let _ = core.send_blocking(OrbisCommand::CancelTagJob { job_id: j5 });
+    let _ = wait_for_tag_finish(&events, j5);
 
     let _ = fs::remove_dir_all(&dir);
 }

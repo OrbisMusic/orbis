@@ -50,7 +50,6 @@ pub fn render_modal(app: &OrbisApp, kind: &ModalKind, p: Palette, cx: &mut Conte
         ModalKind::AlbumDetail(id) => library::render_album_detail_body(app, id, p, cx),
         ModalKind::TrackOptions(id) => library::render_track_options_body(app, id, p, cx),
         ModalKind::TrackMetadata(id) => crate::metadata_modal::render_track_metadata_body(app, id, p, cx),
-        ModalKind::TagEditor(_) => crate::tag_editor_modal::render_tag_editor_body(app, p, cx),
         ModalKind::NewTag => crate::user_tags::render_new_tag_body(app, p, cx),
         ModalKind::NewPlaylist(track_id) => system::render_new_playlist_body(app, track_id.clone(), p, cx),
         ModalKind::SmartPlaylist(ed) => crate::smart_playlist::render_smart_body(app, ed, p, cx),
@@ -75,7 +74,6 @@ pub fn render_modal(app: &OrbisApp, kind: &ModalKind, p: Palette, cx: &mut Conte
             | ModalKind::FidelityLedger
             | ModalKind::VersionsLab(_)
             | ModalKind::ReleasePicker(_)
-            | ModalKind::TagEditor(_)
             | ModalKind::SmartPlaylist(_)
     );
     let (modal_w, modal_h) = app.layout.modal_size_for(is_wide);

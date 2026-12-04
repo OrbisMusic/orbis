@@ -3,13 +3,15 @@
 //! (DB + app-support image files); nothing here writes to the user's audio files.
 
 mod artist;
+mod discogs;
 mod http;
 mod release;
 mod text;
 mod track;
 
 pub use artist::lookup_artist;
-pub use http::download_image;
+pub use discogs::{discogs_candidates, discogs_release_by_id};
+pub use http::{download_image, download_image_bytes};
 pub use release::{itunes_release_by_id, lookup_release, lookup_release_with_credits, mb_release_by_id, release_candidates};
 pub use text::norm;
 pub(crate) use text::similarity;

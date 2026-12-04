@@ -4,6 +4,10 @@ use lofty::tag::Accessor;
 use orbis_types::{FieldEdit, TagFieldId};
 use std::borrow::Cow;
 
+fn parse_u32(v: &str) -> Option<u32> {
+    v.trim().parse::<u32>().ok()
+}
+
 fn pair_part(raw: Option<&str>, second: bool) -> Option<String> {
     let s = raw?.trim();
     let mut parts = s.split(['/', '\0']);
@@ -19,7 +23,7 @@ fn get_user_text_ci<'a>(tag: &'a Id3v2Tag, key: &str) -> Option<&'a str> {
     })
 }
 
-fn set_user_text_ci(tag: &mut Id3v2Tag, key: &str, val: Option<String>) {
+pub(crate) fn set_user_text_ci(tag: &mut Id3v2Tag, key: &str, val: Option<String>) {
     let existing: Vec<String> = (&*tag)
         .into_iter()
         .filter_map(|f| match f {
@@ -98,19 +102,19 @@ pub(crate) fn apply_id3_field(tag: &mut Id3v2Tag, f: TagFieldId, edit: &FieldEdi
             set_frame(tag, "TDRC", v.clone());
         }
         TagFieldId::TrackNumber => {
-            let Ok(n) = v.trim().parse::<u32>() else { return false };
+            let Some(n) = parse_u32(v) else { return false };
             tag.set_track(n);
         }
         TagFieldId::TrackTotal => {
-            let Ok(n) = v.trim().parse::<u32>() else { return false };
+            let Some(n) = parse_u32(v) else { return false };
             tag.set_track_total(n);
         }
         TagFieldId::DiscNumber => {
-            let Ok(n) = v.trim().parse::<u32>() else { return false };
+            let Some(n) = parse_u32(v) else { return false };
             tag.set_disk(n);
         }
         TagFieldId::DiscTotal => {
-            let Ok(n) = v.trim().parse::<u32>() else { return false };
+            let Some(n) = parse_u32(v) else { return false };
             tag.set_disk_total(n);
         }
         TagFieldId::Comment => {

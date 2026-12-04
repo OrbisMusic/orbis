@@ -98,6 +98,32 @@ pub(super) fn render_extra_cards(app: &OrbisApp, p: Palette, cx: &mut Context<'_
                 cx,
             ))
         });
+    let discogs_active = app.ai_ui.active_field == Some(crate::settings::ai_state::AiInputField::DiscogsToken);
+    let discogs_controls = div()
+        .flex()
+        .items_center()
+        .gap(p.px(6.0))
+        .child(super::super::ai_engine::editable_input(
+            "set-discogs-input",
+            crate::settings::ai_state::AiInputField::DiscogsToken,
+            app.ai_ui.discogs_draft.clone(),
+            t(loc, if app.ai_ui.discogs_saved { "settings.discogs_saved_placeholder" } else { "settings.discogs_placeholder" }).into(),
+            discogs_active,
+            true,
+            p,
+            cx,
+        ))
+        .child(super::super::ai_engine::pill_btn("set-discogs-save", t(loc, "settings.ai_save").into(), true, p, |a, cx| a.save_discogs_token(cx), cx))
+        .when(app.ai_ui.discogs_saved, |el| {
+            el.child(super::super::ai_engine::pill_btn(
+                "set-discogs-clear",
+                t(loc, "settings.ai_clear").into(),
+                false,
+                p,
+                |a, cx| a.clear_discogs_token(cx),
+                cx,
+            ))
+        });
     let auto_enrich_sw = super::super::toggle_switch(
         "set-auto-enrich",
         app.session.auto_enrich_on_scan,
@@ -113,7 +139,8 @@ pub(super) fn render_extra_cards(app: &OrbisApp, p: Palette, cx: &mut Context<'_
         t(loc, "settings.sec.identification"),
         vec![
             setting_row(t(loc, "settings.auto_enrich"), t(loc, "settings.auto_enrich_desc"), auto_enrich_sw, false, p),
-            setting_row(t(loc, "settings.acoustid"), t(loc, "settings.acoustid_desc"), acoustid_controls.into_any_element(), true, p),
+            setting_row(t(loc, "settings.acoustid"), t(loc, "settings.acoustid_desc"), acoustid_controls.into_any_element(), false, p),
+            setting_row(t(loc, "settings.discogs"), t(loc, "settings.discogs_desc"), discogs_controls.into_any_element(), true, p),
         ],
         p,
     );

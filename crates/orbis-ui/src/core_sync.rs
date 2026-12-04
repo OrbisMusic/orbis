@@ -3,7 +3,7 @@ use crate::metadata_actions::MetadataUiState;
 use crate::region_views::{Dirty, marks};
 use crate::render_counters::{LayerKind, ViewKey};
 use crate::state::OrbisApp;
-use crate::tag_editor_modal::TagEditorState;
+use crate::tag_inspector::TagInspectorState;
 use crate::theme_metrics::ThemeMetrics;
 use gpui::{Bounds, Context, Pixels};
 use orbis_deck::{DeckBundle, DeckHotWatcher, DeckStore, NativeSlot, export_orbis_deck_dts, register_deck_font};
@@ -34,7 +34,7 @@ pub struct EngineUiState {
     pub voice_busy: bool,
     pub voice_session_id: u64,
     pub voice_stop: Option<Arc<AtomicBool>>,
-    pub tag_editor: Option<TagEditorState>,
+    pub tag_inspector: TagInspectorState,
     pub meta: MetadataUiState,
     pub peq_dragging_band: Option<usize>,
     pub peq_selected_band: usize,
@@ -86,7 +86,7 @@ impl EngineUiState {
             voice_busy: false,
             voice_session_id: 0,
             voice_stop: None,
-            tag_editor: None,
+            tag_inspector: TagInspectorState::default(),
             meta,
             peq_dragging_band: None,
             peq_selected_band: 0,
@@ -175,6 +175,40 @@ impl OrbisApp {
         // Only a listing that was drawn asks for a repaint, and once per change: its page then reopens it.
         if batch.library_updated && self.pages.invalidate() {
             self.invalidate(Dirty::Library, cx);
+        }
+        if let Some(prog) = batch.tag_progress {
+            self.engine_ui.tag_inspector.active_job = Some(prog);
+            self.invalidate(Dirty::Layer(LayerKind::Drawers), cx);
+        }
+        for fin in batch.tag_finished {
+            if self.engine_ui.tag_inspector.active_job.is_some_and(|(id, ..)| id == fin.job_id) {
+                self.engine_ui.tag_inspector.active_job = None;
+            }
+            self.carry_renamed(&fin.renames);
+            if !fin.touched_cover_paths.is_empty() {
+                crate::thumb_cache::invalidate_paths(&fin.touched_cover_paths);
+                crate::cover::invalidate_paths(&fin.touched_cover_paths);
+                self.engine_ui.tag_inspector.art.loaded_for = None;
+                self.engine_ui.tag_inspector.art.staged = None;
+                self.engine_ui.tag_inspector.art.staged_img = None;
+            }
+            if fin.applied > 0 && self.pages.invalidate() {
+                self.invalidate_each([Dirty::Library, Dirty::Track], cx);
+            }
+            if let Some(first_err) = fin.failures_sample.first()
+                && fin.failed > 0
+                && fin.applied == 0
+            {
+                self.engine_ui.tag_inspector.error = Some(first_err.clone());
+            } else {
+                self.engine_ui.tag_inspector.preview = None;
+                self.toast_success(crate::i18n::t(self.session.locale, "tags.applied_toast"));
+            }
+            if self.engine_ui.tag_inspector.open {
+                self.start_inspect_async(cx);
+                self.refresh_tag_undo_async(cx);
+            }
+            self.invalidate_each([Dirty::Layer(LayerKind::Drawers), Dirty::Toast], cx);
         }
         if self.audio.is_playing() {
             let (old, new) = (self.session.elapsed, self.audio.elapsed());

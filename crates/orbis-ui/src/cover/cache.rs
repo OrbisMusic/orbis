@@ -133,6 +133,18 @@ fn release_when_idle(window: &Window, win: WindowId) {
     });
 }
 
+pub(super) fn invalidate_sources(paths: &[PathBuf]) {
+    if paths.is_empty() {
+        return;
+    }
+    CROPS.with(|c| {
+        let mut cache = c.borrow_mut();
+        for p in paths {
+            cache.sources.remove(&CoverSrc::File(p.clone()));
+        }
+    });
+}
+
 /// `ObjectFit::Cover` image with real rounded corners, whatever is behind it.
 /// GPUI 0.2 rounds the *scaled* image rect, so a cover image that overflows its box loses its
 /// corners (the old fix painted the page colour over them, which broke on gradients). Here the

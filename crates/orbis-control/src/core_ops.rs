@@ -197,7 +197,7 @@ pub(crate) fn ingested_by_id(db: &OrbisDb, tracks: &[Track]) -> HashMap<String, 
 
 /// Writes the tracks' graph rows (fingerprint, credits, works) and search docs through the writer.
 pub(crate) fn ingest_into_db(db: &OrbisDb, tracks: &[Track]) -> crate::Result<()> {
-    let (items, works) = build_ingest_batch(tracks);
+    let (items, works) = build_ingest_batch(tracks, true);
     db.ingest_batch(items)?;
     for (w, mvs) in works {
         db.save_work(w, mvs)?;
@@ -205,12 +205,22 @@ pub(crate) fn ingest_into_db(db: &OrbisDb, tracks: &[Track]) -> crate::Result<()
     Ok(())
 }
 
-fn build_ingest_batch(tracks: &[Track]) -> (Vec<IngestTrack>, Vec<(Work, Vec<Movement>)>) {
+/// Refreshes metadata and credits after in-place tag edits without re-hashing unchanged audio payloads.
+pub(crate) fn refresh_tags_in_db(db: &OrbisDb, tracks: &[Track]) -> crate::Result<()> {
+    let (items, works) = build_ingest_batch(tracks, false);
+    db.ingest_batch(items)?;
+    for (w, mvs) in works {
+        db.save_work(w, mvs)?;
+    }
+    Ok(())
+}
+
+fn build_ingest_batch(tracks: &[Track], hash_audio: bool) -> (Vec<IngestTrack>, Vec<(Work, Vec<Movement>)>) {
     let mut items = Vec::with_capacity(tracks.len());
     let mut works_map: BTreeMap<String, (Work, Vec<Movement>)> = BTreeMap::new();
     for t in tracks {
         let exists = std::fs::symlink_metadata(&t.audio_path).is_ok_and(|m| m.file_type().is_file());
-        let fp = if exists { fingerprint_file(&t.audio_path).unwrap_or_default() } else { String::new() };
+        let fp = if exists && hash_audio { fingerprint_file(&t.audio_path).unwrap_or_default() } else { String::new() };
         let extracted = if exists { extract_file_tag_graph(&t.id, &t.artist, &t.title, &t.audio_path) } else { Default::default() };
         if let Some((w, mut mv)) = extracted.work {
             let mvs = &mut works_map.entry(w.id.clone()).or_insert_with(|| (w, Vec::new())).1;

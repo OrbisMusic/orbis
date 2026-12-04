@@ -44,6 +44,8 @@ pub(crate) fn exec_store(
         StoreWrite::CreateUserTag { name, color_hex } => (catalog_graph::create_user_tag(conn, name, *color_hex)?, false),
         StoreWrite::DeleteUserTag(name) => (catalog_graph::delete_user_tag(conn, name)?, false),
         StoreWrite::UserProfile(profile) => (crate::user_profile::save_user_profile(conn, profile)?, false),
+        StoreWrite::SaveTagActionGroup(group) => (crate::tag_actions_store::exec_save_action_group(conn, group)?, false),
+        StoreWrite::DeleteTagActionGroup(id) => (crate::tag_actions_store::exec_delete_action_group(conn, id)?, false),
     };
     if catalog || shown.changed {
         generation.fetch_add(1, Ordering::Release);

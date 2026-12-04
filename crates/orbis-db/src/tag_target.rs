@@ -2,8 +2,8 @@ use crate::library_query::from_where;
 use crate::{OrbisDb, OrbisStore, Result};
 use orbis_types::catalog_keys::{KeyMove, Renames};
 use orbis_types::{AggregatedValue, TagFieldId, TagTarget};
-use rusqlite::{Connection, params, params_from_iter, types::Value};
-use std::collections::{BTreeMap, HashMap, HashSet};
+use rusqlite::{Connection, params_from_iter, types::Value};
+use std::collections::{BTreeMap, HashMap};
 
 pub(crate) fn load_embedded_positions(conn: &Connection, ids: &[String]) -> Result<HashMap<String, (Option<u16>, u16)>> {
     let mut out = HashMap::new();
@@ -46,81 +46,95 @@ pub fn count_tag_target(conn: &Connection, target: &TagTarget) -> Result<u64> {
     Ok(n.max(0) as u64)
 }
 
-pub fn resolve_tag_target_ids(conn: &Connection, target: &TagTarget, limit: usize, offset: usize) -> Result<Vec<String>> {
+/// Keyset page of `(track_row, track_id)` strictly after `after_row`. Never uses `OFFSET`.
+pub fn resolve_tag_target_ids(conn: &Connection, target: &TagTarget, after_row: i64, limit: usize) -> Result<Vec<(i64, String)>> {
     let (fw, mut args) = target_clause(target);
+    args.push(after_row.into());
     args.push((limit as i64).into());
-    args.push((offset as i64).into());
-    let sql = format!("SELECT DISTINCT tracks.id{fw} ORDER BY tracks.track_row ASC LIMIT ? OFFSET ?");
+    let sql = format!("SELECT DISTINCT tracks.track_row, tracks.id{fw} AND tracks.track_row > ? ORDER BY tracks.track_row ASC LIMIT ?");
     let mut stmt = conn.prepare_cached(&sql)?;
-    let rows = stmt.query_map(params_from_iter(args), |r| r.get::<_, String>(0))?;
+    let rows = stmt.query_map(params_from_iter(args), |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)))?;
     Ok(rows.flatten().collect())
+}
+
+fn to_agg(val: String, cnt: i64) -> AggregatedValue {
+    match cnt {
+        0 => AggregatedValue::Empty,
+        1 if val.trim().is_empty() => AggregatedValue::Empty,
+        1 => AggregatedValue::Same(val),
+        n => AggregatedValue::Mixed { distinct: n.max(2) as usize },
+    }
 }
 
 pub fn aggregate_sql_fields(conn: &Connection, target: &TagTarget) -> Result<BTreeMap<TagFieldId, AggregatedValue>> {
     let (fw, args) = target_clause(target);
+    let sql = format!(
+        "SELECT \
+         COALESCE(MIN(tracks.title), ''), COUNT(DISTINCT COALESCE(tracks.title, '')), \
+         COALESCE(MIN(tracks.artist), ''), COUNT(DISTINCT COALESCE(tracks.artist, '')), \
+         COALESCE(MIN(tracks.album), ''), COUNT(DISTINCT COALESCE(tracks.album, '')), \
+         COALESCE(MIN(tracks.genre), ''), COUNT(DISTINCT COALESCE(tracks.genre, '')), \
+         COALESCE(MIN(tracks.label), ''), COUNT(DISTINCT COALESCE(tracks.label, '')), \
+         COALESCE(MIN(CAST(tracks.year AS TEXT)), ''), COUNT(DISTINCT COALESCE(CAST(tracks.year AS TEXT), '')) \
+         {fw}"
+    );
+    let fields = [TagFieldId::Title, TagFieldId::Artist, TagFieldId::Album, TagFieldId::Genre, TagFieldId::Label, TagFieldId::Year];
     let mut out = BTreeMap::new();
-    let cols = [
-        (TagFieldId::Title, "tracks.title"),
-        (TagFieldId::Artist, "tracks.artist"),
-        (TagFieldId::Album, "tracks.album"),
-        (TagFieldId::Genre, "tracks.genre"),
-        (TagFieldId::Label, "tracks.label"),
-        (TagFieldId::Year, "CAST(tracks.year AS TEXT)"),
-    ];
-    for (fid, expr) in cols {
-        let sql = format!("SELECT COALESCE(MIN({expr}), ''), COUNT(DISTINCT COALESCE({expr}, '')) {fw}");
-        if let Ok((val, cnt)) = conn.prepare_cached(&sql)?.query_row(params_from_iter(args.clone()), |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?))) {
-            let agg = match cnt {
-                0 => AggregatedValue::Empty,
-                1 if val.trim().is_empty() => AggregatedValue::Empty,
-                1 => AggregatedValue::Same(val),
-                n => AggregatedValue::Mixed { distinct: n.max(2) as usize },
-            };
+    if let Ok(aggs) = conn.prepare_cached(&sql)?.query_row(params_from_iter(args), |r| {
+        let mut items = Vec::with_capacity(fields.len());
+        for i in 0..fields.len() {
+            let v: String = r.get(i * 2)?;
+            let c: i64 = r.get(i * 2 + 1)?;
+            items.push(to_agg(v, c));
+        }
+        Ok(items)
+    }) {
+        for (fid, agg) in fields.into_iter().zip(aggs) {
             out.insert(fid, agg);
         }
     }
     Ok(out)
 }
 
-pub fn detect_full_renames_conn(
-    conn: &Connection,
-    old_album_pairs: &[(String, String)],
-    old_artist_pairs: &[(String, String)],
-    moved_ids: &[String],
-) -> Result<Renames> {
+pub fn detect_full_renames_conn(conn: &Connection, album_groups: &[(String, Vec<String>)], artist_groups: &[(String, Vec<String>)]) -> Result<Renames> {
     let mut out = Renames::default();
-    let moved_json = serde_json::to_string(moved_ids)?;
-    let unique_albums: HashSet<&str> = old_album_pairs.iter().map(|(o, _)| o.as_str()).collect();
-    for old_ck in unique_albums {
+    for (old_ck, moved_ids) in album_groups {
+        if moved_ids.is_empty() {
+            continue;
+        }
         let still_has: bool = conn.query_row("SELECT EXISTS(SELECT 1 FROM tracks WHERE visible = 1 AND album_key = ?1)", [old_ck], |r| r.get(0))?;
         if still_has {
             continue;
         }
+        let moved_json = serde_json::to_string(moved_ids)?;
         let mut stmt = conn.prepare_cached("SELECT DISTINCT album_key, album, artist FROM tracks WHERE id IN (SELECT value FROM json_each(?1))")?;
         let mut rows: Vec<(String, String, String)> =
             stmt.query_map([&moved_json], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?)))?.flatten().collect();
         rows.dedup_by(|a, b| a.0 == b.0);
         if rows.len() == 1
             && let Some((new_ck, album, artist)) = rows.into_iter().next()
-            && new_ck != old_ck
+            && new_ck != *old_ck
         {
-            out.albums.insert(KeyMove { old: old_ck.to_string(), new: new_ck, title: album, subtitle: artist });
+            out.albums.insert(KeyMove { old: old_ck.clone(), new: new_ck, title: album, subtitle: artist });
         }
     }
-    let unique_artists: HashSet<&str> = old_artist_pairs.iter().map(|(o, _)| o.as_str()).collect();
-    for old_ak in unique_artists {
+    for (old_ak, moved_ids) in artist_groups {
+        if moved_ids.is_empty() {
+            continue;
+        }
         let still_has: bool = conn.query_row("SELECT EXISTS(SELECT 1 FROM tracks WHERE visible = 1 AND artist_key = ?1)", [old_ak], |r| r.get(0))?;
         if still_has {
             continue;
         }
+        let moved_json = serde_json::to_string(moved_ids)?;
         let mut stmt = conn.prepare_cached("SELECT DISTINCT artist_key, artist FROM tracks WHERE id IN (SELECT value FROM json_each(?1))")?;
         let mut rows: Vec<(String, String)> = stmt.query_map([&moved_json], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?.flatten().collect();
         rows.dedup_by(|a, b| a.0 == b.0);
         if rows.len() == 1
             && let Some((new_ak, artist)) = rows.into_iter().next()
-            && new_ak != old_ak
+            && new_ak != *old_ak
         {
-            out.artists.insert(KeyMove { old: old_ak.to_string(), new: new_ak, title: artist, subtitle: String::new() });
+            out.artists.insert(KeyMove { old: old_ak.clone(), new: new_ak, title: artist, subtitle: String::new() });
         }
     }
     Ok(out)
@@ -131,8 +145,8 @@ impl OrbisStore {
         count_tag_target(&self.conn, target)
     }
 
-    pub fn resolve_tag_target_ids(&self, target: &TagTarget, limit: usize, offset: usize) -> Result<Vec<String>> {
-        resolve_tag_target_ids(&self.conn, target, limit, offset)
+    pub fn resolve_tag_target_ids(&self, target: &TagTarget, after_row: i64, limit: usize) -> Result<Vec<(i64, String)>> {
+        resolve_tag_target_ids(&self.conn, target, after_row, limit)
     }
 
     pub fn aggregate_sql_fields(&self, target: &TagTarget) -> Result<BTreeMap<TagFieldId, AggregatedValue>> {
@@ -141,16 +155,15 @@ impl OrbisStore {
 }
 
 impl OrbisDb {
-    pub fn resolve_tag_target_ids(&self, target: &TagTarget, limit: usize, offset: usize) -> Result<Vec<String>> {
-        self.with_reader(|c| resolve_tag_target_ids(c, target, limit, offset))
+    pub fn resolve_tag_target_ids(&self, target: &TagTarget, after_row: i64, limit: usize) -> Result<Vec<(i64, String)>> {
+        self.with_reader(|c| resolve_tag_target_ids(c, target, after_row, limit))
     }
 
     pub fn count_tag_target(&self, target: &TagTarget) -> Result<u64> {
         self.with_reader(|c| count_tag_target(c, target))
     }
 
-    pub fn detect_full_renames(&self, old_album_pairs: &[(String, String)], old_artist_pairs: &[(String, String)], moved_ids: &[String]) -> Result<Renames> {
-        let _ = params![0];
-        self.with_reader(|c| detect_full_renames_conn(c, old_album_pairs, old_artist_pairs, moved_ids))
+    pub fn detect_full_renames(&self, album_groups: &[(String, Vec<String>)], artist_groups: &[(String, Vec<String>)]) -> Result<Renames> {
+        self.with_reader(|c| detect_full_renames_conn(c, album_groups, artist_groups))
     }
 }

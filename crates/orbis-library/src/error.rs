@@ -25,6 +25,8 @@ pub enum Error {
     UnsupportedFormat(String),
     #[error("invalid or corrupt DSF header")]
     InvalidDsf,
+    #[error("invalid value '{1}' for {0}")]
+    InvalidFieldValue(&'static str, String),
 }
 
 pub type Result<T> = std::result::Result<T, Error>;

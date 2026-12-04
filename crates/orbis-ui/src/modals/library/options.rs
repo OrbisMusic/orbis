@@ -151,8 +151,8 @@ pub fn render_track_options_body(app: &OrbisApp, id: &str, p: Palette, cx: &mut 
             t(loc, "tags.edit_action"),
             p,
             move |this, cx| {
-                this.open_tag_editor(&id6);
-                this.invalidate_each(Dirty::modal(), cx);
+                this.close_modal_now(cx);
+                this.open_tag_inspector_for_track(&id6, cx);
             },
             cx,
         ))

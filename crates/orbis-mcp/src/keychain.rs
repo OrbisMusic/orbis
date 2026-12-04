@@ -123,10 +123,17 @@ pub fn load_api_key_from_keychain(provider: &str) -> Option<String> {
 
 /// Keychain account holding the user's AcoustID application key.
 pub const ACOUSTID_ACCOUNT: &str = "acoustid";
+/// Keychain account holding the user's optional Discogs personal access token.
+pub const DISCOGS_ACCOUNT: &str = "discogs";
 
 /// The AcoustID key to fingerprint with: Keychain first, then `ORBIS_ACOUSTID_KEY`; `None` means fingerprinting is off.
 pub fn acoustid_key() -> Option<String> {
     acoustid_key_from(load_api_key_from_keychain(ACOUSTID_ACCOUNT), std::env::var("ORBIS_ACOUSTID_KEY").ok())
+}
+
+/// The Discogs Personal Access Token: Keychain first, then `ORBIS_DISCOGS_TOKEN`; `None` uses unauthenticated rate-limited queries.
+pub fn discogs_token() -> Option<String> {
+    acoustid_key_from(load_api_key_from_keychain(DISCOGS_ACCOUNT), std::env::var("ORBIS_DISCOGS_TOKEN").ok())
 }
 
 fn acoustid_key_from(keychain: Option<String>, env: Option<String>) -> Option<String> {

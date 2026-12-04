@@ -43,6 +43,10 @@ pub fn render_track_table_row(
     let cols = app.layout.tracks_visible_cols(app.table_view(scope).columns);
     let (track_min, artist_min, album_min) = app.layout.tracks_flex_mins();
     let tid_detail = tr.id.clone();
+    let (tid_row_sel, tid_idx_sel) = (tr.id.clone(), tr.id.clone());
+    let row_idx = row_num.saturating_sub(1);
+    let inspector_open = app.engine_ui.tag_inspector.open;
+    let is_selected = inspector_open && app.engine_ui.tag_inspector.selection.is_selected(&tr.id);
     let uid = slot.map_or_else(|| tr.id.clone(), |s| format!("{s}-{}", tr.id));
     let row_key = format!("tracks-row-{uid}");
     let pl = slot.zip(match &app.nav {
@@ -60,7 +64,13 @@ pub fn render_track_table_row(
     let menu_open = slot.is_some() && app.playlist_view.row_menu_idx == slot;
     let show_actions = app.table_view(scope).actions_row.as_deref() == Some(row_key.as_str());
     let (fmt_tag, fmt_detail) = format_spec_label(tr);
-    let row_bg = if is_current { Rgba { a: 0.13, ..p.accent } } else { rgba(0x00000000) };
+    let row_bg = if is_selected {
+        Rgba { a: 0.16, ..p.accent }
+    } else if is_current {
+        Rgba { a: 0.13, ..p.accent }
+    } else {
+        rgba(0x00000000)
+    };
     let hover_bg = Rgba { a: 0.08, ..p.accent };
 
     let (title_group, bar_left, row_w, bar_w) = render_title_group(scope, tr, &uid, &row_key, track_min, is_current, liked, cols.index, app, p, cx);
@@ -99,6 +109,12 @@ pub fn render_track_table_row(
                     .when_some(slot.filter(|_| can_reorder), |el, s| {
                         el.cursor(CursorStyle::OpenHand).on_drag(DraggedPlaylistRow::new(s, tr, p), |d, _, _, cx| cx.new(|_| d.clone()))
                     })
+                    .when(inspector_open, |el| {
+                        el.cursor_pointer().on_click(cx.listener(move |this, ev: &gpui::ClickEvent, _, cx| {
+                            cx.stop_propagation();
+                            this.toggle_tag_row_selection(scope, row_idx, tid_idx_sel.clone(), ev.modifiers(), cx);
+                        }))
+                    })
                     .child(if show_grip {
                         div()
                             .size(p.px(26.0))
@@ -109,6 +125,18 @@ pub fn render_track_table_row(
                             .bg(if is_drag_src { p.active_glass } else { rgba(0x00000000) })
                             .hover(|s| s.bg(p.active_glass))
                             .child(icon_svg("grip-vertical", 15.0 * p.m.zoom, if is_drag_src { p.accent } else { p.subtle }))
+                            .into_any_element()
+                    } else if inspector_open {
+                        div()
+                            .size(p.px(18.0))
+                            .rounded(p.r(5.0))
+                            .border(p.bw())
+                            .border_color(if is_selected { p.accent } else { p.edge })
+                            .bg(if is_selected { p.accent } else { rgba(0x00000000) })
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .when(is_selected, |b| b.child(icon_svg("check", 12.0 * p.m.zoom, p.primary_ink)))
                             .into_any_element()
                     } else if is_playing {
                         icon_svg("audio-lines", 13.5 * p.m.zoom, p.accent).into_any_element()
@@ -192,7 +220,11 @@ pub fn render_track_table_row(
         .when(show_actions && !menu_open && drag.is_none(), |el| {
             el.child(render_hover_bar_overlay(scope, &row_key, &tr.id, is_playing, bar_left, bar_w, app, p, cx))
         })
-        .on_click(cx.listener(move |this, _, _, cx| {
+        .on_click(cx.listener(move |this, ev: &gpui::ClickEvent, _, cx| {
+            if this.engine_ui.tag_inspector.open && (ev.modifiers().platform || ev.modifiers().shift) {
+                this.toggle_tag_row_selection(scope, row_idx, tid_row_sel.clone(), ev.modifiers(), cx);
+                return;
+            }
             this.open_track_detail(&tid_detail, cx);
             this.invalidate(crate::region_views::Dirty::Nav, cx);
         }))

@@ -110,6 +110,7 @@ pub static CATALOG: [Shortcut; 49] = [
     sc("app.visualizer", "tip.visualizer", "shift-cmd-v", App),
     sc("app.bookmark", "menu.bar.bookmark_page", "cmd-d", App),
     sc("app.signal_path", "modal.fidelity_title", "cmd-i", App),
+    sc("app.tag_inspector", "tags.edit_tags", "cmd-e", App),
     sc("app.new_playlist", "modal.create_playlist_title", "cmd-n", App),
     sc("app.import", "modal.profile_import", "cmd-o", App),
     sc("app.next_layout", "menu.layout_next", "shift-cmd-l", App),

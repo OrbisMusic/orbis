@@ -67,6 +67,7 @@ impl OrbisApp {
             }
             "app.bookmark" => self.toggle_bookmark_current(),
             "app.signal_path" => self.modal = Some(ModalKind::FidelityLedger),
+            "app.tag_inspector" => self.open_tag_inspector_from_context(cx),
             "app.new_playlist" => {
                 self.input_text.clear();
                 self.modal = Some(ModalKind::NewPlaylist(None));

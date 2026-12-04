@@ -22,10 +22,11 @@ impl OrbisApp {
         use LayerKind as L;
         let layout = self.layout;
         let spectro = !self.karaoke_open && (self.spectro_drawer.open || self.spectro_drawer.progress > 0.0);
+        let tag_drawer = !self.karaoke_open && self.engine_ui.tag_inspector.open;
         [
             (L::Karaoke, self.karaoke_open),
             (L::VizOverlay, self.visualizer.open),
-            (L::Drawers, spectro || layout.sidebar_overlay()),
+            (L::Drawers, spectro || tag_drawer || layout.sidebar_overlay()),
             (L::Titlebar, has_titlebar),
             (L::Menus, layout.sidebar_shown() || self.avatar_menu_open || self.ai_ui.model_menu.open.is_some()),
             (L::SettingsModal, settings_modal),
@@ -47,6 +48,7 @@ pub(crate) fn render_layer(app: &OrbisApp, l: LayerKind, p: Palette, cx: &mut Co
         LayerKind::Drawers => {
             if !app.karaoke_open {
                 out.extend(render_spectro_drawer(app, p, cx));
+                out.extend(crate::tag_inspector::render_tag_inspector_drawer(app, p, cx));
             }
             if app.layout.sidebar_overlay() {
                 out.push(sidebar_drawer(app, p, cx));

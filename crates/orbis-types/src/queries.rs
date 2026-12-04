@@ -54,8 +54,12 @@ pub enum QueryRequest {
     LiveRadio(crate::local_work::LiveRadioJob),
     /// Multi-track tag inspection served by `orbis-control` (SQLite + bounded file reads at utility QoS).
     InspectTags(crate::InspectTagsRequest, Reply<crate::TagInspectionSummary>),
+    /// Embedded artwork `(bytes, mime)` of one audio file, served by `orbis-control`.
+    ReadTrackCover(std::path::PathBuf, Reply<(Vec<u8>, String)>),
     /// Most recent persistent tag undo transaction, if any.
     RecentTagUndo(Reply<Option<crate::TagUndoSummary>>),
+    /// Saved + built-in Mp3tag Action Groups.
+    TagActionGroups(Reply<Vec<crate::ActionGroup>>),
 }
 
 /// The Search page's local matches are the index's track hits, then the tracks the text matches (`any_q`) in

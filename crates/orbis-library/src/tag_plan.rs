@@ -71,6 +71,7 @@ pub fn apply_tag_form_one(track: &Track, form: &TagFormPatch, dry_run: bool) -> 
         Some(_) => return Err(Error::NotRegularFile(track.audio_path.clone())),
         None => {}
     }
+    validate_form_patch(form, &track.audio_path)?;
     let snap = read_file_tag_snapshot(&track.audio_path)?;
     let (diffs, undo_fields) = compute_form_diffs(&track.id, &snap, form);
     if dry_run || diffs.is_empty() {
@@ -124,8 +125,9 @@ fn write_native_form(path: &Path, form: &TagFormPatch, before: (u64, SystemTime)
         FileType::Mp4 => {
             let mut mp4 = Mp4File::read_from(&mut f, opts)?;
             let Some(ilst) = mp4.ilst_mut() else { return Ok(false) };
-            let _ = apply_all(form, |k, e| apply_ilst_field(ilst, k, e));
-            write_tag_atomically(path, before, |tmp| Ok(ilst.save_to_path(tmp, WriteOptions::default())?))?;
+            if apply_all(form, |k, e| apply_ilst_field(ilst, k, e)) {
+                write_tag_atomically(path, before, |tmp| Ok(ilst.save_to_path(tmp, WriteOptions::default())?))?;
+            }
             Ok(true)
         }
         FileType::Flac => {
@@ -133,10 +135,10 @@ fn write_native_form(path: &Path, form: &TagFormPatch, before: (u64, SystemTime)
             if flac.vorbis_comments().is_none() {
                 flac.set_vorbis_comments(VorbisComments::default());
             }
-            if let Some(vc) = flac.vorbis_comments_mut() {
-                let _ = apply_all(form, |k, e| apply_vorbis_field(vc, k, e));
+            let dirty = flac.vorbis_comments_mut().is_some_and(|vc| apply_all(form, |k, e| apply_vorbis_field(vc, k, e)));
+            if dirty {
+                write_tag_atomically(path, before, |tmp| Ok(flac.save_to_path(tmp, WriteOptions::default())?))?;
             }
-            write_tag_atomically(path, before, |tmp| Ok(flac.save_to_path(tmp, WriteOptions::default())?))?;
             Ok(true)
         }
         FileType::Vorbis => save_vc(VorbisFile::read_from(&mut f, opts)?.vorbis_comments_mut(), path, form, before),
@@ -145,15 +147,34 @@ fn write_native_form(path: &Path, form: &TagFormPatch, before: (u64, SystemTime)
     }
 }
 
+fn validate_form_patch(form: &TagFormPatch, path: &Path) -> Result<()> {
+    let is_mp4 = path.extension().and_then(|s| s.to_str()).is_some_and(|e| e.eq_ignore_ascii_case("m4a") || e.eq_ignore_ascii_case("mp4"));
+    for (&field, edit) in &form.fields {
+        let FieldEdit::Set(val) = edit else { continue };
+        match field {
+            TagFieldId::TrackNumber | TagFieldId::TrackTotal | TagFieldId::DiscNumber | TagFieldId::DiscTotal => {
+                val.trim().parse::<u32>().map_err(|_| Error::InvalidFieldValue(field.key(), val.clone()))?;
+            }
+            TagFieldId::MovementNumber if is_mp4 => {
+                val.trim().parse::<i32>().map_err(|_| Error::InvalidFieldValue(field.key(), val.clone()))?;
+            }
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
 fn save_id3(tag: Option<&mut lofty::id3::v2::Id3v2Tag>, path: &Path, form: &TagFormPatch, before: (u64, SystemTime)) -> Result<bool> {
     let Some(t) = tag else { return Ok(false) };
-    let _ = apply_all(form, |k, e| apply_id3_field(t, k, e));
-    write_tag_atomically(path, before, |tmp| Ok(t.save_to_path(tmp, WriteOptions::default())?))?;
+    if apply_all(form, |k, e| apply_id3_field(t, k, e)) {
+        write_tag_atomically(path, before, |tmp| Ok(t.save_to_path(tmp, WriteOptions::default())?))?;
+    }
     Ok(true)
 }
 
 fn save_vc(vc: &mut VorbisComments, path: &Path, form: &TagFormPatch, before: (u64, SystemTime)) -> Result<bool> {
-    let _ = apply_all(form, |k, e| apply_vorbis_field(vc, k, e));
-    write_tag_atomically(path, before, |tmp| Ok(vc.save_to_path(tmp, WriteOptions::default())?))?;
+    if apply_all(form, |k, e| apply_vorbis_field(vc, k, e)) {
+        write_tag_atomically(path, before, |tmp| Ok(vc.save_to_path(tmp, WriteOptions::default())?))?;
+    }
     Ok(true)
 }

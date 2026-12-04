@@ -234,7 +234,9 @@ mod tests {
         insert("ogg", "OGG");
         insert("flac", "FLAC");
         ensure_v3_schema(&conn).unwrap();
-        let state = |id: &str| conn.query_row("SELECT lufs, mel_json FROM tracks WHERE id = ?1", [id], |r| Ok((r.get::<_, Option<f64>>(0)?, r.get::<_, String>(1)?))).unwrap();
+        let state = |id: &str| {
+            conn.query_row("SELECT lufs, mel_json FROM tracks WHERE id = ?1", [id], |r| Ok((r.get::<_, Option<f64>>(0)?, r.get::<_, String>(1)?))).unwrap()
+        };
         assert_eq!(state("ogg"), (None, "[]".into()));
         assert_eq!(state("flac"), (Some(-70.0), "[1.0]".into()));
         // Runs once: a silent OGG analysed after the fix keeps its analysis on the next launch.

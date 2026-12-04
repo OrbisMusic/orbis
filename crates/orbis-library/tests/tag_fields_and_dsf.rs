@@ -197,6 +197,26 @@ fn dsf_writes_and_updates_id3v2_without_corrupting_dsd_audio() {
 
     let dff = track_for("d2", "DSD64", dir.join("x.dff"));
     assert!(matches!(apply_tag_form_one(&dff, &f1, false), Err(Error::UnsupportedFormat(_))));
+
+    // Reject invalid integer values cleanly without writing garbage to file/diffs.
+    let mut bad_num = TagFormPatch::default();
+    bad_num.set(TagFieldId::TrackNumber, "abc");
+    assert!(matches!(apply_tag_form_one(&tr, &bad_num, true), Err(Error::InvalidFieldValue("track_number", _))));
+
+    // Clear all written tags: DSF must truncate back to audio_end and reset metadata_offset = 0.
+    let mut clear_all = TagFormPatch::default();
+    clear_all.clear(TagFieldId::Title);
+    clear_all.clear(TagFieldId::Artist);
+    clear_all.clear(TagFieldId::Album);
+    clear_all.clear(TagFieldId::TrackNumber);
+    apply_tag_form_one(&tr, &clear_all, false).unwrap();
+    assert!(read_dsf_id3v2(&dsf).unwrap().is_none());
+    let truncated = fs::read(&dsf).unwrap();
+    assert_eq!(truncated.len(), audio_end);
+    assert_eq!(&truncated[92..audio_end], &[0xA5; 64]);
+    assert_eq!(u64::from_le_bytes(truncated[12..20].try_into().unwrap()), audio_end as u64);
+    assert_eq!(u64::from_le_bytes(truncated[20..28].try_into().unwrap()), 0);
+
     let _ = TextEncoding::UTF8;
     let _ = fs::remove_dir_all(&dir);
 }

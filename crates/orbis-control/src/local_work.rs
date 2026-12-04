@@ -51,6 +51,11 @@ pub(crate) fn serve_local_work_with_db(catalog: QueryHandle, db: Option<orbis_db
                         eprintln!("orbis: tag inspect worker queue full, dropping request: {err}");
                     }
                 }
+                QueryRequest::ReadTrackCover(path, reply) => spawn("orbis-cover-read", move || {
+                    if !reply.is_closed() {
+                        let _ = reply.try_send(orbis_library::read_embedded_cover(&path).ok().flatten());
+                    }
+                }),
                 QueryRequest::Spectrogram(job) => spawn("orbis-spectrogram", move || spectrogram(job)),
                 QueryRequest::LiveRadio(job) => spawn("orbis-live-radio", move || live_radio(job)),
                 // Readers that are gone drop the read: its reply closes, which the asker reads as `None`.

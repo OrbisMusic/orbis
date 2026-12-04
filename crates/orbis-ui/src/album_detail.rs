@@ -69,7 +69,8 @@ fn render_album_page(app: &OrbisApp, grp: &AlbumGroup<'_>, table_n: usize, p: Pa
     let rm_ids = album_ids.clone();
     let graph_section = crate::graph_credits_panel::render_album_graph_section(app, &lead.artist, &lead.album, &album_ids, p, cx);
     let (alb_play, alb_shuf) = (lead.album.clone(), lead.album.clone());
-    let (key_play, key_shuf, lead_play) = (grp.key.clone(), grp.key.clone(), lead.id.clone());
+    let (key_play, key_shuf, lead_play, key_tags, alb_tags) = (grp.key.clone(), grp.key.clone(), lead.id.clone(), grp.key.clone(), lead.album.clone());
+    let (key_menu_tags, alb_menu_tags) = (grp.key.clone(), lead.album.clone());
     let lead_id_like = lead.id.clone();
     let lead_id_pl = lead.id.clone();
     let liked = {
@@ -146,6 +147,9 @@ fn render_album_page(app: &OrbisApp, grp: &AlbumGroup<'_>, table_n: usize, p: Pa
             this.modal = Some(ModalKind::AddToPlaylist(lead_id_pl.clone()));
             this.invalidate_each(crate::region_views::Dirty::modal(), cx);
         })))
+        .child(icon_btn("alb-detail-tags", "tag", false).icon_tip(t(loc, "tags.edit_tags"), p).on_click(cx.listener(move |this, _, _, cx| {
+            this.open_tag_inspector(Some(orbis_types::TagTarget::Album { cluster_key: key_tags.clone() }), alb_tags.clone(), cx);
+        })))
         .child(crate::popover_menu::detail_menu(
             app,
             "alb-detail-more",
@@ -154,7 +158,18 @@ fn render_album_page(app: &OrbisApp, grp: &AlbumGroup<'_>, table_n: usize, p: Pa
             lead.audio_path.clone(),
             t(loc, "library.remove_album").into(),
             rm_ids.into(),
-            Vec::new(),
+            vec![crate::popover_menu::menu_item(
+                "alb-detail-more-tags",
+                "tag",
+                t(loc, "tags.edit_tags"),
+                false,
+                p,
+                move |a, cx| {
+                    a.detail_menu = None;
+                    a.open_tag_inspector(Some(orbis_types::TagTarget::Album { cluster_key: key_menu_tags.clone() }), alb_menu_tags.clone(), cx);
+                },
+                cx,
+            )],
             p,
             cx,
         ));

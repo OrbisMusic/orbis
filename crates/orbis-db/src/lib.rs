@@ -23,6 +23,7 @@ mod seed;
 pub mod separators;
 mod session;
 mod store_ops;
+pub mod tag_actions_store;
 pub mod tag_credits;
 pub mod tag_target;
 pub mod tag_undo;

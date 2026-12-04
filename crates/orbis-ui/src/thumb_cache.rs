@@ -85,6 +85,23 @@ pub(crate) fn take_ready() -> bool {
     READY.swap(false, Ordering::AcqRel)
 }
 
+/// Evicts cached thumbnail lookups when underlying audio or image cover files are modified on disk.
+pub fn invalidate_paths(paths: &[PathBuf]) {
+    if paths.is_empty() {
+        return;
+    }
+    if let Ok(mut g) = cache().lock() {
+        for p in paths {
+            for hero in [false, true] {
+                let key = (p.clone(), hero);
+                g.resolved.remove(&key);
+                g.failed.remove(&key);
+                g.inflight.remove(&key);
+            }
+        }
+    }
+}
+
 /// Synchronous thumbnail scaling for tests and callers already off the UI thread.
 pub fn resolve_blocking(path: &Path, hero: bool) -> PathBuf {
     let dir = worker::thumb_dir();

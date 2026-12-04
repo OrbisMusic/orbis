@@ -4,6 +4,17 @@ use async_channel::Receiver;
 use orbis_control::{CoreHandle, TokioRuntimeHost, UdsDaemon, default_socket_path};
 use orbis_remote::RemoteServer;
 use orbis_types::{CoreEvent, CoreSnapshot, FidelityLedger, MeterTapSnapshot, OrbisCommand, OrbisResponse};
+use std::path::PathBuf;
+
+pub struct TagJobDoneUi {
+    pub job_id: u64,
+    pub tx_id: Option<String>,
+    pub applied: u64,
+    pub failed: u64,
+    pub failures_sample: Vec<String>,
+    pub touched_cover_paths: Vec<PathBuf>,
+    pub renames: orbis_types::catalog_keys::Renames,
+}
 
 pub struct RemoteConnectSession {
     pub endpoint: String,
@@ -25,6 +36,8 @@ pub struct CoreEventBatch {
     pub read_failed: Vec<(String, String)>,
     /// The catalog changed (scan batch, files found missing): paged listings reopen.
     pub library_updated: bool,
+    pub tag_progress: Option<(u64, u64, u64, u64)>,
+    pub tag_finished: Vec<TagJobDoneUi>,
 }
 
 enum ServerBootMsg {
@@ -197,6 +210,10 @@ impl RemoteBridge {
                 CoreEvent::Toast { message } => batch.toasts.push(message),
                 CoreEvent::ReadFailed { name, error } => batch.read_failed.push((name, error)),
                 CoreEvent::LibraryUpdated { .. } => batch.library_updated = true,
+                CoreEvent::TagJobProgress { job_id, done, total, failed } => batch.tag_progress = Some((job_id, done, total, failed)),
+                CoreEvent::TagJobFinished { job_id, tx_id, applied, failed, failures_sample, touched_cover_paths, renames } => {
+                    batch.tag_finished.push(TagJobDoneUi { job_id, tx_id, applied, failed, failures_sample, touched_cover_paths, renames });
+                }
             }
         }
         batch

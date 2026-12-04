@@ -16,6 +16,7 @@ impl OrbisApp {
             || self.ai_ui.model_menu.open.is_some()
             || self.output_picker.open
             || (self.spectro_drawer.open && self.spectro_drawer.track_id.as_deref().is_some_and(|id| self.track_by_id(id).is_some()))
+            || self.engine_ui.tag_inspector.open
             || self.compact_sidebar_open
             || self.has_popover_menu();
         let on_subpage = matches!(
@@ -52,6 +53,10 @@ impl OrbisApp {
                 self.visualizer.open = false;
             } else if self.spectro_drawer.open {
                 self.close_spectrogram();
+            } else if self.engine_ui.tag_inspector.open {
+                if self.engine_ui.tag_inspector.focus.take().is_none() {
+                    self.close_tag_inspector();
+                }
             }
             self.close_avatar_menu();
             self.ai_ui.model_menu.close();

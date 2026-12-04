@@ -1,12 +1,14 @@
+mod apply;
+mod plan_exec;
 mod worker;
 
 use crate::core_bus::OrbisCore;
 use orbis_types::{CoreEvent, OrbisResponse, PREVIEW_DIFF_CAP, PREVIEW_SCAN_CAP, TagPlan, TagPlanPreviewResult, TagTarget};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, TryRecvError};
-use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, Instant, SystemTime};
 
@@ -79,32 +81,37 @@ impl OrbisCore {
     }
 
     pub(crate) fn handle_preview_tag_plan(&self, target: &TagTarget, plan: &TagPlan) -> OrbisResponse {
-        let TagPlan::Form(form) = plan;
         let Ok(total) = self.db.count_tag_target(target) else {
             return OrbisResponse::Error { code: "tag_preview_failed".into(), message: "Could not count target tracks".into() };
         };
         let limit = (total as usize).min(PREVIEW_SCAN_CAP);
-        let ids = self.db.resolve_tag_target_ids(target, limit, 0).unwrap_or_default();
+        let ids: Vec<String> = self.db.resolve_tag_target_ids(target, 0, limit).unwrap_or_default().into_iter().map(|(_, id)| id).collect();
         let tracks = if ids.is_empty() { Vec::new() } else { self.db.tracks(&ids).unwrap_or_default() };
 
+        let mut auto_ctx = plan_exec::AutoNumberCtx::from_tracks(&tracks, plan);
         let mut out = TagPlanPreviewResult { truncated: total > PREVIEW_SCAN_CAP as u64, ..Default::default() };
         for tr in tracks {
             if orbis_library::file_writable_reason(&tr.audio_path, &tr.format).is_some() {
                 out.readonly_skipped += 1;
                 continue;
             }
-            if let Ok(outcome) = orbis_library::apply_tag_form_one(&tr, form, true)
-                && !outcome.diffs.is_empty()
-            {
-                out.affected_tracks += 1;
-                for diff in outcome.diffs {
-                    if out.diffs.len() < PREVIEW_DIFF_CAP {
-                        out.diffs.push(diff);
-                    } else {
-                        out.truncated = true;
-                        break;
+            match plan_exec::preview_plan_one(&tr, plan, &mut auto_ctx) {
+                Ok(diffs) if !diffs.is_empty() => {
+                    out.affected_tracks += 1;
+                    for diff in diffs {
+                        if out.diffs.len() < PREVIEW_DIFF_CAP {
+                            out.diffs.push(diff);
+                        } else {
+                            out.truncated = true;
+                            break;
+                        }
                     }
                 }
+                Ok(_) => {}
+                Err(e @ orbis_library::Error::InvalidFieldValue(..)) => {
+                    return OrbisResponse::Error { code: "invalid_tag_value".into(), message: e.to_string() };
+                }
+                Err(_) => {}
             }
         }
         OrbisResponse::TagPlanPreview(out)

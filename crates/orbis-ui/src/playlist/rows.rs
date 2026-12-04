@@ -113,8 +113,8 @@ pub fn render_row_popover(app: &OrbisApp, pl: &Playlist, idx: usize, tr: &Track,
     let can_reorder = pl.smart.is_none() && app.playlist_table.custom_order();
     let liked = app.is_liked(&tr.id);
     let (k1, k_up, k_dn, k_rm) = (pl.key.clone(), pl.key.clone(), pl.key.clone(), pl.key.clone());
-    let (t_play, t_next, t_q, t_lk, t_pl, t_rm, alb_k) =
-        (tr.id.clone(), tr.id.clone(), tr.id.clone(), tr.id.clone(), tr.id.clone(), tr.id.clone(), tr.cluster_key());
+    let (t_play, t_next, t_q, t_lk, t_pl, t_tag, t_rm, alb_k) =
+        (tr.id.clone(), tr.id.clone(), tr.id.clone(), tr.id.clone(), tr.id.clone(), tr.id.clone(), tr.id.clone(), tr.cluster_key());
 
     let item = |id: String, ico: &'static str, lbl: &'static str, danger: bool, action: Box<dyn Fn(&mut OrbisApp)>, cx: &mut Context<'_, OrbisApp>| {
         menu_item(
@@ -174,6 +174,18 @@ pub fn render_row_popover(app: &OrbisApp, pl: &Playlist, idx: usize, tr: &Track,
             a.open_albums();
             a.selected_album = Some(alb_k.clone());
         }),
+        cx,
+    ));
+    items.push(menu_item(
+        format!("prm-tag-{idx}"),
+        "tag",
+        t(loc, "tags.edit_tags"),
+        false,
+        p,
+        move |a, cx| {
+            a.playlist_view.close_menus();
+            a.open_tag_inspector_for_track(&t_tag, cx);
+        },
         cx,
     ));
     if pl.smart.is_none() {

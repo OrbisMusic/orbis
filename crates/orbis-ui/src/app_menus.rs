@@ -56,6 +56,7 @@ pub fn set_localized_menus(cx: &mut App, loc: LocaleId) {
             name: t(loc, "menu.bar.song").into(),
             items: vec![
                 sc(t(loc, "modal.fidelity_title"), "app.signal_path"),
+                sc(t(loc, "tags.edit_tags"), "app.tag_inspector"),
                 sc(t(loc, "menu.lens_radio"), "app.lens"),
                 MenuItem::action(t(loc, "menu.remote_pairing"), OpenRemotePair),
                 MenuItem::separator(),

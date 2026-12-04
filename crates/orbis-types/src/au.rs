@@ -57,6 +57,9 @@ impl AuChainConfig {
     pub fn sanitized(mut self) -> Self {
         let mut seen = Vec::with_capacity(self.slots.len().min(MAX_AU_SLOTS));
         self.slots.retain(|s| {
+            if s.slot_id == 0 {
+                return true;
+            }
             if seen.contains(&s.slot_id) {
                 false
             } else {

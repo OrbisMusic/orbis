@@ -1,10 +1,11 @@
+use super::apply::{RenameTracker, build_revert_extended, build_revert_form, record_cover_paths, sync_written_chunk};
+use super::plan_exec::{AutoNumberCtx, execute_plan_one};
 use super::{RecentTagWrites, TagJobDone, TagJobMsg};
-use crate::core_ops::ingest_into_db;
 use orbis_db::OrbisDb;
-use orbis_db::scanner::{read_track_from_path, throttle};
+use orbis_db::scanner::throttle;
 use orbis_db::tag_undo::{TagUndoPayload, TagUndoTrackOp};
-use orbis_library::{TrackWriteOutcome, apply_tag_form_one, file_stamp, read_file_tag_snapshot};
-use orbis_types::{FieldEdit, TagFieldId, TagFormPatch, TagPlan, TagTarget, Track};
+use orbis_library::file_stamp;
+use orbis_types::{MAX_EXPLICIT_TAG_IDS, TagPlan, TagTarget, Track};
 use std::collections::HashSet;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::Sender;
@@ -25,30 +26,41 @@ pub(super) fn run_write_job(
     label: String,
     tx: Sender<TagJobMsg>,
 ) {
-    let TagPlan::Form(form) = plan;
     let total = db.count_tag_target(&target).unwrap_or(0);
     let (mut done, mut applied, mut failed) = (0_u64, 0_u64, 0_u64);
     let mut failures_sample = Vec::new();
     let mut undo_ops = Vec::new();
+    let mut undo_capped = false;
+    let mut touched_cover_paths = Vec::new();
+    let mut seen_covers = HashSet::new();
     let mut renames = RenameTracker::default();
+    let mut auto_ctx = AutoNumberCtx::from_target(&db, &target, &plan);
+    let mut after_row = 0_i64;
 
-    // Snapshot target IDs once upfront so mid-job renames of Album/Artist keys do not shift paginated offsets.
-    let all_ids = resolve_all_ids(&db, &target, total as usize);
-    for id_chunk in all_ids.chunks(TAG_CHUNK) {
+    loop {
         if cancel.load(Ordering::Acquire) {
             break;
         }
+        let page = db.resolve_tag_target_ids(&target, after_row, TAG_CHUNK).unwrap_or_default();
+        let Some(&(last_row, _)) = page.last() else {
+            break;
+        };
+        after_row = last_row;
+        let ids: Vec<String> = page.into_iter().map(|(_, id)| id).collect();
         let busy_since = Instant::now();
-        let tracks = db.tracks(id_chunk).unwrap_or_default();
+        let tracks = db.tracks(&ids).unwrap_or_default();
         let mut written = Vec::new();
         for tr in tracks {
             if cancel.load(Ordering::Acquire) {
                 break;
             }
             done += 1;
-            match apply_tag_form_one(&tr, &form, false) {
-                Ok(out) if !out.diffs.is_empty() => {
+            match execute_plan_one(&tr, &plan, &mut auto_ctx) {
+                Ok(out) if out.has_diffs => {
                     record_recent(&recent, &tr.audio_path, out.post_stamp);
+                    if out.cover_touched {
+                        record_cover_paths(&mut touched_cover_paths, &mut seen_covers, &tr);
+                    }
                     renames.record(&tr);
                     applied += 1;
                     written.push((tr, out));
@@ -63,13 +75,22 @@ pub(super) fn run_write_job(
         let db_changed = !written.is_empty();
         if db_changed {
             sync_written_chunk(&db, &written);
-            for (tr, out) in written {
-                undo_ops.push(TagUndoTrackOp {
-                    track_id: tr.id,
-                    audio_path: tr.audio_path,
-                    prev_fields: out.undo_fields.into_iter().map(|u| (u.field, u.before)).collect(),
-                    post_stamp: out.post_stamp.map(stamp_pair),
-                });
+            if !undo_capped {
+                let undoable: Vec<_> = written.into_iter().filter(|(_, o)| !o.undo_fields.is_empty() || !o.undo_extended.is_empty()).collect();
+                if undo_ops.len() + undoable.len() <= MAX_EXPLICIT_TAG_IDS {
+                    for (tr, out) in undoable {
+                        undo_ops.push(TagUndoTrackOp {
+                            track_id: tr.id,
+                            audio_path: tr.audio_path,
+                            prev_fields: out.undo_fields,
+                            prev_extended: out.undo_extended,
+                            post_stamp: out.post_stamp.map(stamp_pair),
+                        });
+                    }
+                } else {
+                    undo_ops.clear();
+                    undo_capped = true;
+                }
             }
         }
         let _ = tx.send(TagJobMsg::Chunk { done, total, failed, db_changed });
@@ -77,7 +98,7 @@ pub(super) fn run_write_job(
     }
 
     let renames = renames.resolve(&db);
-    let tx_id = if undo_ops.is_empty() {
+    let tx_id = if undo_capped || undo_ops.is_empty() {
         None
     } else {
         let id = next_tx_id();
@@ -85,17 +106,18 @@ pub(super) fn run_write_job(
         let _ = db.record_tag_undo(&id, &label, applied, &payload);
         Some(id)
     };
-    let _ = tx.send(TagJobMsg::Done(TagJobDone { job_id, tx_id, applied, failed, failures_sample, renames, ..Default::default() }));
+    let _ = tx.send(TagJobMsg::Done(TagJobDone { job_id, tx_id, applied, failed, failures_sample, touched_cover_paths, renames }));
 }
 
 pub(super) fn run_undo_job(job_id: u64, db: OrbisDb, recent: Arc<Mutex<RecentTagWrites>>, cancel: Arc<AtomicBool>, tx: Sender<TagJobMsg>) {
-    let Ok(Some((summary, payload))) = db.pop_tag_undo() else {
+    let Ok(Some((summary, payload))) = db.load_latest_tag_undo_payload() else {
         let _ = tx.send(TagJobMsg::Done(TagJobDone { job_id, ..Default::default() }));
         return;
     };
     let total = payload.ops.len() as u64;
-    let (mut done, mut applied, mut failed) = (0_u64, 0_u64, 0_u64);
+    let (mut done, mut applied, mut failed, mut processed) = (0_u64, 0_u64, 0_u64, 0_usize);
     let mut failures_sample = Vec::new();
+    let mut updated_stamps = Vec::new();
     let mut renames = RenameTracker::default();
 
     for chunk in payload.ops.chunks(TAG_CHUNK) {
@@ -105,11 +127,17 @@ pub(super) fn run_undo_job(job_id: u64, db: OrbisDb, recent: Arc<Mutex<RecentTag
         let busy_since = Instant::now();
         let ids: Vec<String> = chunk.iter().map(|o| o.track_id.clone()).collect();
         let rows: std::collections::HashMap<String, Track> = db.tracks(&ids).unwrap_or_default().into_iter().map(|t| (t.id.clone(), t)).collect();
+        let known_stamps = db.known_tag_stamps(&ids).unwrap_or_default();
         let mut written = Vec::new();
         for op in chunk {
+            if cancel.load(Ordering::Acquire) {
+                break;
+            }
             done += 1;
+            processed += 1;
             let cur_stamp = file_stamp(&op.audio_path).ok().map(stamp_pair);
-            if op.post_stamp.is_some() && cur_stamp != op.post_stamp {
+            let known = cur_stamp.is_some() && known_stamps.get(&op.track_id).copied() == cur_stamp;
+            if op.post_stamp.is_some() && cur_stamp != op.post_stamp && !known {
                 failed += 1;
                 push_failure(&mut failures_sample, &op.track_id, "file changed on disk; skipped undo");
                 continue;
@@ -119,10 +147,17 @@ pub(super) fn run_undo_job(job_id: u64, db: OrbisDb, recent: Arc<Mutex<RecentTag
                 push_failure(&mut failures_sample, &op.track_id, "track missing in catalog");
                 continue;
             };
-            let revert = build_revert_form(&op.prev_fields);
-            match apply_tag_form_one(&tr, &revert, false) {
+            let revert = if !op.prev_extended.is_empty() {
+                TagPlan::Extended(build_revert_extended(&op.prev_extended))
+            } else {
+                TagPlan::Form(build_revert_form(&op.prev_fields))
+            };
+            match execute_plan_one(&tr, &revert) {
                 Ok(out) => {
                     record_recent(&recent, &tr.audio_path, out.post_stamp);
+                    if let Some(st) = out.post_stamp.map(stamp_pair) {
+                        updated_stamps.push((tr.id.clone(), st));
+                    }
                     renames.record(&tr);
                     applied += 1;
                     written.push((tr, out));
@@ -141,92 +176,15 @@ pub(super) fn run_undo_job(job_id: u64, db: OrbisDb, recent: Arc<Mutex<RecentTag
         thread::sleep(throttle(busy_since.elapsed()));
     }
 
+    let remaining = (processed < payload.ops.len()).then(|| TagUndoPayload { ops: payload.ops[processed..].to_vec(), renames: Default::default() });
+    let _ = db.finish_tag_undo(&summary.tx_id, remaining.as_ref(), updated_stamps);
     let renames = renames.resolve(&db);
     let _ = tx.send(TagJobMsg::Done(TagJobDone { job_id, tx_id: Some(summary.tx_id), applied, failed, failures_sample, renames, ..Default::default() }));
-}
-
-fn resolve_all_ids(db: &OrbisDb, target: &TagTarget, expected: usize) -> Vec<String> {
-    let mut ids = Vec::with_capacity(expected);
-    let mut offset = 0;
-    loop {
-        let batch = db.resolve_tag_target_ids(target, 500, offset).unwrap_or_default();
-        if batch.is_empty() {
-            break;
-        }
-        offset += batch.len();
-        ids.extend(batch);
-    }
-    ids
-}
-
-fn sync_written_chunk(db: &OrbisDb, written: &[(Track, TrackWriteOutcome)]) {
-    let mut refreshed = Vec::with_capacity(written.len());
-    let mut user_edits = Vec::with_capacity(written.len());
-    for (old_tr, out) in written {
-        let mut fresh = read_track_from_path(&old_tr.audio_path).unwrap_or_else(|| old_tr.clone());
-        let touched: Vec<TagFieldId> = out.undo_fields.iter().map(|u| u.field).collect();
-        if touched.contains(&TagFieldId::Title)
-            && let Ok(snap) = read_file_tag_snapshot(&old_tr.audio_path)
-            && let Some(exact_title) = snap.fields.get(&TagFieldId::Title)
-        {
-            fresh.title = exact_title.clone();
-        } else if !touched.contains(&TagFieldId::Title) && fresh.title.eq_ignore_ascii_case(&old_tr.title) {
-            fresh.title = old_tr.title.clone();
-        }
-        refreshed.push(fresh);
-        if !touched.is_empty() {
-            user_edits.push((old_tr.id.clone(), touched));
-        }
-    }
-    let _ = ingest_into_db(db, &refreshed);
-    let _ = db.mark_user_tag_edits(user_edits);
-}
-
-fn build_revert_form(prev: &[(TagFieldId, Option<String>)]) -> TagFormPatch {
-    let mut form = TagFormPatch::default();
-    for (f, val) in prev {
-        match val {
-            Some(v) => form.fields.insert(*f, FieldEdit::Set(v.clone())),
-            None => form.fields.insert(*f, FieldEdit::Clear),
-        };
-    }
-    form
 }
 
 fn record_recent(recent: &Arc<Mutex<RecentTagWrites>>, path: &std::path::Path, stamp: Option<(u64, SystemTime)>) {
     let mut guard = recent.lock().unwrap_or_else(|e| e.into_inner());
     guard.record(path.to_path_buf(), stamp);
-}
-
-#[derive(Default)]
-struct RenameTracker {
-    seen_albums: HashSet<String>,
-    old_albums: Vec<(String, String)>,
-    seen_artists: HashSet<String>,
-    old_artists: Vec<(String, String)>,
-    moved_ids: Vec<String>,
-}
-
-impl RenameTracker {
-    fn record(&mut self, tr: &Track) {
-        self.moved_ids.push(tr.id.clone());
-        let ck = tr.cluster_key();
-        if self.seen_albums.insert(ck.clone()) {
-            self.old_albums.push((ck, tr.album.clone()));
-        }
-        let ak = orbis_types::catalog_keys::artist_key(&tr.artist);
-        if self.seen_artists.insert(ak.clone()) {
-            self.old_artists.push((ak, tr.artist.clone()));
-        }
-    }
-
-    fn resolve(self, db: &OrbisDb) -> orbis_types::catalog_keys::Renames {
-        if self.moved_ids.is_empty() {
-            Default::default()
-        } else {
-            db.detect_full_renames(&self.old_albums, &self.old_artists, &self.moved_ids).unwrap_or_default()
-        }
-    }
 }
 
 fn push_failure(samples: &mut Vec<String>, id: &str, msg: &str) {

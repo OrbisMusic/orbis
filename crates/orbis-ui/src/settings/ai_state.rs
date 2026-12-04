@@ -11,6 +11,8 @@ pub enum AiInputField {
     Model,
     /// AcoustID application key (Settings › Library); saved to the Keychain, never to the session.
     AcoustIdKey,
+    /// Optional Discogs Personal Access Token (Settings › Library); saved to Keychain.
+    DiscogsToken,
     BackupGdriveClientId,
     BackupS3Endpoint,
     BackupS3Region,
@@ -31,6 +33,8 @@ pub struct AiEngineUiState {
     pub acoustid_draft: String,
     /// Whether an AcoustID key is stored (Keychain or env), refreshed with the engine scan.
     pub acoustid_saved: bool,
+    pub discogs_draft: String,
+    pub discogs_saved: bool,
     pub key_epoch: u64,
     pub config_dirty: bool,
     pub model_menu: AiModelMenuState,
@@ -49,6 +53,8 @@ impl Default for AiEngineUiState {
             key_draft: String::new(),
             acoustid_draft: String::new(),
             acoustid_saved: false,
+            discogs_draft: String::new(),
+            discogs_saved: false,
             key_epoch: 0,
             config_dirty: false,
             model_menu: AiModelMenuState::default(),

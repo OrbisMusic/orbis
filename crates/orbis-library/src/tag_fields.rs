@@ -1,4 +1,6 @@
+use crate::cover_ops::probe_image_dimensions;
 use crate::dsf_tags::read_dsf_id3v2;
+use crate::tag_fields_ext::{extract_id3_extended, extract_ilst_extended, extract_vorbis_extended};
 use crate::tag_fields_id3::read_id3_field;
 use crate::tag_fields_vorbis_mp4::{read_ilst_field, read_vorbis_field};
 use crate::{Error, Result};
@@ -10,7 +12,7 @@ use lofty::iff::aiff::AiffFile;
 use lofty::iff::wav::WavFile;
 use lofty::mp4::Mp4File;
 use lofty::mpeg::MpegFile;
-use lofty::ogg::{OggPictureStorage, OpusFile, VorbisFile};
+use lofty::ogg::{OggPictureStorage, OpusFile, VorbisComments, VorbisFile};
 use lofty::picture::{Picture, PictureType};
 use lofty::probe::Probe;
 use lofty::tag::{ItemKey, Tag, TagItem, TagType};
@@ -30,6 +32,7 @@ pub struct CoverMeta {
 #[derive(Debug, Clone, Default)]
 pub struct FileTagSnapshot {
     pub fields: BTreeMap<TagFieldId, String>,
+    pub extended: BTreeMap<String, String>,
     pub cover: Option<CoverMeta>,
 }
 
@@ -64,7 +67,8 @@ pub fn read_file_tag_snapshot(path: &Path) -> Result<FileTagSnapshot> {
             }
         }
         let pic = id3_front_picture(&tag);
-        return Ok(FileTagSnapshot { fields, cover: pic.map(cover_meta_from_picture) });
+        let extended = extract_id3_extended(&tag);
+        return Ok(FileTagSnapshot { fields, extended, cover: pic.map(cover_meta_from_picture) });
     }
     let probe = Probe::open(path)?.guess_file_type()?;
     let ft = probe.file_type();
@@ -75,47 +79,42 @@ pub fn read_file_tag_snapshot(path: &Path) -> Result<FileTagSnapshot> {
             let file = MpegFile::read_from(&mut f, opts)?;
             if let Some(id3) = file.id3v2() {
                 let fields = collect_map(|fid| read_id3_field(id3, fid));
-                return Ok(FileTagSnapshot { fields, cover: id3_front_picture(id3).map(cover_meta_from_picture) });
+                return Ok(FileTagSnapshot { fields, extended: extract_id3_extended(id3), cover: id3_front_picture(id3).map(cover_meta_from_picture) });
             }
         }
         Some(FileType::Wav) => {
             if let Some(id3) = WavFile::read_from(&mut f, opts)?.id3v2() {
                 let fields = collect_map(|fid| read_id3_field(id3, fid));
-                return Ok(FileTagSnapshot { fields, cover: id3_front_picture(id3).map(cover_meta_from_picture) });
+                return Ok(FileTagSnapshot { fields, extended: extract_id3_extended(id3), cover: id3_front_picture(id3).map(cover_meta_from_picture) });
             }
         }
         Some(FileType::Aiff) => {
             if let Some(id3) = AiffFile::read_from(&mut f, opts)?.id3v2() {
                 let fields = collect_map(|fid| read_id3_field(id3, fid));
-                return Ok(FileTagSnapshot { fields, cover: id3_front_picture(id3).map(cover_meta_from_picture) });
+                return Ok(FileTagSnapshot { fields, extended: extract_id3_extended(id3), cover: id3_front_picture(id3).map(cover_meta_from_picture) });
             }
         }
         Some(FileType::Mp4) => {
             if let Some(ilst) = Mp4File::read_from(&mut f, opts)?.ilst() {
                 let fields = collect_map(|fid| read_ilst_field(ilst, fid));
                 let pic = ilst.pictures().and_then(|mut it| it.next());
-                return Ok(FileTagSnapshot { fields, cover: pic.map(cover_meta_from_picture) });
+                return Ok(FileTagSnapshot { fields, extended: extract_ilst_extended(ilst), cover: pic.map(cover_meta_from_picture) });
             }
         }
         Some(FileType::Flac) => {
             let flac = FlacFile::read_from(&mut f, opts)?;
-            let fields = flac.vorbis_comments().map(|vc| collect_map(|fid| read_vorbis_field(vc, fid))).unwrap_or_default();
+            let mut snap = flac.vorbis_comments().map(vorbis_snapshot).unwrap_or_default();
             let pic = flac.pictures().iter().find(|(p, _)| p.pic_type() == PictureType::CoverFront).or_else(|| flac.pictures().first()).map(|(p, _)| p);
-            return Ok(FileTagSnapshot { fields, cover: pic.map(cover_meta_from_picture) });
+            snap.cover = snap.cover.or_else(|| pic.map(cover_meta_from_picture));
+            return Ok(snap);
         }
         Some(FileType::Vorbis) => {
             let v = VorbisFile::read_from(&mut f, opts)?;
-            let vc = v.vorbis_comments();
-            let fields = collect_map(|fid| read_vorbis_field(vc, fid));
-            let pic = vc.pictures().iter().find(|(p, _)| p.pic_type() == PictureType::CoverFront).or_else(|| vc.pictures().first()).map(|(p, _)| p);
-            return Ok(FileTagSnapshot { fields, cover: pic.map(cover_meta_from_picture) });
+            return Ok(vorbis_snapshot(v.vorbis_comments()));
         }
         Some(FileType::Opus) => {
             let o = OpusFile::read_from(&mut f, opts)?;
-            let vc = o.vorbis_comments();
-            let fields = collect_map(|fid| read_vorbis_field(vc, fid));
-            let pic = vc.pictures().iter().find(|(p, _)| p.pic_type() == PictureType::CoverFront).or_else(|| vc.pictures().first()).map(|(p, _)| p);
-            return Ok(FileTagSnapshot { fields, cover: pic.map(cover_meta_from_picture) });
+            return Ok(vorbis_snapshot(o.vorbis_comments()));
         }
         _ => {}
     }
@@ -125,7 +124,7 @@ pub fn read_file_tag_snapshot(path: &Path) -> Result<FileTagSnapshot> {
     };
     let fields = collect_map(|fid| read_generic_field(tag, fid));
     let pic = tag.pictures().iter().find(|p| p.pic_type() == PictureType::CoverFront).or_else(|| tag.pictures().first());
-    Ok(FileTagSnapshot { fields, cover: pic.map(cover_meta_from_picture) })
+    Ok(FileTagSnapshot { fields, extended: BTreeMap::new(), cover: pic.map(cover_meta_from_picture) })
 }
 
 fn id3_front_picture(tag: &Id3v2Tag) -> Option<&Picture> {
@@ -143,6 +142,13 @@ fn id3_front_picture(tag: &Id3v2Tag) -> Option<&Picture> {
     first
 }
 
+fn vorbis_snapshot(vc: &VorbisComments) -> FileTagSnapshot {
+    let fields = collect_map(|fid| read_vorbis_field(vc, fid));
+    let extended = extract_vorbis_extended(vc);
+    let pic = vc.pictures().iter().find(|(p, _)| p.pic_type() == PictureType::CoverFront).or_else(|| vc.pictures().first()).map(|(p, _)| p);
+    FileTagSnapshot { fields, extended, cover: pic.map(cover_meta_from_picture) }
+}
+
 fn collect_map(read: impl Fn(TagFieldId) -> Option<String>) -> BTreeMap<TagFieldId, String> {
     let mut fields = BTreeMap::new();
     for f in TagFieldId::ALL {
@@ -155,7 +161,8 @@ fn collect_map(read: impl Fn(TagFieldId) -> Option<String>) -> BTreeMap<TagField
 
 fn cover_meta_from_picture(p: &Picture) -> CoverMeta {
     let mime = p.mime_type().map(|m| m.as_str().to_string()).unwrap_or_else(|| "image/*".into());
-    CoverMeta { width: 0, height: 0, byte_len: p.data().len(), mime }
+    let (width, height) = probe_image_dimensions(p.data());
+    CoverMeta { width, height, byte_len: p.data().len(), mime }
 }
 
 pub(crate) fn item_key_of(f: TagFieldId) -> ItemKey {

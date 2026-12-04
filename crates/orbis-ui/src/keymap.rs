@@ -74,18 +74,6 @@ impl OrbisApp {
             return;
         }
         if let Some(modal) = self.modal.clone() {
-            if matches!(modal, ModalKind::TagEditor(_)) {
-                if key == "tab" {
-                    if let Some(ref mut ed) = self.engine_ui.tag_editor {
-                        ed.cycle_field();
-                        self.invalidate(Dirty::Layer(LayerKind::Modal), cx);
-                    }
-                } else if key == "enter" {
-                    self.preview_tag_edits();
-                    self.invalidate(Dirty::Layer(LayerKind::Modal), cx);
-                }
-                return;
-            }
             if matches!(modal, ModalKind::SmartPlaylist(_)) {
                 if key == "enter" {
                     self.save_smart_playlist();
@@ -100,6 +88,22 @@ impl OrbisApp {
                     self.invalidate_each(Dirty::modal(), cx);
                     self.invalidate_each([Dirty::Library, Dirty::Nav], cx);
                 }
+                return;
+            }
+        }
+        if self.modal.is_none() && self.engine_ui.tag_inspector.open {
+            if key == "tab" && self.engine_ui.tag_inspector.active_core_field().is_some() {
+                self.engine_ui.tag_inspector.cycle_field(mods.shift);
+                self.invalidate(Dirty::Layer(LayerKind::Drawers), cx);
+                return;
+            }
+            if key == "enter" && self.engine_ui.tag_inspector.focus.is_some() {
+                self.handle_tag_inspector_enter(cx);
+                return;
+            }
+            if mods.platform && key == "a" && self.engine_ui.tag_inspector.focus.is_none() {
+                self.select_all_for_active_table(cx);
+                cx.stop_propagation();
                 return;
             }
         }
@@ -168,11 +172,13 @@ impl OrbisApp {
             return self.smart_editor_mut().map(|ed| ed.active_buf_mut());
         }
         match &self.modal {
-            Some(ModalKind::TagEditor(_)) => return self.engine_ui.tag_editor.as_mut().map(|ed| ed.active_buf_mut()),
             Some(ModalKind::Search | ModalKind::NewPlaylist(_)) => return Some(&mut self.input_text),
             Some(ModalKind::NewTag) => return Some(&mut self.user_tags_view.draft_name),
             Some(_) => return None,
             None => {}
+        }
+        if self.engine_ui.tag_inspector.open && self.engine_ui.tag_inspector.focus.is_some() {
+            return self.engine_ui.tag_inspector.active_buf_mut();
         }
         if self.page_table_mut().is_some_and(|tv| tv.popover == Some(crate::tracks::TracksPopover::FormatSelect)) {
             return self.page_table_mut().map(|tv| &mut tv.format_search);
@@ -207,10 +213,11 @@ impl OrbisApp {
     /// Redraws the view that shows the active field: the modal, or a page (Settings also in its modal); a Spotlight
     /// field is in another window.
     pub(crate) fn repaint_text_field(&mut self, cx: &mut Context<'_, Self>) {
-        match (self.spotlight.window.is_some(), self.modal.is_some()) {
-            (true, _) => self.notify_other_windows(cx),
-            (false, true) => self.invalidate(Dirty::Layer(LayerKind::Modal), cx),
-            (false, false) => self.invalidate(Dirty::Pages, cx),
+        match (self.spotlight.window.is_some(), self.modal.is_some(), self.engine_ui.tag_inspector.open && self.engine_ui.tag_inspector.focus.is_some()) {
+            (true, _, _) => self.notify_other_windows(cx),
+            (false, true, _) => self.invalidate(Dirty::Layer(LayerKind::Modal), cx),
+            (false, false, true) => self.invalidate(Dirty::Layer(LayerKind::Drawers), cx),
+            (false, false, false) => self.invalidate(Dirty::Pages, cx),
         }
     }
 
@@ -221,15 +228,15 @@ impl OrbisApp {
             return;
         }
         match self.modal {
-            Some(ModalKind::TagEditor(_)) => {
-                if let Some(ed) = self.engine_ui.tag_editor.as_mut() {
-                    ed.preview_diffs.clear();
-                }
-            }
             Some(ModalKind::Search) => self.schedule_search(cx),
             Some(_) => {}
+            None if self.engine_ui.tag_inspector.open && self.engine_ui.tag_inspector.focus.is_some() => {
+                self.engine_ui.tag_inspector.preview = None;
+            }
             None => {
-                if self.nav == ActiveNav::Settings && self.ai_ui.active_field.is_some_and(|f| !matches!(f, AiInputField::ApiKey | AiInputField::AcoustIdKey)) {
+                if self.nav == ActiveNav::Settings
+                    && self.ai_ui.active_field.is_some_and(|f| !matches!(f, AiInputField::ApiKey | AiInputField::AcoustIdKey | AiInputField::DiscogsToken))
+                {
                     self.ai_ui.config_dirty = true;
                 }
             }

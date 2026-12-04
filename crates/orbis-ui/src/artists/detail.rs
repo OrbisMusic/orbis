@@ -66,6 +66,7 @@ pub(crate) fn render_artist_detail(app: &OrbisApp, key: &str, p: Palette, cx: &m
     let liked = grp.any_liked;
     let in_later = app.is_in_listen_later(ListenLaterKind::Artist, &grp.name.trim().to_lowercase());
     let (lead_like, lead_pl, later_name) = (lead.id.clone(), lead.id.clone(), grp.name.clone());
+    let (key_tags, name_tags, key_menu_tags, name_menu_tags) = (key.to_string(), grp.name.clone(), key.to_string(), grp.name.clone());
     let rm_ids = Arc::clone(&grp.ids);
     let action_btns = div()
         .flex()
@@ -108,6 +109,9 @@ pub(crate) fn render_artist_detail(app: &OrbisApp, key: &str, p: Palette, cx: &m
             this.start_orbit_radio_from(&seed_id);
             this.invalidate(crate::region_views::Dirty::Queue, cx);
         })))
+        .child(icon_btn("art-detail-tags", "tag", false).icon_tip(t(loc, "tags.edit_tags"), p).on_click(cx.listener(move |this, _, _, cx| {
+            this.open_tag_inspector(Some(orbis_types::TagTarget::Artist { artist_key: key_tags.clone() }), name_tags.clone(), cx);
+        })))
         .child(crate::popover_menu::detail_menu(
             app,
             "art-detail-more",
@@ -116,7 +120,18 @@ pub(crate) fn render_artist_detail(app: &OrbisApp, key: &str, p: Palette, cx: &m
             lead.audio_path.clone(),
             t(loc, "library.remove_artist").into(),
             rm_ids,
-            Vec::new(),
+            vec![crate::popover_menu::menu_item(
+                "art-detail-more-tags",
+                "tag",
+                t(loc, "tags.edit_tags"),
+                false,
+                p,
+                move |a, cx| {
+                    a.detail_menu = None;
+                    a.open_tag_inspector(Some(orbis_types::TagTarget::Artist { artist_key: key_menu_tags.clone() }), name_menu_tags.clone(), cx);
+                },
+                cx,
+            )],
             p,
             cx,
         ));

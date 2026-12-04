@@ -23,7 +23,8 @@ pub(super) fn render_track_detail_header(
     let stacked = app.layout.album_detail_stacked();
     let cover_sz = if stacked { 132.0 } else { 176.0 };
     let has_album = tr.has_album();
-    let (tid_play, tid_like, tid_later, tid_opt) = (tr.id.clone(), tr.id.clone(), tr.id.clone(), tr.id.clone());
+    let (tid_play, tid_like, tid_later, tid_tags, tid_opt, tid_menu_tags) =
+        (tr.id.clone(), tr.id.clone(), tr.id.clone(), tr.id.clone(), tr.id.clone(), tr.id.clone());
     let alb_key = tr.cluster_key();
 
     let action_pill = |id: &'static str, ico: &'static str, lbl: &'static str, act: fn(&mut OrbisApp, &str), cx: &mut Context<'_, OrbisApp>| {
@@ -195,6 +196,7 @@ pub(super) fn render_track_detail_header(
                                     this.invalidate(crate::region_views::Dirty::Library, cx);
                                 })),
                         )
+                        .child(round_btn("trd-tags", t(loc, "tags.edit_tags"), "tag", false, tid_tags, p, cx))
                         .child(crate::popover_menu::detail_menu(
                             app,
                             "trd-opt",
@@ -203,19 +205,16 @@ pub(super) fn render_track_detail_header(
                             tr.audio_path.clone(),
                             t(loc, "library.remove_track").into(),
                             vec![tr.id.clone()].into(),
-                            // The full options modal stays one step away.
-                            vec![crate::popover_menu::menu_item(
-                                "trd-opt-all",
-                                "ellipsis",
-                                t(loc, "tip.more"),
-                                false,
-                                p,
-                                move |a, _| {
+                            vec![
+                                crate::popover_menu::menu_item("trd-opt-tags", "tag", t(loc, "tags.edit_tags"), false, p, move |a, cx| {
+                                    a.detail_menu = None;
+                                    a.open_tag_inspector_for_track(&tid_menu_tags, cx);
+                                }, cx),
+                                crate::popover_menu::menu_item("trd-opt-all", "ellipsis", t(loc, "tip.more"), false, p, move |a, _| {
                                     a.detail_menu = None;
                                     a.modal = Some(ModalKind::TrackOptions(tid_opt.clone()));
-                                },
-                                cx,
-                            )],
+                                }, cx),
+                            ],
                             p,
                             cx,
                         ))
@@ -223,4 +222,21 @@ pub(super) fn render_track_detail_header(
                 ),
         )
         .into_any_element()
+}
+
+fn round_btn(id: &'static str, tip: &'static str, ico: &'static str, on: bool, tid: String, p: Palette, cx: &mut Context<'_, OrbisApp>) -> gpui::Stateful<gpui::Div> {
+    div()
+        .id(id)
+        .icon_tip(tip, p)
+        .size(p.px(36.0))
+        .rounded(p.r(999.0))
+        .border(p.bw())
+        .border_color(if on { p.accent } else { p.edge })
+        .flex()
+        .items_center()
+        .justify_center()
+        .cursor_pointer()
+        .hover(|s| s.bg(p.active_glass).border_color(p.accent))
+        .child(icon_svg(ico, 15.0 * p.m.zoom, p.subtle))
+        .on_click(cx.listener(move |this, _, _, cx| this.open_tag_inspector_for_track(&tid, cx)))
 }

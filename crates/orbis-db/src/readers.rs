@@ -88,8 +88,13 @@ fn serve(store: &OrbisStore, request: QueryRequest) {
         QueryRequest::Measured(id, r) => answer(&r, || Some(store.measured_tempo_key(&id))),
         QueryRequest::MostCommonYear(ids, r) => answer(&r, || store.most_common_year(&ids)),
         QueryRequest::RecentTagUndo(r) => answer(&r, || Some(store.load_latest_tag_undo())),
+        QueryRequest::TagActionGroups(r) => answer(&r, || store.list_tag_action_groups().ok()),
         // `orbis-control` serves these in front of the readers; one that got here closes its reply unanswered.
-        QueryRequest::LocalLyrics(..) | QueryRequest::Spectrogram(_) | QueryRequest::LiveRadio(_) | QueryRequest::InspectTags(..) => {}
+        QueryRequest::LocalLyrics(..)
+        | QueryRequest::Spectrogram(_)
+        | QueryRequest::LiveRadio(_)
+        | QueryRequest::InspectTags(..)
+        | QueryRequest::ReadTrackCover(..) => {}
     }
 }
 

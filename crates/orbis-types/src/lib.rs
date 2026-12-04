@@ -27,6 +27,7 @@ pub mod speaker;
 pub mod spectro_verdict;
 pub mod spectrogram;
 pub mod store_write;
+pub mod tag_actions;
 pub mod tag_inspector;
 pub mod track_ids;
 pub mod user_profile;
@@ -67,6 +68,7 @@ pub use signal::{
 };
 pub use speaker::{DsdModulatorMode, SpeakerSetupConfig};
 pub use store_write::StoreWrite;
+pub use tag_actions::{ActionGroup, AutoNumberPlan, CaseMode, DEFAULT_TEXT_FIELDS, FilenameToTagPlan, TagAction, builtin_action_groups};
 pub use tag_inspector::{
     AggregatedValue, CoverSummary, DEEP_INSPECT_CAP, FieldEdit, FileSample, InspectTagsRequest, MAX_EXPLICIT_TAG_IDS, MAX_SAMPLE_FILES, PREVIEW_DIFF_CAP,
     PREVIEW_SCAN_CAP, TagFieldId, TagFormPatch, TagInspectionSummary, TagJobResultSummary, TagPlan, TagPlanPreviewResult, TagTarget, TagUndoSummary,

@@ -68,14 +68,24 @@ fn partial_split_vs_full_rename_detection() {
     // Split only t1 into a new album while t2 stays on old_ck: must NOT trigger full album rename.
     let moved_one = sample_track("t1", "A", "Split Album", "Miles", dir.join("1.flac"));
     db.store(orbis_types::StoreWrite::UserTracks(vec![moved_one.clone()])).unwrap();
-    let split = db.detect_full_renames(&[(old_ck.clone(), moved_one.cluster_key())], &[], &["t1".into()]).unwrap();
+    let split = db.detect_full_renames(&[(old_ck.clone(), vec!["t1".into()])], &[]).unwrap();
     assert!(split.albums.is_empty());
 
     // Now move t2 to the same new album: 0 tracks remain on old_ck -> full rename!
     let moved_two = sample_track("t2", "B", "Split Album", "Miles", dir.join("2.flac"));
     db.store(orbis_types::StoreWrite::UserTracks(vec![moved_two.clone()])).unwrap();
-    let full = db.detect_full_renames(&[(old_ck, moved_two.cluster_key())], &[], &["t1".into(), "t2".into()]).unwrap();
+    let full = db.detect_full_renames(&[(old_ck, vec!["t1".into(), "t2".into()])], &[]).unwrap();
     assert_eq!(full.albums.len(), 1);
+
+    // Multi-album rename in a single batch must detect each album independently.
+    let a1 = sample_track("m1", "X", "Old One", "Artist X", dir.join("m1.flac"));
+    let a2 = sample_track("m2", "Y", "Old Two", "Artist Y", dir.join("m2.flac"));
+    db.store(orbis_types::StoreWrite::UserTracks(vec![a1.clone(), a2.clone()])).unwrap();
+    let n1 = sample_track("m1", "X", "New One", "Artist X", dir.join("m1.flac"));
+    let n2 = sample_track("m2", "Y", "New Two", "Artist Y", dir.join("m2.flac"));
+    db.store(orbis_types::StoreWrite::UserTracks(vec![n1, n2])).unwrap();
+    let multi = db.detect_full_renames(&[(a1.cluster_key(), vec!["m1".into()]), (a2.cluster_key(), vec!["m2".into()])], &[]).unwrap();
+    assert_eq!(multi.albums.len(), 2);
     let _ = fs::remove_dir_all(&dir);
 }
 

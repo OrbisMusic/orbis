@@ -63,13 +63,7 @@ impl CoverAcc {
         match self {
             Self::None => CoverSummary::None,
             Self::Mixed => CoverSummary::Mixed,
-            Self::Same(m) => CoverSummary::Same {
-                width: m.width,
-                height: m.height,
-                byte_len: m.byte_len,
-                mime: m.mime,
-                folder_fallback: false,
-            },
+            Self::Same(m) => CoverSummary::Same { width: m.width, height: m.height, byte_len: m.byte_len, mime: m.mime, folder_fallback: false },
         }
     }
 }
@@ -82,12 +76,14 @@ pub(crate) fn inspect_tags(store: Option<&OrbisStore>, req: &InspectTagsRequest)
         fields.insert(TagFieldId::Year, AggregatedValue::Empty);
     }
     let inspect_limit = (track_count as usize).min(DEEP_INSPECT_CAP);
-    let ids = if inspect_limit > 0 { store.resolve_tag_target_ids(&req.target, inspect_limit, 0).ok()? } else { Vec::new() };
+    let ids: Vec<String> =
+        if inspect_limit > 0 { store.resolve_tag_target_ids(&req.target, 0, inspect_limit).ok()?.into_iter().map(|(_, id)| id).collect() } else { Vec::new() };
     let tracks = if ids.is_empty() { Vec::new() } else { store.rows(&ids).ok()? };
 
     let (mut writable_sample, mut readonly_sample) = (0_u64, 0_u64);
     let mut reasons: BTreeMap<String, u64> = BTreeMap::new();
     let mut file_fields: BTreeMap<TagFieldId, (AggregatedValue, usize)> = BTreeMap::new();
+    let mut ext_fields: BTreeMap<String, (AggregatedValue, usize)> = BTreeMap::new();
     let (mut cover_acc, mut seen_empty_cover) = (CoverAcc::None, false);
     let mut sample_files = Vec::with_capacity(tracks.len().min(MAX_SAMPLE_FILES));
 
@@ -104,7 +100,7 @@ pub(crate) fn inspect_tags(store: Option<&OrbisStore>, req: &InspectTagsRequest)
         }
         let snap = read_file_tag_snapshot(&tr.audio_path).ok();
         if let Some(ref s) = snap {
-            merge_snapshot_fields(&mut file_fields, s);
+            merge_snapshot_fields(&mut file_fields, &mut ext_fields, s);
             cover_acc.feed(&mut seen_empty_cover, s.cover.as_ref());
         } else {
             cover_acc.feed(&mut seen_empty_cover, None);
@@ -129,25 +125,56 @@ pub(crate) fn inspect_tags(store: Option<&OrbisStore>, req: &InspectTagsRequest)
     };
     let sampled_files = (track_count > tracks.len() as u64).then_some((tracks.len(), track_count));
 
+    let mut cover = cover_acc.into_summary();
+    if matches!(cover, CoverSummary::None)
+        && let Some(first) = tracks.first()
+        && let Some((w, h, len, mime)) = find_folder_cover(&first.audio_path)
+    {
+        cover = CoverSummary::Same { width: w, height: h, byte_len: len, mime, folder_fallback: true };
+    }
+    let extended = ext_fields.into_iter().map(|(k, (v, _))| (k, v)).collect();
+
     Some(TagInspectionSummary {
         track_count,
         writable_count,
         readonly_reasons: reasons.into_iter().collect(),
         sampled_files,
         fields,
-        cover: cover_acc.into_summary(),
+        extended,
+        cover,
         sample_files,
     })
+}
+
+fn find_folder_cover(audio_path: &std::path::Path) -> Option<(u32, u32, usize, String)> {
+    let dir = audio_path.parent()?;
+    for name in ["folder.jpg", "cover.jpg", "front.jpg", "folder.png", "cover.png", "front.png"] {
+        let cand = dir.join(name);
+        if let Ok(bytes) = std::fs::read(&cand) {
+            let (w, h) = orbis_library::probe_image_dimensions(&bytes);
+            let mime = if name.ends_with(".png") { "image/png" } else { "image/jpeg" };
+            return Some((w, h, bytes.len(), mime.into()));
+        }
+    }
+    None
 }
 
 fn is_sql_field(f: TagFieldId) -> bool {
     matches!(f, TagFieldId::Title | TagFieldId::Artist | TagFieldId::Album | TagFieldId::Genre | TagFieldId::Label | TagFieldId::Year)
 }
 
-fn merge_snapshot_fields(acc: &mut BTreeMap<TagFieldId, (AggregatedValue, usize)>, snap: &FileTagSnapshot) {
+fn merge_snapshot_fields(
+    acc: &mut BTreeMap<TagFieldId, (AggregatedValue, usize)>,
+    ext: &mut BTreeMap<String, (AggregatedValue, usize)>,
+    snap: &FileTagSnapshot,
+) {
     for fid in TagFieldId::ALL {
         let val = snap.fields.get(&fid).map(String::as_str).unwrap_or("");
         let (agg, distinct) = acc.entry(fid).or_insert_with(|| (AggregatedValue::Empty, 0));
+        agg.merge(val, distinct);
+    }
+    for (k, val) in &snap.extended {
+        let (agg, distinct) = ext.entry(k.clone()).or_insert_with(|| (AggregatedValue::Empty, 0));
         agg.merge(val, distinct);
     }
 }

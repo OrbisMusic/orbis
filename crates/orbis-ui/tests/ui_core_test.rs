@@ -7,7 +7,7 @@ use orbis_types::{ColorMode, DeckThemeId, DspConfig, LensCriteria, OrbisCommand,
 use orbis_ui::core_facade::CoreAudioFacade;
 use orbis_ui::deck_materializer::apply_deck_theme;
 use orbis_ui::shell_host::tree_has_slot;
-use orbis_ui::tag_editor_modal::TagEditorState;
+use orbis_ui::tag_inspector::TagInspectorState;
 use orbis_ui::theme::Palette;
 use orbis_ui::thumb_cache::resolve_blocking;
 use std::path::PathBuf;
@@ -178,12 +178,12 @@ fn deck_materializer_theme_sandbox_vimage_and_lru_eviction_work() {
     assert!(!tree_has_slot(&bar.root, orbis_deck::NativeSlot::Sidebar));
 
     let sample = sample_tracks(&dir)[0].clone();
-    let mut ed = TagEditorState::from_track(&sample);
-    assert!(ed.build_patch(&sample).is_none());
-    ed.title = "So What (Remastered)".into();
-    let patch = ed.build_patch(&sample).expect("title change produces patch");
-    assert_eq!(patch.title.as_deref(), Some("So What (Remastered)"));
-    assert!(patch.artist.is_none());
+    let mut ed = TagInspectorState::from_track_for_test(&sample);
+    assert!(ed.build_form_patch().is_none());
+    ed.set_field_text(orbis_types::TagFieldId::Title, "So What (Remastered)");
+    let patch = ed.build_form_patch().expect("title change produces patch");
+    assert!(patch.fields.contains_key(&orbis_types::TagFieldId::Title));
+    assert!(!patch.fields.contains_key(&orbis_types::TagFieldId::Artist));
 
     let _ = std::fs::remove_dir_all(&dir);
 }
