@@ -8,9 +8,15 @@
 No Electron, no WebView: Metal-rendered UI, 64-bit DSP, and a library that understands classical music.
 
 [![Release](https://flat.badgen.net/github/tag/OrbisMusic/orbis?label=release&color=7c5ce6)](https://github.com/OrbisMusic/orbis/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/OrbisMusic/orbis/total?style=flat-square&color=555555)](https://github.com/OrbisMusic/orbis/releases)
 [![Build](https://github.com/OrbisMusic/orbis/actions/workflows/release.yml/badge.svg)](https://github.com/OrbisMusic/orbis/actions/workflows/release.yml)
 [![macOS 11+](https://img.shields.io/badge/macOS-11%2B%20%C2%B7%20Apple%20Silicon-black?style=flat-square&logo=apple)](#install)
+[![VirusTotal](https://img.shields.io/badge/VirusTotal-every%20release%20scanned-555555?style=flat-square)](https://github.com/OrbisMusic/orbis/releases/latest)
+[![Minisign](https://img.shields.io/badge/minisign-every%20release%20signed-555555?style=flat-square)](#install)
 [![License](https://img.shields.io/badge/license-GPL--3.0-blue?style=flat-square)](#license)
+
+[![Install via Homebrew](https://img.shields.io/badge/INSTALL%20VIA%20HOMEBREW-7c5ce6?style=for-the-badge&logo=homebrew&logoColor=white)](#install)
+[![Download for macOS](https://img.shields.io/badge/DOWNLOAD%20FOR%20MACOS-18181b?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/OrbisMusic/orbis/releases/latest)
 
 [**Install**](#install) · [Features](#features) · [Build from source](#build-from-source) · [Architecture](ARCHITECTURE.md) · [Changelog](CHANGELOG.md)
 
