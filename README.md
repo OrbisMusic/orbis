@@ -7,8 +7,8 @@
 **A bit-perfect music player for macOS, written natively in Rust.**<br>
 No Electron, no WebView: Metal-rendered UI, 64-bit DSP, and a library that understands classical music.
 
-[![Release](https://img.shields.io/github/v/release/OrbisMusic/orbis?style=flat-square&color=7c5ce6)](https://github.com/OrbisMusic/orbis/releases/latest)
-[![Build](https://img.shields.io/github/actions/workflow/status/OrbisMusic/orbis/release.yml?style=flat-square&label=build)](https://github.com/OrbisMusic/orbis/actions/workflows/release.yml)
+[![Release](https://flat.badgen.net/github/tag/OrbisMusic/orbis?label=release&color=7c5ce6)](https://github.com/OrbisMusic/orbis/releases/latest)
+[![Build](https://github.com/OrbisMusic/orbis/actions/workflows/release.yml/badge.svg)](https://github.com/OrbisMusic/orbis/actions/workflows/release.yml)
 [![macOS 11+](https://img.shields.io/badge/macOS-11%2B%20%C2%B7%20Apple%20Silicon-black?style=flat-square&logo=apple)](#install)
 [![License](https://img.shields.io/badge/license-GPL--3.0-blue?style=flat-square)](#license)
 
