@@ -51,6 +51,14 @@ pub(super) fn promote_buf<K: Ord>(map: &mut BTreeMap<K, FieldBufState>, key: K) 
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ActiveJobScope {
+    CoreFields,
+    ExtendedFields,
+    CoverOnly,
+    CoreAndCover,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum InspectorFocus {
     Core(TagFieldId),

@@ -867,6 +867,8 @@
   "tags.art_export": "Xuất ảnh…",
   "tags.art_remove": "Xoá ảnh",
   "tags.art_exported_toast": "Đã lưu ảnh bìa vào {path}",
+  "tags.art_too_large": "Ảnh bìa vượt quá giới hạn 12 MB",
+  "tags.art_invalid_image": "Tệp đã chọn không phải ảnh PNG, JPEG hoặc WebP hợp lệ",
   "tags.onl_stage_tags": "Đưa vào thẻ",
   "tags.onl_stage_cover": "Lấy ảnh bìa",
   "tags.onl_search": "Tìm kiếm",

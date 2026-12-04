@@ -867,6 +867,8 @@
   "tags.art_export": "書き出し…",
   "tags.art_remove": "削除",
   "tags.art_exported_toast": "{path} にアートワークを保存しました",
+  "tags.art_too_large": "カバー画像が 12 MB の上限を超えています",
+  "tags.art_invalid_image": "選択されたファイルは有効な PNG / JPEG / WebP 画像ではありません",
   "tags.onl_stage_tags": "タグに反映",
   "tags.onl_stage_cover": "カバーを反映",
   "tags.onl_search": "検索",

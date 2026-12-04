@@ -172,3 +172,40 @@ fn inspect_preview_batch_write_undo_and_external_edit_guard() {
 
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn form_and_cover_plan_applies_atomically_across_db_and_undo() {
+    use orbis_library::read_embedded_cover;
+    use orbis_types::CoverEdit;
+
+    let (dir, core, db, queries, events) = setup_core("form-cover");
+    let p1 = dir.join("01.flac");
+    minimal_flac("Track One", "Old Artist", "Old Album", &p1);
+    let t1 = make_track("t1", p1.clone());
+    db.ingest_batch(vec![ingest_item(t1.clone())]).unwrap();
+
+    let png = vec![
+        0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 13, b'I', b'H', b'D', b'R', 0, 0, 0, 1, 0, 0, 0, 1, 8, 2, 0, 0, 0, 0x90, 0x77, 0x53, 0xDE,
+        0, 0, 0, 0, b'I', b'E', b'N', b'D', 0xAE, 0x42, 0x60, 0x82,
+    ];
+    let mut form = TagFormPatch::default();
+    form.set(TagFieldId::Album, "Renamed Album");
+    let plan = TagPlan::FormAndCover { form, cover: CoverEdit::Replace { bytes: png.clone(), mime: "image/png".into() } };
+    let target = TagTarget::Album { cluster_key: t1.cluster_key() };
+    let OrbisResponse::TagPlanPreview(prev) = core.send_blocking(OrbisCommand::PreviewTagPlan { target: target.clone(), plan: plan.clone() }) else {
+        panic!("expected preview");
+    };
+    assert_eq!(prev.diffs.len(), 2);
+
+    let OrbisResponse::TagJobStarted { job_id } = core.send_blocking(OrbisCommand::StartTagJob { target, plan, label: "Form + Cover".into() }) else {
+        panic!("expected start");
+    };
+    let CoreEvent::TagJobFinished { applied, failed, touched_cover_paths, .. } = wait_for_tag_finish(&events, job_id) else { unreachable!() };
+    assert_eq!((applied, failed), (1, 0));
+    assert!(!touched_cover_paths.is_empty());
+    assert_eq!(read_file_tag_snapshot(&p1).unwrap().fields.get(&TagFieldId::Album).map(String::as_str), Some("Renamed Album"));
+    assert_eq!(read_embedded_cover(&p1).unwrap().map(|(b, _)| b), Some(png));
+    let rows = ask_sync(&queries, |r| QueryRequest::Rows(vec![t1.id], r)).unwrap();
+    assert_eq!(rows[0].album, "Renamed Album");
+    let _ = fs::remove_dir_all(&dir);
+}

@@ -13,6 +13,7 @@ pub(super) struct AppliedOutcome {
     pub undo_extended: Vec<(String, Option<String>)>,
     pub cover_touched: bool,
     pub post_stamp: Option<(u64, SystemTime)>,
+    pub warning: Option<String>,
 }
 
 pub(super) fn sync_written_chunk(db: &OrbisDb, written: &[(Track, AppliedOutcome)]) {

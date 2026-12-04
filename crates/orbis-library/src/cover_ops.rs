@@ -155,7 +155,16 @@ pub fn apply_cover_edit_one(track: &Track, edit: &CoverEdit, dry_run: bool) -> R
 }
 
 fn apply_cover_id3(tag: &mut Id3v2Tag, pic: Option<Picture>) {
-    tag.remove_picture_type(PictureType::CoverFront);
+    let pts: Vec<PictureType> = tag
+        .iter()
+        .filter_map(|fr| match fr {
+            lofty::id3::v2::Frame::Picture(p) => Some(p.picture.pic_type()),
+            _ => None,
+        })
+        .collect();
+    for pt in pts {
+        tag.remove_picture_type(pt);
+    }
     if let Some(p) = pic {
         let _ = tag.insert_picture(p);
     }
@@ -226,7 +235,10 @@ fn save_generic_pic(path: &Path, pic: Option<Picture>, before: (u64, SystemTime)
         tagged.insert_tag(Tag::new(tag_type));
     }
     let Some(t) = tagged.primary_tag_mut() else { return Err(Error::NoWritableTag(path.to_path_buf())) };
-    t.remove_picture_type(PictureType::CoverFront);
+    let pts: Vec<PictureType> = t.pictures().iter().map(Picture::pic_type).collect();
+    for pt in pts {
+        t.remove_picture_type(pt);
+    }
     if let Some(p) = pic {
         t.push_picture(p);
     }

@@ -1,8 +1,8 @@
-pub use super::phase2_state::{ArtworkState, ExtendedState, FieldBufState, InspectorFocus, InspectorTab, OnlineSourceFilter, OnlineState};
+pub use super::phase2_state::{ActiveJobScope, ArtworkState, ExtendedState, FieldBufState, InspectorFocus, InspectorTab, OnlineSourceFilter, OnlineState};
 use super::phase2_state::promote_buf;
 pub use super::selection::SelectionState;
 pub use super::tools_state::ToolsState;
-use orbis_types::{AggregatedValue, TagFieldId, TagFormPatch, TagInspectionSummary, TagPlan, TagPlanPreviewResult, TagTarget, TagUndoSummary, Track};
+use orbis_types::{AggregatedValue, TagFieldId, TagFormPatch, TagInspectionSummary, TagPlanPreviewResult, TagTarget, TagUndoSummary, Track};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
@@ -29,7 +29,7 @@ pub struct TagInspectorState {
     pub preview_busy: bool,
     pub error: Option<String>,
     pub active_job: Option<(u64, u64, u64, u64)>,
-    pub queued_plan: Option<(TagTarget, TagPlan, String)>,
+    pub active_job_scope: Option<ActiveJobScope>,
     pub latest_undo: Option<TagUndoSummary>,
     pub ext: ExtendedState,
     pub art: ArtworkState,
@@ -84,7 +84,7 @@ impl TagInspectorState {
         self.loading = self.target.is_some();
         self.ext = ExtendedState::default();
         self.art.reset();
-        self.queued_plan = None;
+        self.active_job_scope = None;
         self.online.search_gen = self.online.search_gen.wrapping_add(1);
         self.online.searching = false;
         self.online.fetching_release = false;

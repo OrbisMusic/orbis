@@ -72,6 +72,11 @@ pub(super) fn preview_plan_one(tr: &Track, plan: &TagPlan, auto: &mut AutoNumber
         TagPlan::Form(form) => Ok(apply_tag_form_one(tr, form, true)?.diffs),
         TagPlan::Extended(ext) => Ok(apply_extended_plan_one(tr, ext, true)?.diffs),
         TagPlan::Cover(cov) => Ok(apply_cover_edit_one(tr, cov, true)?.diffs),
+        TagPlan::FormAndCover { form, cover } => {
+            let mut diffs = apply_tag_form_one(tr, form, true)?.diffs;
+            diffs.extend(apply_cover_edit_one(tr, cover, true)?.diffs);
+            Ok(diffs)
+        }
         TagPlan::FilenameToTag(f) => Ok(apply_tag_form_one(tr, &extract_filename_to_tag(&tr.audio_path, &f.pattern)?, true)?.diffs),
         TagPlan::AutoNumber(p) => Ok(apply_tag_form_one(tr, &auto.next_patch(tr, p)?, true)?.diffs),
         TagPlan::Actions(acts) => {
@@ -86,11 +91,24 @@ pub(super) fn execute_plan_one(tr: &Track, plan: &TagPlan, auto: &mut AutoNumber
         TagPlan::Form(form) => wrap_form(tr, form),
         TagPlan::Extended(ext) => {
             let out = apply_extended_plan_one(tr, ext, false)?;
-            Ok(AppliedOutcome { has_diffs: !out.diffs.is_empty(), undo_fields: Vec::new(), undo_extended: out.undo_extended, cover_touched: false, post_stamp: out.post_stamp })
+            Ok(AppliedOutcome { has_diffs: !out.diffs.is_empty(), undo_fields: Vec::new(), undo_extended: out.undo_extended, cover_touched: false, post_stamp: out.post_stamp, warning: None })
         }
         TagPlan::Cover(cov) => {
             let out = apply_cover_edit_one(tr, cov, false)?;
-            Ok(AppliedOutcome { has_diffs: !out.diffs.is_empty(), undo_fields: Vec::new(), undo_extended: Vec::new(), cover_touched: !out.diffs.is_empty(), post_stamp: out.post_stamp })
+            Ok(AppliedOutcome { has_diffs: !out.diffs.is_empty(), undo_fields: Vec::new(), undo_extended: Vec::new(), cover_touched: !out.diffs.is_empty(), post_stamp: out.post_stamp, warning: None })
+        }
+        TagPlan::FormAndCover { form, cover } => {
+            let mut combined = wrap_form(tr, form)?;
+            match apply_cover_edit_one(tr, cover, false) {
+                Ok(cov) => {
+                    combined.has_diffs |= !cov.diffs.is_empty();
+                    combined.cover_touched = !cov.diffs.is_empty();
+                    combined.post_stamp = cov.post_stamp.or(combined.post_stamp);
+                }
+                Err(e) if !combined.has_diffs => return Err(e),
+                Err(e) => combined.warning = Some(e.to_string()),
+            }
+            Ok(combined)
         }
         TagPlan::FilenameToTag(f) => wrap_form(tr, &extract_filename_to_tag(&tr.audio_path, &f.pattern)?),
         TagPlan::AutoNumber(p) => wrap_form(tr, &auto.next_patch(tr, p)?),
@@ -109,5 +127,6 @@ fn wrap_form(tr: &Track, form: &TagFormPatch) -> orbis_library::Result<AppliedOu
         undo_extended: Vec::new(),
         cover_touched: false,
         post_stamp: out.post_stamp,
+        warning: None,
     })
 }

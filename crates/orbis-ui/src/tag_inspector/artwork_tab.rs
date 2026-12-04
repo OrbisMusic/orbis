@@ -1,3 +1,4 @@
+use super::actions::{decode_render_preview, read_cover_file_capped};
 use crate::assets::icon_svg;
 use crate::i18n::{t, tf};
 use crate::region_views::Dirty;
@@ -116,18 +117,6 @@ pub(super) fn render_artwork_tab(app: &OrbisApp, p: Palette, cx: &mut Context<'_
         .into_any_element()
 }
 
-pub(super) fn decode_render_preview(bytes: &[u8]) -> Option<(Arc<RenderImage>, u32, u32)> {
-    let reader = image::ImageReader::new(Cursor::new(bytes)).with_guessed_format().ok()?;
-    let dyn_img = reader.decode().ok()?;
-    let (w, h) = (dyn_img.width(), dyn_img.height());
-    let mut thumb = dyn_img.thumbnail(512, 512).to_rgba8();
-    // GPUI image sprites expect BGRA pixel ordering (same as cover/cache.rs).
-    for px in thumb.pixels_mut() {
-        px.0.swap(0, 2);
-    }
-    Some((Arc::new(RenderImage::new([image::Frame::new(thumb)])), w, h))
-}
-
 impl OrbisApp {
     pub fn pick_artwork_file(&mut self, cx: &mut Context<'_, Self>) {
         let rx = cx.prompt_for_paths(PathPromptOptions {
@@ -147,25 +136,31 @@ impl OrbisApp {
 
     pub fn load_cover_from_path(&mut self, src: PathBuf, cx: &mut Context<'_, Self>) {
         cx.spawn(async move |this, cx| {
-            let loaded = cx
+            let loaded: Result<(Vec<u8>, String, Arc<RenderImage>), &'static str> = cx
                 .background_executor()
                 .spawn(async move {
-                    let meta = std::fs::metadata(&src).ok()?;
-                    if meta.len() > orbis_types::MAX_COVER_IMAGE_BYTES as u64 {
-                        return None;
+                    let (mut bytes, mut mime) = read_cover_file_capped(&src)?;
+                    if mime == "image/webp" {
+                        let img = image::ImageReader::new(Cursor::new(&bytes)).with_guessed_format().map_err(|_| "tags.art_invalid_image")?.decode().map_err(|_| "tags.art_invalid_image")?;
+                        let mut png = Vec::new();
+                        img.write_to(&mut Cursor::new(&mut png), image::ImageFormat::Png).map_err(|_| "tags.art_invalid_image")?;
+                        bytes = png;
+                        mime = "image/png".to_string();
                     }
-                    let bytes = std::fs::read(&src).ok()?;
-                    let mime = detect_image_mime(&bytes);
-                    let (rimg, _, _) = decode_render_preview(&bytes)?;
-                    Some((bytes, mime.to_string(), rimg))
+                    let (rimg, _, _) = decode_render_preview(&bytes).ok_or("tags.art_invalid_image")?;
+                    Ok((bytes, mime, rimg))
                 })
                 .await;
-            let _ = this.update(cx, |app, cx| {
-                if let Some((bytes, mime, rimg)) = loaded {
+            let _ = this.update(cx, |app, cx| match loaded {
+                Ok((bytes, mime, rimg)) => {
                     app.engine_ui.tag_inspector.art.staged = Some(CoverEdit::Replace { bytes, mime });
                     app.engine_ui.tag_inspector.art.staged_img = Some(rimg);
                     app.engine_ui.tag_inspector.preview = None;
                     app.invalidate(Dirty::Layer(LayerKind::Drawers), cx);
+                }
+                Err(err_key) => {
+                    app.toast_error(t(app.session.locale, err_key));
+                    app.invalidate(Dirty::Toast, cx);
                 }
             });
         })
@@ -228,15 +223,5 @@ impl OrbisApp {
             });
         })
         .detach();
-    }
-}
-
-pub(super) fn detect_image_mime(bytes: &[u8]) -> &'static str {
-    if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
-        "image/png"
-    } else if bytes.len() >= 12 && bytes.starts_with(b"RIFF") && &bytes[8..12] == b"WEBP" {
-        "image/webp"
-    } else {
-        "image/jpeg"
     }
 }

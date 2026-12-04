@@ -250,5 +250,38 @@ fn cover_edit_round_trips_mp3_and_flac() {
         apply_cover_edit_one(&tr, &CoverEdit::Remove, false).unwrap();
         assert!(read_embedded_cover(&path).unwrap().is_none());
     }
+    let mp3_other = dir.join("other_pic.mp3");
+    fs::write(&mp3_other, minimal_mp3()).unwrap();
+    let mut id3 = Id3v2Tag::default();
+    let other = lofty::picture::Picture::new_unchecked(lofty::picture::PictureType::Other, Some(lofty::picture::MimeType::Png), None, png);
+    let _ = id3.insert_picture(other);
+    id3.save_to_path(&mp3_other, WriteOptions::default()).unwrap();
+    let tr_other = track_for("m2", "MP3", mp3_other.clone());
+    assert!(read_embedded_cover(&mp3_other).unwrap().is_some());
+    apply_cover_edit_one(&tr_other, &CoverEdit::Remove, false).unwrap();
+    assert!(read_embedded_cover(&mp3_other).unwrap().is_none());
+
+    let wav = dir.join("song.wav");
+    let mut wav_bytes = Vec::new();
+    wav_bytes.extend_from_slice(b"RIFF");
+    wav_bytes.extend_from_slice(&(36_u32 + 8).to_le_bytes());
+    wav_bytes.extend_from_slice(b"WAVEfmt ");
+    wav_bytes.extend_from_slice(&16_u32.to_le_bytes());
+    wav_bytes.extend_from_slice(&1_u16.to_le_bytes());
+    wav_bytes.extend_from_slice(&1_u16.to_le_bytes());
+    wav_bytes.extend_from_slice(&44100_u32.to_le_bytes());
+    wav_bytes.extend_from_slice(&88200_u32.to_le_bytes());
+    wav_bytes.extend_from_slice(&2_u16.to_le_bytes());
+    wav_bytes.extend_from_slice(&16_u16.to_le_bytes());
+    wav_bytes.extend_from_slice(b"data");
+    wav_bytes.extend_from_slice(&8_u32.to_le_bytes());
+    wav_bytes.extend_from_slice(&[0_u8; 8]);
+    fs::write(&wav, wav_bytes).unwrap();
+    let tr_wav = track_for("w1", "WAV", wav.clone());
+    let rep_wav = CoverEdit::Replace { bytes: vec![0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 13, b'I', b'H', b'D', b'R', 0, 0, 0, 1, 0, 0, 0, 1, 8, 2, 0, 0, 0, 0x90, 0x77, 0x53, 0xDE, 0, 0, 0, 0, b'I', b'E', b'N', b'D', 0xAE, 0x42, 0x60, 0x82], mime: "image/png".into() };
+    apply_cover_edit_one(&tr_wav, &rep_wav, false).unwrap();
+    assert!(read_embedded_cover(&wav).unwrap().is_some());
+    apply_cover_edit_one(&tr_wav, &CoverEdit::Remove, false).unwrap();
+    assert!(read_embedded_cover(&wav).unwrap().is_none());
     let _ = fs::remove_dir_all(&dir);
 }

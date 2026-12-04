@@ -84,26 +84,24 @@ impl OrbisApp {
             self.notify_toast(t(self.session.locale, "tags.no_changes"));
             return;
         };
-        let ti = &mut self.engine_ui.tag_inspector;
-        let label = format!("Edit {}", ti.target_label);
-        ti.queued_plan = if ti.tab == super::InspectorTab::Tags
-            && matches!(plan, TagPlan::Form(_))
-            && let Some(cov) = ti.art.staged.clone()
-        {
-            Some((target.clone(), TagPlan::Cover(cov), format!("Cover {}", ti.target_label)))
-        } else {
-            None
+        let scope = match &plan {
+            TagPlan::Form(_) | TagPlan::FilenameToTag(_) | TagPlan::AutoNumber(_) | TagPlan::Actions(_) => super::state::ActiveJobScope::CoreFields,
+            TagPlan::Extended(_) => super::state::ActiveJobScope::ExtendedFields,
+            TagPlan::Cover(_) => super::state::ActiveJobScope::CoverOnly,
+            TagPlan::FormAndCover { .. } => super::state::ActiveJobScope::CoreAndCover,
         };
+        self.engine_ui.tag_inspector.active_job_scope = Some(scope);
+        let label = format!("Edit {}", self.engine_ui.tag_inspector.target_label);
         self.send_tag_cmd(OrbisCommand::StartTagJob { target, plan, label });
     }
 
     pub fn undo_tag_inspector(&mut self, _cx: &mut Context<'_, Self>) {
         let Some(u) = &self.engine_ui.tag_inspector.latest_undo else { return };
+        self.engine_ui.tag_inspector.active_job_scope = None;
         self.send_tag_cmd(OrbisCommand::UndoTagTransaction { tx_id: u.tx_id.clone() });
     }
 
     pub fn cancel_tag_inspector_job(&mut self) {
-        self.engine_ui.tag_inspector.queued_plan = None;
         if let Some((job_id, ..)) = self.engine_ui.tag_inspector.active_job {
             let cmd = OrbisCommand::CancelTagJob { job_id };
             if self.remote_bridge.is_remote_client() {
@@ -117,7 +115,12 @@ impl OrbisApp {
     pub(super) fn active_tab_plan(&self) -> Option<TagPlan> {
         let ti = &self.engine_ui.tag_inspector;
         match ti.tab {
-            super::InspectorTab::Tags => ti.build_form_patch().map(TagPlan::Form).or_else(|| ti.art.staged.clone().map(TagPlan::Cover)),
+            super::InspectorTab::Tags => match (ti.build_form_patch(), ti.art.staged.clone()) {
+                (Some(form), Some(cover)) => Some(TagPlan::FormAndCover { form, cover }),
+                (Some(form), None) => Some(TagPlan::Form(form)),
+                (None, Some(cover)) => Some(TagPlan::Cover(cover)),
+                (None, None) => None,
+            },
             super::InspectorTab::Extended => ti.ext.build_plan().map(TagPlan::Extended),
             super::InspectorTab::Artwork => ti.art.staged.clone().map(TagPlan::Cover),
             super::InspectorTab::Tools => ti.tools.build_plan(),

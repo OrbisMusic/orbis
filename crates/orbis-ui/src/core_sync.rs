@@ -185,16 +185,26 @@ impl OrbisApp {
                 self.engine_ui.tag_inspector.active_job = None;
             }
             self.carry_renamed(&fin.renames);
+            let scope = self.engine_ui.tag_inspector.active_job_scope.take();
+            let clear_staged_cover = !fin.touched_cover_paths.is_empty()
+                || (fin.failed == 0 && matches!(scope, Some(crate::tag_inspector::ActiveJobScope::CoverOnly | crate::tag_inspector::ActiveJobScope::CoreAndCover)));
             if !fin.touched_cover_paths.is_empty() {
                 crate::thumb_cache::invalidate_paths(&fin.touched_cover_paths);
                 crate::cover::invalidate_paths(&fin.touched_cover_paths);
                 self.engine_ui.tag_inspector.art.loaded_for = None;
+            }
+            if clear_staged_cover {
                 self.engine_ui.tag_inspector.art.staged = None;
                 self.engine_ui.tag_inspector.art.staged_img = None;
             }
             if fin.applied > 0 {
-                self.engine_ui.tag_inspector.fields.clear();
-                self.engine_ui.tag_inspector.ext.edits.clear();
+                use crate::tag_inspector::ActiveJobScope;
+                if matches!(scope, None | Some(ActiveJobScope::CoreFields | ActiveJobScope::CoreAndCover)) {
+                    self.engine_ui.tag_inspector.fields.clear();
+                }
+                if matches!(scope, None | Some(ActiveJobScope::ExtendedFields)) {
+                    self.engine_ui.tag_inspector.ext.edits.clear();
+                }
                 if self.pages.invalidate() {
                     self.invalidate_each([Dirty::Library, Dirty::Track], cx);
                 }
@@ -203,16 +213,11 @@ impl OrbisApp {
                 && fin.failed > 0
                 && fin.applied == 0
             {
-                self.engine_ui.tag_inspector.queued_plan = None;
                 self.engine_ui.tag_inspector.error = Some(first_err.clone());
             } else {
                 self.engine_ui.tag_inspector.preview = None;
-                if let Some((t, p, l)) = self.engine_ui.tag_inspector.queued_plan.take() {
-                    self.send_tag_cmd(OrbisCommand::StartTagJob { target: t, plan: p, label: l });
-                    self.invalidate(Dirty::Layer(LayerKind::Drawers), cx);
-                    continue;
-                }
-                self.toast_success(crate::i18n::t(self.session.locale, "tags.applied_toast"));
+                let msg_key = if fin.applied > 0 { "tags.applied_toast" } else { "tags.no_changes" };
+                self.notify_toast(crate::i18n::t(self.session.locale, msg_key));
             }
             if self.engine_ui.tag_inspector.open {
                 self.start_inspect_async(cx);

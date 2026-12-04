@@ -133,7 +133,7 @@ impl OrbisApp {
                 .background_executor()
                 .spawn(async move {
                     let (bytes, mime) = embedded.or_else(|| read_folder_cover_fallback(&tr))?;
-                    super::artwork_tab::decode_render_preview(&bytes).map(|(rimg, w, h)| (bytes, mime, w, h, rimg))
+                    decode_render_preview(&bytes).map(|(rimg, w, h)| (bytes, mime, w, h, rimg))
                 })
                 .await;
             let _ = this.update(cx, |app, cx| {
@@ -184,23 +184,50 @@ impl OrbisApp {
 }
 
 fn read_folder_cover_fallback(tr: &orbis_types::Track) -> Option<(Vec<u8>, String)> {
-    let within_cap = |p: &std::path::Path| std::fs::metadata(p).is_ok_and(|m| m.len() <= orbis_types::MAX_COVER_IMAGE_BYTES as u64);
     if let Some(cp) = tr.cover_path.as_ref()
-        && within_cap(cp)
-        && let Ok(bytes) = std::fs::read(cp)
-        && !bytes.is_empty()
+        && let Ok(pair) = read_cover_file_capped(cp)
     {
-        return Some((bytes.clone(), super::artwork_tab::detect_image_mime(&bytes).to_string()));
+        return Some(pair);
     }
     let dir = tr.audio_path.parent()?;
     for name in ["cover.jpg", "cover.jpeg", "cover.png", "cover.webp", "folder.jpg", "folder.jpeg", "folder.png", "front.jpg", "front.png"] {
-        let cand = dir.join(name);
-        if within_cap(&cand)
-            && let Ok(bytes) = std::fs::read(&cand)
-            && !bytes.is_empty()
-        {
-            return Some((bytes.clone(), super::artwork_tab::detect_image_mime(&bytes).to_string()));
+        if let Ok(pair) = read_cover_file_capped(&dir.join(name)) {
+            return Some(pair);
         }
     }
     None
+}
+
+pub(super) fn read_cover_file_capped(path: &std::path::Path) -> Result<(Vec<u8>, String), &'static str> {
+    let meta = std::fs::metadata(path).map_err(|_| "tags.art_invalid_image")?;
+    if meta.len() > orbis_types::MAX_COVER_IMAGE_BYTES as u64 {
+        return Err("tags.art_too_large");
+    }
+    let bytes = std::fs::read(path).map_err(|_| "tags.art_invalid_image")?;
+    if bytes.is_empty() {
+        return Err("tags.art_invalid_image");
+    }
+    Ok((bytes.clone(), detect_image_mime(&bytes).to_string()))
+}
+
+pub(super) fn detect_image_mime(bytes: &[u8]) -> &'static str {
+    if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
+        "image/png"
+    } else if bytes.len() >= 12 && bytes.starts_with(b"RIFF") && &bytes[8..12] == b"WEBP" {
+        "image/webp"
+    } else {
+        "image/jpeg"
+    }
+}
+
+pub(super) fn decode_render_preview(bytes: &[u8]) -> Option<(Arc<gpui::RenderImage>, u32, u32)> {
+    let reader = image::ImageReader::new(std::io::Cursor::new(bytes)).with_guessed_format().ok()?;
+    let dyn_img = reader.decode().ok()?;
+    let (w, h) = (dyn_img.width(), dyn_img.height());
+    let mut thumb = dyn_img.thumbnail(512, 512).to_rgba8();
+    // GPUI image sprites expect BGRA pixel ordering (same as cover/cache.rs).
+    for px in thumb.pixels_mut() {
+        px.0.swap(0, 2);
+    }
+    Some((Arc::new(gpui::RenderImage::new([image::Frame::new(thumb)])), w, h))
 }

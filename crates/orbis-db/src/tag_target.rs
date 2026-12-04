@@ -174,11 +174,19 @@ impl OrbisDb {
 
 fn count_tag_target_by_disc(conn: &Connection, target: &TagTarget) -> Result<(u32, BTreeMap<u32, u32>)> {
     let (fw, args) = target_clause(target);
-    let sql = format!(
-        "SELECT COALESCE(MAX(track_tag_facts.disc_number), 1), COUNT(DISTINCT tracks.id) \
-         FROM tracks LEFT JOIN track_tag_facts ON track_tag_facts.track_id = tracks.id \
-         WHERE tracks.id IN (SELECT DISTINCT tracks.id{fw}) GROUP BY COALESCE(track_tag_facts.disc_number, 1)"
-    );
+    let sql = if let Some((from_part, where_part)) = fw.split_once(" WHERE ") {
+        format!(
+            "SELECT COALESCE(track_tag_facts.disc_number, 1), COUNT(DISTINCT tracks.id){from_part} \
+             LEFT JOIN track_tag_facts ON track_tag_facts.track_id = tracks.id \
+             WHERE {where_part} GROUP BY COALESCE(track_tag_facts.disc_number, 1)"
+        )
+    } else {
+        format!(
+            "SELECT COALESCE(track_tag_facts.disc_number, 1), COUNT(DISTINCT tracks.id) \
+             FROM tracks LEFT JOIN track_tag_facts ON track_tag_facts.track_id = tracks.id \
+             WHERE tracks.id IN (SELECT DISTINCT tracks.id{fw}) GROUP BY COALESCE(track_tag_facts.disc_number, 1)"
+        )
+    };
     let mut stmt = conn.prepare_cached(&sql)?;
     let rows = stmt.query_map(params_from_iter(args), |r| Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?)))?;
     let (mut total, mut by_disc) = (0_u32, BTreeMap::new());

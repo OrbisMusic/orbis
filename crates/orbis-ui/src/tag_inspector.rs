@@ -18,4 +18,4 @@ mod tools_state;
 mod tools_tab;
 
 pub use drawer::render_tag_inspector_drawer;
-pub use state::{FieldBufState, InspectorFocus, InspectorTab, SelectionState, TagInspectorState};
+pub use state::{ActiveJobScope, FieldBufState, InspectorFocus, InspectorTab, SelectionState, TagInspectorState};

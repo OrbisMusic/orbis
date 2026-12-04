@@ -186,6 +186,7 @@ pub enum TagPlan {
     Form(TagFormPatch),
     Extended(BTreeMap<String, FieldEdit<String>>),
     Cover(CoverEdit),
+    FormAndCover { form: TagFormPatch, cover: CoverEdit },
     FilenameToTag(FilenameToTagPlan),
     AutoNumber(AutoNumberPlan),
     Actions(Vec<TagAction>),

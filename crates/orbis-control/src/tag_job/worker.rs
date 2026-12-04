@@ -61,6 +61,10 @@ pub(super) fn run_write_job(
                     if out.cover_touched {
                         record_cover_paths(&mut touched_cover_paths, &mut seen_covers, &tr);
                     }
+                    if let Some(w) = &out.warning {
+                        failed += 1;
+                        push_failure(&mut failures_sample, &tr.id, w);
+                    }
                     renames.record(&tr);
                     applied += 1;
                     written.push((tr, out));

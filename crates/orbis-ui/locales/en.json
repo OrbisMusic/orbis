@@ -862,6 +862,8 @@
   "tags.art_export": "Export…",
   "tags.art_remove": "Remove",
   "tags.art_exported_toast": "Cover saved to {path}",
+  "tags.art_too_large": "Cover image exceeds the 12 MB limit",
+  "tags.art_invalid_image": "Selected file is not a valid PNG, JPEG, or WebP image",
   "tags.onl_stage_tags": "Stage Tags",
   "tags.onl_stage_cover": "Stage Cover",
   "tags.onl_search": "Search",

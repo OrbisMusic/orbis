@@ -1,5 +1,5 @@
 use super::InspectorTab;
-use super::artwork_tab::decode_render_preview;
+use super::actions::decode_render_preview;
 use super::state::OnlineSourceFilter;
 use crate::i18n::t;
 use crate::region_views::Dirty;
