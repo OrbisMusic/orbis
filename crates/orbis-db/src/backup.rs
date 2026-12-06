@@ -52,6 +52,15 @@ pub(super) fn exec_vacuum_into(conn: &Connection, dest: &Path) -> Result<()> {
 
 pub(super) fn exec_restore_from(conn: &mut Connection, src_path: &Path) -> Result<()> {
     let src = crate::readers::open_read_only(src_path)?;
+    // A corrupt snapshot would overwrite the live catalog page by page: refuse it first.
+    let verdict: String = src.query_row("PRAGMA quick_check(1)", [], |r| r.get(0))?;
+    if verdict != "ok" {
+        return Err(rusqlite::Error::SqliteFailure(
+            rusqlite::ffi::Error::new(rusqlite::ffi::SQLITE_CORRUPT),
+            Some(format!("backup failed quick_check: {verdict}")),
+        )
+        .into());
+    }
     {
         let backup = rusqlite::backup::Backup::new(&src, conn)?;
         backup.run_to_completion(256, Duration::from_millis(5), None)?;
@@ -106,6 +115,23 @@ mod tests {
         db.restore_from(snap).unwrap();
         assert_eq!(store.library_facets().unwrap().total, 1);
         assert_eq!(db.tracks(&["t1".into()]).unwrap()[0].title, "Original");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn restore_refuses_a_corrupt_snapshot_and_keeps_the_live_catalog() {
+        let dir = std::env::temp_dir().join(format!("orbis-db-backup-bad-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let (db, store, ..) = crate::testing::open(&dir, "orbis.sqlite");
+        db.store(StoreWrite::UserTracks(vec![track("t1", "Original")])).unwrap();
+        let snap = dir.join("snap.sqlite");
+        db.backup_to(snap.clone()).unwrap();
+        let mut bytes = std::fs::read(&snap).unwrap();
+        let mid = bytes.len() / 2;
+        bytes[4096..mid.max(8192)].fill(0xAB);
+        std::fs::write(&snap, bytes).unwrap();
+        assert!(db.restore_from(snap).is_err());
+        assert_eq!(store.library_facets().unwrap().total, 1);
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
