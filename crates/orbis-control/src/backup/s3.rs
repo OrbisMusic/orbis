@@ -86,7 +86,12 @@ pub(super) fn download(cfg: &BackupConfig, key: &str, dest: &Path) -> Result<(),
     let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().map_err(|e| e.to_string())?;
     rt.block_on(async move {
         let _ = rustls::crypto::ring::default_provider().install_default();
-        let client = reqwest::Client::builder().timeout(std::time::Duration::from_secs(300)).build().map_err(|e| e.to_string())?;
+        // No whole-request deadline: a large catalog backup on a slow link is fine while bytes keep arriving.
+        let client = reqwest::Client::builder()
+            .connect_timeout(std::time::Duration::from_secs(30))
+            .read_timeout(std::time::Duration::from_secs(60))
+            .build()
+            .map_err(|e| e.to_string())?;
         let mut resp = client
             .get(&url)
             .header("x-amz-date", &amz_date)
@@ -99,7 +104,12 @@ pub(super) fn download(cfg: &BackupConfig, key: &str, dest: &Path) -> Result<(),
             return Err(format!("S3 {}", resp.status()));
         }
         let mut out = std::fs::File::create(&dest).map_err(|e| format!("write download: {e}"))?;
+        let mut total = 0_u64;
         while let Some(chunk) = resp.chunk().await.map_err(|e| format!("S3 read failed: {e}"))? {
+            total += chunk.len() as u64;
+            if total > super::helpers::MAX_DOWNLOAD_BYTES {
+                return Err("S3 download is larger than a backup can be".into());
+            }
             out.write_all(&chunk).map_err(|e| format!("write download: {e}"))?;
         }
         out.flush().map_err(|e| e.to_string())

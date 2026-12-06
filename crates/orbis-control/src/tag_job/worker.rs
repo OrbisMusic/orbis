@@ -105,8 +105,14 @@ pub(super) fn run_write_job(job_id: u64, db: OrbisDb, recent: Arc<Mutex<RecentTa
     } else {
         let id = next_tx_id();
         let payload = TagUndoPayload { ops: undo_ops, renames: renames.clone() };
-        let _ = db.record_tag_undo(&id, &label, applied, &payload);
-        Some(id)
+        // A failed save means no undo entry: say so, instead of offering an undo that does not exist.
+        match db.record_tag_undo(&id, &label, applied, &payload) {
+            Ok(_) => Some(id),
+            Err(e) => {
+                push_failure(&mut failures_sample, "undo", &format!("the undo entry was not saved: {e}"));
+                None
+            }
+        }
     };
     let _ = tx.send(TagJobMsg::Done(TagJobDone { job_id, tx_id, applied, failed, failures_sample, touched_cover_paths, renames }));
 }
@@ -179,7 +185,9 @@ pub(super) fn run_undo_job(job_id: u64, db: OrbisDb, recent: Arc<Mutex<RecentTag
     }
 
     let remaining = (processed < payload.ops.len()).then(|| TagUndoPayload { ops: payload.ops[processed..].to_vec(), renames: Default::default() });
-    let _ = db.finish_tag_undo(&summary.tx_id, remaining.as_ref(), updated_stamps);
+    if let Err(e) = db.finish_tag_undo(&summary.tx_id, remaining.as_ref(), updated_stamps) {
+        push_failure(&mut failures_sample, "undo", &format!("the undo entry was not updated: {e}"));
+    }
     let renames = renames.resolve(&db);
     let _ = tx.send(TagJobMsg::Done(TagJobDone { job_id, tx_id: Some(summary.tx_id), applied, failed, failures_sample, renames, ..Default::default() }));
 }

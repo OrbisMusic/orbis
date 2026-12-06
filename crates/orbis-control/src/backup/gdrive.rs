@@ -111,13 +111,20 @@ pub(super) fn download(cfg: &BackupConfig, file_id: &str, dest: &Path) -> Result
     let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().map_err(|e| e.to_string())?;
     rt.block_on(async move {
         let _ = rustls::crypto::ring::default_provider().install_default();
-        let client = reqwest::Client::builder().timeout(Duration::from_secs(300)).build().map_err(|e| e.to_string())?;
+        // No whole-request deadline: a large catalog backup on a slow link is fine while bytes keep arriving.
+        let client =
+            reqwest::Client::builder().connect_timeout(Duration::from_secs(30)).read_timeout(Duration::from_secs(60)).build().map_err(|e| e.to_string())?;
         let mut resp = client.get(&url).bearer_auth(token).send().await.map_err(|e| e.to_string())?;
         if !resp.status().is_success() {
             return Err(format!("Drive download failed: {}", resp.status()));
         }
         let mut out = std::fs::File::create(&dest).map_err(|e| e.to_string())?;
+        let mut total = 0_u64;
         while let Some(chunk) = resp.chunk().await.map_err(|e| e.to_string())? {
+            total += chunk.len() as u64;
+            if total > super::helpers::MAX_DOWNLOAD_BYTES {
+                return Err("Drive download is larger than a backup can be".into());
+            }
             out.write_all(&chunk).map_err(|e| e.to_string())?;
         }
         out.flush().map_err(|e| e.to_string())

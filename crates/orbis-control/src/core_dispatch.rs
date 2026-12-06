@@ -167,7 +167,13 @@ impl OrbisCore {
                 OrbisResponse::Ok { message: "separators set".into() }
             }
             OrbisCommand::ReindexSearch => match self.search.reset_for_restore().and_then(|()| self.search.sync_from_db(&self.db)) {
-                Ok(_) => OrbisResponse::Ok { message: "search reindexed".into() },
+                Ok(_) => {
+                    // Posted after a catalog restore: the restored database holds the queue now, and the saver must not write the old one over it.
+                    self.close_queue_saver();
+                    (self.queue, self.slot, self.queue_saver) = crate::queue_ops::restore_queue(&self.db, &[]);
+                    self.emit_state_and_ledger();
+                    OrbisResponse::Ok { message: "search reindexed".into() }
+                }
                 Err(e) => OrbisResponse::Error { code: "search_error".into(), message: e.to_string() },
             },
             // Only a handle without the writer gets here (`CoreHandle` sends `Store` to it directly): queued, never awaited.

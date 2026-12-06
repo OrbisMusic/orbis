@@ -153,3 +153,6 @@ pub(super) fn staged_archive_path(stage: &Path, file_name: &str) -> Result<PathB
         .map(|n| stage.join(n))
         .ok_or_else(|| "Invalid backup file name".to_string())
 }
+
+/// Largest archive a remote restore downloads: a bigger body is a wrong or hostile object, not a backup.
+pub(super) const MAX_DOWNLOAD_BYTES: u64 = 16 << 30;
