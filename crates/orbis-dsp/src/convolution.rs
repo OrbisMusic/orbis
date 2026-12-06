@@ -1,88 +1,5 @@
+pub use crate::convolution_fft::{Complex64, fft_radix2};
 use std::f64::consts::PI;
-
-#[derive(Debug, Clone, Copy, Default)]
-pub struct Complex64 {
-    pub re: f64,
-    pub im: f64,
-}
-
-impl Complex64 {
-    #[inline]
-    pub fn new(re: f64, im: f64) -> Self {
-        Self { re, im }
-    }
-}
-
-impl std::ops::Mul for Complex64 {
-    type Output = Self;
-    #[inline]
-    fn mul(self, o: Self) -> Self {
-        Self { re: self.re * o.re - self.im * o.im, im: self.re * o.im + self.im * o.re }
-    }
-}
-
-impl std::ops::Add for Complex64 {
-    type Output = Self;
-    #[inline]
-    fn add(self, o: Self) -> Self {
-        Self { re: self.re + o.re, im: self.im + o.im }
-    }
-}
-
-impl std::ops::Sub for Complex64 {
-    type Output = Self;
-    #[inline]
-    fn sub(self, o: Self) -> Self {
-        Self { re: self.re - o.re, im: self.im - o.im }
-    }
-}
-
-/// In-place power-of-two FFT: uses Apple `Accelerate` `vDSP_fft_zipD` on macOS with radix-2 fallback.
-pub fn fft_radix2(buf: &mut [Complex64], inverse: bool) {
-    let n = buf.len();
-    if n <= 1 || !n.is_power_of_two() {
-        return;
-    }
-    if crate::vdsp_fft::vdsp_fft_inplace(buf, inverse) {
-        return;
-    }
-    let mut j = 0_usize;
-    for i in 1..n {
-        let mut bit = n >> 1;
-        while j & bit != 0 {
-            j ^= bit;
-            bit >>= 1;
-        }
-        j ^= bit;
-        if i < j {
-            buf.swap(i, j);
-        }
-    }
-    let sign = if inverse { 1.0 } else { -1.0 };
-    let mut len = 2;
-    while len <= n {
-        let ang = sign * 2.0 * PI / (len as f64);
-        let wlen = Complex64::new(ang.cos(), ang.sin());
-        for i in (0..n).step_by(len) {
-            let mut w = Complex64::new(1.0, 0.0);
-            for k in 0..(len / 2) {
-                let u = buf[i + k];
-                let v = buf[i + k + len / 2] * w;
-                buf[i + k] = u + v;
-                buf[i + k + len / 2] = u - v;
-                w = w * wlen;
-            }
-        }
-        len <<= 1;
-    }
-    if inverse {
-        let inv = 1.0 / (n as f64);
-        for c in buf.iter_mut() {
-            c.re *= inv;
-            c.im *= inv;
-        }
-    }
-}
 
 #[derive(Clone)]
 struct ChannelConvolver {
@@ -142,6 +59,33 @@ impl ChannelConvolver {
         self.in_pos = 0;
         self.out_pos = 0;
         self.fdl_head = 0;
+    }
+
+    /// Takes over `old`'s input history (it does not depend on the IR) and computes the output the new IR gives for
+    /// the block in progress, so a swapped IR sounds at once instead of after one silent block.
+    fn adopt_history(&mut self, old: &Self) {
+        self.in_buf.copy_from_slice(&old.in_buf);
+        self.in_pos = old.in_pos;
+        self.out_pos = old.out_pos;
+        let (n_old, n_new) = (old.fdl.len(), self.fdl.len());
+        // Age 0 is the spectrum written last, one slot before the head.
+        for age in 0..n_old.min(n_new) {
+            let (src, dst) = ((old.fdl_head + n_old - 1 - age) % n_old, (self.fdl_head + n_new - 1 - age) % n_new);
+            self.fdl[dst].copy_from_slice(&old.fdl[src]);
+        }
+        self.acc_work.fill(Complex64::default());
+        for p in 0..n_new {
+            let (fdl_spec, ir_spec) = (&self.fdl[(self.fdl_head + n_new - 1 - p) % n_new], &self.ir_parts[p]);
+            for k in 0..self.fft_size {
+                let prod = fdl_spec[k] * ir_spec[k];
+                self.acc_work[k].re += prod.re;
+                self.acc_work[k].im += prod.im;
+            }
+        }
+        fft_radix2(&mut self.acc_work, true);
+        for i in 0..self.block {
+            self.out_buf[i] = self.acc_work[self.block + i].re;
+        }
     }
 
     fn process_sample(&mut self, x: f64) -> f64 {
@@ -206,7 +150,10 @@ impl PartitionedConvolver {
     }
 
     pub fn swap_ir(&mut self, ir_l: &[f64], ir_r: &[f64]) {
-        let next = [ChannelConvolver::new(ir_l, self.block), ChannelConvolver::new(ir_r, self.block)];
+        let mut next = [ChannelConvolver::new(ir_l, self.block), ChannelConvolver::new(ir_r, self.block)];
+        for (n, o) in next.iter_mut().zip(&self.active) {
+            n.adopt_history(o);
+        }
         let prev = std::mem::replace(&mut self.active, next);
         self.fading_from = Some(prev);
         self.fade_pos = 0;

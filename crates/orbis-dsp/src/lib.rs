@@ -1,5 +1,6 @@
 pub mod biquad;
 pub mod convolution;
+mod convolution_fft;
 pub mod dither;
 pub mod dsd_pcm;
 pub mod headspace;
