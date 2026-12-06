@@ -144,11 +144,13 @@ pub fn lock_nominal_sample_rate(device_id: u32, target_rate: u32, supported_rate
             }
             std::thread::sleep(Duration::from_millis(10));
         }
-        RateLockOutcome::FallbackShared {
-            requested: target_rate,
-            actual: read_nominal_rate(device_id).unwrap_or(0),
-            reason: format!("CoreAudio rate lock timed out after {timeout_ms}ms"),
+        // The rate the device holds now, read once more: a DAC that settled just after the last poll is locked, not "timed out".
+        let actual = read_nominal_rate(device_id).unwrap_or(0);
+        if actual == target_rate {
+            try_enable_integer_format(device_id, target_rate);
+            return RateLockOutcome::LockedNative(target_rate);
         }
+        RateLockOutcome::FallbackShared { requested: target_rate, actual, reason: format!("CoreAudio rate lock timed out after {timeout_ms}ms") }
     }
     #[cfg(not(target_os = "macos"))]
     {

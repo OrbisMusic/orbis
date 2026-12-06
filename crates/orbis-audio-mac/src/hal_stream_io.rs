@@ -42,7 +42,8 @@ unsafe fn write_f32_at(base: *mut u8, idx: usize, val: f32) {
 
 #[inline]
 fn write_i24_le(dst: &mut [u8], sample_msb32: i32) {
-    let raw = (sample_msb32 as u32) >> 8;
+    // Rounded, not truncated: a word from the DSP chain has live low bits (a 24-bit source has none, so it stays exact).
+    let raw = (sample_msb32.saturating_add(0x80) as u32) >> 8;
     dst[0] = (raw & 0xFF) as u8;
     dst[1] = ((raw >> 8) & 0xFF) as u8;
     dst[2] = ((raw >> 16) & 0xFF) as u8;
