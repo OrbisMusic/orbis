@@ -10,6 +10,9 @@ pub struct DspProcessor {
     cur_gain: f64,
     target_gain: f64,
     loudness_gain_db: f64,
+    /// The preamp and linear volume `target_gain` was last built from, so a new loudness gain can rebuild it alone.
+    preamp_db: f64,
+    linear_volume: f64,
     sections: Vec<SlewedSection>,
     last_bands: Vec<orbis_types::PeqBand>,
     crossfeed_enabled: bool,
@@ -38,6 +41,8 @@ impl DspProcessor {
             cur_gain: 1.0,
             target_gain: 1.0,
             loudness_gain_db: 0.0,
+            preamp_db: 0.0,
+            linear_volume: 1.0,
             sections: vec![SlewedSection::default(); init_bands.len().clamp(8, MAX_PEQ_BANDS)],
             last_bands: init_bands,
             crossfeed_enabled: false,
@@ -72,6 +77,13 @@ impl DspProcessor {
 
     pub fn set_loudness_gain_db(&mut self, gain_db: f64) {
         self.loudness_gain_db = if gain_db.is_finite() { gain_db.clamp(-24.0, 12.0) } else { 0.0 };
+        // The gain takes effect at once (a gapless swap must not play the next track at the previous one's gain until the next config arrives).
+        self.rebuild_target_gain();
+    }
+
+    fn rebuild_target_gain(&mut self) {
+        let total_db = (self.preamp_db + self.loudness_gain_db).clamp(-36.0, 12.0);
+        self.target_gain = (10.0_f64.powf(total_db / 20.0) * self.linear_volume.clamp(0.0, 1.0)).clamp(0.0, 4.0);
     }
 
     pub fn set_sample_rate(&mut self, sample_rate: u32) {
@@ -121,8 +133,8 @@ impl DspProcessor {
     pub fn update_config(&mut self, cfg: &DspConfig, linear_volume: f64) {
         let preamp_db = if cfg.preamp_db.is_finite() { cfg.preamp_db.clamp(-24.0, 12.0) } else { 0.0 };
         let vol = if linear_volume.is_finite() { linear_volume } else { 0.0 };
-        let total_db = (preamp_db + self.loudness_gain_db).clamp(-36.0, 12.0);
-        self.target_gain = (10.0_f64.powf(total_db / 20.0) * vol.clamp(0.0, 1.0)).clamp(0.0, 4.0);
+        (self.preamp_db, self.linear_volume) = (preamp_db, vol);
+        self.rebuild_target_gain();
         if !self.cur_gain.is_finite() {
             self.cur_gain = self.target_gain;
         }
