@@ -116,6 +116,14 @@ impl SymphoniaInner {
                 match catch_unwind(AssertUnwindSafe(|| self.reader.next_packet())) {
                     Ok(Ok(pkt)) if pkt.track_id() == self.track_id => break Some(pkt),
                     Ok(Ok(_)) => continue,
+                    // A chained Ogg (radio) starts a new logical stream here: reopen the codec and go on instead of ending the track.
+                    Ok(Err(SymphoniaError::ResetRequired)) => match self.handle_reset_required() {
+                        Ok(()) => continue,
+                        Err(e) => {
+                            self.read_error = Some(e.to_string());
+                            break None;
+                        }
+                    },
                     Ok(Err(e)) => {
                         self.keep_read_error(&e);
                         break None;
