@@ -36,9 +36,15 @@ impl UiSocketServer {
         if let Some(parent) = path.parent() {
             fs::create_dir_all(parent)?;
         }
-        let _ = fs::remove_file(path);
-        let listener = UnixListener::bind(path)?;
-        fs::set_permissions(path, fs::Permissions::from_mode(0o600))?;
+        // Bind under a temporary name, chmod, then rename: the socket never exists at `path` with a looser mode.
+        let tmp = path.with_extension(format!("bind-{}", std::process::id()));
+        let _ = fs::remove_file(&tmp);
+        let listener = UnixListener::bind(&tmp)?;
+        let moved = fs::set_permissions(&tmp, fs::Permissions::from_mode(0o600)).and_then(|()| fs::rename(&tmp, path));
+        if let Err(e) = moved {
+            let _ = fs::remove_file(&tmp);
+            return Err(e);
+        }
         let (tx, rx) = async_channel::unbounded();
         let stop = Arc::new(AtomicBool::new(false));
         let stop_c = Arc::clone(&stop);
