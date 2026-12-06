@@ -52,6 +52,7 @@ fn run_worker(rx: Receiver<AudioCmd>, mut producer: Producer<RingFrame>, tel: &A
         active_duration: 0.0,
         preloaded_duration: 0.0,
         preloaded_same_album: false,
+        preloaded_loudness_db: 0.0,
         crossfade: CrossfadeState::default(),
         prev_rate: device_rate,
         prev_mode: StreamMode::BitPerfectPcm,

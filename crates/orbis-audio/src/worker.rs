@@ -33,6 +33,8 @@ struct WorkerState {
     active_duration: f64,
     preloaded_duration: f64,
     preloaded_same_album: bool,
+    /// Normalisation gain the preloaded track plays with once it becomes the active one.
+    preloaded_loudness_db: f64,
     crossfade: CrossfadeState,
     prev_rate: u32,
     prev_mode: StreamMode,
@@ -131,6 +133,7 @@ impl WorkerState {
 
     fn try_gapless_swap(&mut self, tel: &SharedTelemetry) -> bool {
         if finish_crossfade(&mut self.active, &mut self.preloaded, &mut self.active_duration, &mut self.preloaded_duration, &mut self.crossfade) {
+            self.dsp.set_loudness_gain_db(self.preloaded_loudness_db);
             tel.gapless_advanced.store(true, Ordering::Release);
             return true;
         }
@@ -159,6 +162,7 @@ impl WorkerState {
         }
         (self.active, self.active_duration, self.preloaded_duration) = (self.preloaded.take(), self.preloaded_duration, 0.0);
         self.crossfade.reset();
+        self.dsp.set_loudness_gain_db(self.preloaded_loudness_db);
         tel.elapsed_bits.store(0.0_f64.to_bits(), Ordering::Relaxed);
         tel.gapless_advanced.store(true, Ordering::Release);
         true

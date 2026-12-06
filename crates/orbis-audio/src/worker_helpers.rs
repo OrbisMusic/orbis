@@ -24,7 +24,7 @@ pub type RingFrame = (u32, [f32; 2]);
 
 pub enum AudioCmd {
     Load { path: PathBuf, start_sec: f64, duration_secs: f64, autoplay: bool },
-    PreloadNext { path: PathBuf, duration_secs: f64, same_album: bool },
+    PreloadNext { path: PathBuf, duration_secs: f64, same_album: bool, loudness_db: f64 },
     ClearPreload,
     SetPlaying(bool),
     Seek(f64),

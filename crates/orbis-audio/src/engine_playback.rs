@@ -15,8 +15,9 @@ impl AudioEngine {
         self.telemetry.ended.store(false, Ordering::Relaxed);
         self.send_cmd(AudioCmd::Load { path, start_sec, duration_secs, autoplay });
     }
-    pub fn preload_next(&self, path: PathBuf, duration_secs: f64, same_album: bool) {
-        self.send_cmd(AudioCmd::PreloadNext { path, duration_secs, same_album });
+    /// `loudness_db` is the normalisation gain the next track takes over at the swap (the one `update_dsp_full` sets for the playing track).
+    pub fn preload_next(&self, path: PathBuf, duration_secs: f64, same_album: bool, loudness_db: f64) {
+        self.send_cmd(AudioCmd::PreloadNext { path, duration_secs, same_album, loudness_db });
     }
     pub fn clear_preload(&self) {
         self.send_cmd(AudioCmd::ClearPreload);
