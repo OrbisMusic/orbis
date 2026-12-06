@@ -84,7 +84,7 @@ pub(super) fn read_dsd_metadata(path: &Path, ext: &str) -> Option<Track> {
     let mut album = path.parent().and_then(|p| p.file_name()).map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| "DSD Album".into());
     let mut genre = String::from("Audiophile");
     if ext == "dsf"
-        && let Ok(Some(tag)) = crate::dsf_id3::read_dsf_id3v2(path)
+        && let Ok(Some(tag)) = crate::dsf_id3::read_dsf_id3v2_text(path)
     {
         if let Some(v) = tag.title().filter(|s| !s.trim().is_empty()) {
             title = v.into_owned();

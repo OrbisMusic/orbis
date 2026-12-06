@@ -145,14 +145,22 @@ fn read_track_metadata(path: &Path, ext: &str) -> Option<Track> {
 }
 
 pub(crate) fn find_folder_cover(dir: Option<&Path>) -> Option<std::path::PathBuf> {
-    let dir = dir?;
-    for candidate in ["cover.png", "cover.jpg", "folder.jpg", "front.jpg", "artwork.png"] {
-        let p = dir.join(candidate);
-        if fs::symlink_metadata(&p).is_ok_and(|m| m.file_type().is_file()) {
-            return Some(p);
-        }
+    use std::cell::RefCell;
+    use std::time::{Duration, Instant};
+    thread_local! {
+        /// The folder looked at last: a scan walks one folder's files together, so its cover is searched once, not once per track.
+        static LAST: RefCell<Option<(std::path::PathBuf, Option<std::path::PathBuf>, Instant)>> = const { RefCell::new(None) };
     }
-    None
+    let dir = dir?;
+    if let Some(hit) = LAST.with_borrow(|l| l.as_ref().filter(|(d, _, at)| d == dir && at.elapsed() < Duration::from_secs(2)).map(|(_, c, _)| c.clone())) {
+        return hit;
+    }
+    let found = ["cover.png", "cover.jpg", "folder.jpg", "front.jpg", "artwork.png"]
+        .iter()
+        .map(|c| dir.join(c))
+        .find(|p| fs::symlink_metadata(p).is_ok_and(|m| m.file_type().is_file()));
+    LAST.with_borrow_mut(|l| *l = Some((dir.to_path_buf(), found.clone(), Instant::now())));
+    found
 }
 
 pub(crate) fn pseudo_waveform_from_file(path: &Path) -> Vec<u8> {

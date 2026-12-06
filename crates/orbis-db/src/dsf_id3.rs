@@ -57,29 +57,18 @@ pub fn inspect_dsf_layout(f: &mut File) -> Result<DsfLayout> {
     Ok(DsfLayout { audio_end, metadata_offset, file_len })
 }
 
-fn parse_id3v2_bytes(raw: &[u8]) -> Result<Option<Id3v2Tag>> {
-    if raw.len() < 10 || &raw[..3] != b"ID3" {
-        return Ok(None);
-    }
-    let id3_len = u32::try_from(raw.len()).map_err(|_| Error::InvalidDsf)?;
-    let pad = usize::from(!raw.len().is_multiple_of(2));
-    let riff_size = 4_u32.checked_add(8).and_then(|n| n.checked_add(id3_len)).and_then(|n| n.checked_add(pad as u32)).ok_or(Error::InvalidDsf)?;
-    let mut wav = Vec::with_capacity(20 + raw.len() + pad);
-    wav.extend_from_slice(b"RIFF");
-    wav.extend_from_slice(&riff_size.to_le_bytes());
-    wav.extend_from_slice(b"WAVEID3 ");
-    wav.extend_from_slice(&id3_len.to_le_bytes());
-    wav.extend_from_slice(raw);
-    if pad == 1 {
-        wav.push(0);
-    }
-    let mut cur = Cursor::new(wav);
-    let parsed = WavFile::read_from(&mut cur, ParseOptions::new().read_properties(false))?;
-    Ok(parsed.id3v2().cloned())
+/// Reads the trailing ID3v2 tag of a `.dsf` file, if present, with its pictures.
+pub fn read_dsf_id3v2(path: &Path) -> Result<Option<Id3v2Tag>> {
+    read_id3v2(path, true)
 }
 
-/// Reads the trailing ID3v2 tag of a `.dsf` file, if present.
-pub fn read_dsf_id3v2(path: &Path) -> Result<Option<Id3v2Tag>> {
+/// Like [`read_dsf_id3v2`] for the scan: embedded pictures are skipped (the cover is the folder file), so a tag with an
+/// image of several MB parses without keeping it.
+pub fn read_dsf_id3v2_text(path: &Path) -> Result<Option<Id3v2Tag>> {
+    read_id3v2(path, false)
+}
+
+fn read_id3v2(path: &Path, cover_art: bool) -> Result<Option<Id3v2Tag>> {
     let mut f = File::open(path)?;
     let layout = inspect_dsf_layout(&mut f)?;
     if layout.metadata_offset < layout.audio_end || layout.metadata_offset >= layout.file_len {
@@ -90,9 +79,21 @@ pub fn read_dsf_id3v2(path: &Path) -> Result<Option<Id3v2Tag>> {
         return Err(Error::InvalidDsf);
     }
     f.seek(SeekFrom::Start(layout.metadata_offset))?;
-    let mut raw = vec![0_u8; avail];
-    f.read_exact(&mut raw)?;
-    parse_id3v2_bytes(&raw)
+    // The tag is read straight into the RIFF/WAVE wrapper lofty parses (an ID3 chunk), so it is held once.
+    let pad = avail % 2;
+    let id3_len = u32::try_from(avail).map_err(|_| Error::InvalidDsf)?;
+    let riff_size = 12_u32.checked_add(id3_len).and_then(|n| n.checked_add(pad as u32)).ok_or(Error::InvalidDsf)?;
+    let mut wav = vec![0_u8; 20 + avail + pad];
+    wav[0..4].copy_from_slice(b"RIFF");
+    wav[4..8].copy_from_slice(&riff_size.to_le_bytes());
+    wav[8..16].copy_from_slice(b"WAVEID3 ");
+    wav[16..20].copy_from_slice(&id3_len.to_le_bytes());
+    f.read_exact(&mut wav[20..20 + avail])?;
+    if avail < 10 || &wav[20..23] != b"ID3" {
+        return Ok(None);
+    }
+    let parsed = WavFile::read_from(&mut Cursor::new(wav), ParseOptions::new().read_properties(false).read_cover_art(cover_art))?;
+    Ok(parsed.id3v2().cloned())
 }
 
 pub fn read_dsf_as_generic_tag(path: &Path) -> Option<Tag> {
