@@ -5,9 +5,11 @@ use crate::core_bus::OrbisCore;
 use crate::core_ops::{ingest_into_db, ingested_by_id};
 use orbis_db::OrbisDb;
 use orbis_db::scanner::{MAX_SCAN_FILES, scan_music_folder};
+use orbis_search::SearchIndex;
 use orbis_types::{CoreEvent, OrbisResponse, StoreWrite, Track};
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 use std::time::{Duration, Instant, UNIX_EPOCH};
 
@@ -35,9 +37,6 @@ pub(crate) struct ScanJob {
     found: Vec<Track>,
     done: bool,
     saved: bool,
-    /// Adopted batches the search index has not committed yet, and when it last did.
-    index_behind: bool,
-    index_synced: Instant,
 }
 
 /// The core's background library work; each kind runs once at a time.
@@ -55,7 +54,7 @@ impl OrbisCore {
     /// Starts a scan unless one runs, then hands over what it imported since the last call.
     pub(crate) fn handle_scan_folders(&mut self, paths: Vec<String>, unchanged_since: u64, skip_ids: Vec<String>) -> OrbisResponse {
         if self.background.scan.is_none() {
-            match start_scan(self.db.clone(), distinct_roots(paths), unchanged_since, skip_ids.into_iter().collect()) {
+            match start_scan(self.db.clone(), self.search.clone(), distinct_roots(paths), unchanged_since, skip_ids.into_iter().collect()) {
                 Ok(job) => self.background.scan = Some(job),
                 Err(e) => return OrbisResponse::Error { code: "scan_failed".into(), message: e.to_string() },
             }
@@ -141,30 +140,24 @@ impl OrbisCore {
             }
         }
         if !batch.is_empty() {
-            job.index_behind = true;
             let _ = self.handle_ingest_tracks(batch, known, true, false);
         }
         // The analyzer's direct queue is bounded and drops the overflow of a big import: the backfill picks it up.
         if finished {
             self.analyzer.start_backfill();
         }
-        let Some(job) = self.background.scan.as_mut() else { return };
-        if job.index_behind && (job.done || job.index_synced.elapsed() >= INDEX_SYNC_EVERY) {
-            job.index_behind = false;
-            job.index_synced = Instant::now();
-            let _ = self.search.sync_from_db(&self.db);
-        }
     }
 }
 
 /// The scan thread: each batch is saved to the catalog and ingested through the writer, then handed to the core. A
 /// batch that fails to save is dropped (and the scan reports `saved: false`).
-fn start_scan(db: OrbisDb, roots: Vec<PathBuf>, unchanged_since: u64, skip: HashSet<String>) -> std::io::Result<ScanJob> {
+fn start_scan(db: OrbisDb, search: Arc<SearchIndex>, roots: Vec<PathBuf>, unchanged_since: u64, skip: HashSet<String>) -> std::io::Result<ScanJob> {
     let (tx, rx) = mpsc::channel();
     let since = UNIX_EPOCH + Duration::from_secs(unchanged_since);
     std::thread::Builder::new().name("orbis-scan".into()).spawn(move || {
         orbis_analysis::set_utility_qos();
         let (mut saved, mut total) = (true, 0_usize);
+        let mut index_synced = Instant::now();
         // Files already active in the user catalog that did not change since the last scan are not read again.
         let known = |id: &str| db.has_scanned_track(id);
         for root in &roots {
@@ -183,14 +176,20 @@ fn start_scan(db: OrbisDb, roots: Vec<PathBuf>, unchanged_since: u64, skip: Hash
                     return;
                 }
                 let _ = tx.send(ScanMsg::Batch(batch, ingested));
+                // The search index follows on this thread, never the core's: a commit at 1M rows takes seconds.
+                if index_synced.elapsed() >= INDEX_SYNC_EVERY {
+                    let _ = search.sync_from_db(&db);
+                    index_synced = Instant::now();
+                }
             });
         }
         if total >= MAX_SCAN_FILES {
             eprintln!("orbis: music scan stopped at {MAX_SCAN_FILES} files; library truncated");
         }
+        let _ = search.sync_from_db(&db);
         let _ = tx.send(ScanMsg::Done { saved });
     })?;
-    Ok(ScanJob { rx, found: Vec::new(), done: false, saved: true, index_behind: false, index_synced: Instant::now() })
+    Ok(ScanJob { rx, found: Vec::new(), done: false, saved: true })
 }
 
 /// The folders without repeats and without those inside another one, so no file is imported twice.

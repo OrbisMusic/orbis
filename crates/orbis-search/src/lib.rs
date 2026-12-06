@@ -29,6 +29,8 @@ pub struct SearchIndex {
     fields: SearchFields,
     /// Set when `open` had to wipe/recreate the index; the next sync re-enqueues every DB row.
     recreated: AtomicBool,
+    /// Held while a sync runs: tantivy allows one writer, and a folder scan syncs from its own thread.
+    syncing: std::sync::Mutex<()>,
 }
 
 fn is_rebuildable_error(err: &TantivyError) -> bool {
@@ -72,7 +74,7 @@ impl SearchIndex {
         // An empty index may be one recreated by a run that crashed before its first sync (the outbox it
         // needs may be pruned already): refill from the DB. A no-op when the DB has no rows either.
         let recreated = recreated || reader.searcher().num_docs() == 0;
-        Ok(Self { dir: dir.to_path_buf(), index, reader, fields, recreated: AtomicBool::new(recreated) })
+        Ok(Self { dir: dir.to_path_buf(), index, reader, fields, recreated: AtomicBool::new(recreated), syncing: std::sync::Mutex::new(()) })
     }
 
     pub fn synced_seq(&self) -> u64 {
@@ -102,6 +104,8 @@ impl SearchIndex {
 
     /// Replays SQLite outbox rows newer than `synced_seq()` in bounded batches and prunes committed rows.
     pub fn sync_from_db(&self, db: &OrbisDb) -> Result<u64> {
+        // A caller that finds a sync running leaves it the work (it replays everything in the outbox) instead of waiting.
+        let Ok(_running) = self.syncing.try_lock() else { return Ok(self.synced_seq()) };
         if self.recreated.load(Ordering::Relaxed) {
             db.reenqueue_all_search()?;
             self.recreated.store(false, Ordering::Relaxed);

@@ -91,7 +91,7 @@ impl CoreHandle {
 
 pub struct OrbisCore {
     pub db: OrbisDb,
-    pub search: SearchIndex,
+    pub search: Arc<SearchIndex>,
     pub decks: DeckStore,
     pub gear: GearProfileStore,
     pub audio: AudioEngine,
@@ -135,7 +135,7 @@ impl OrbisCore {
         let queries = orbis_db::start_readers(&db, READERS)?;
         let writer = db.clone();
         let paths = orbis_types::OrbisPaths::from_root(app_dir);
-        let search = SearchIndex::open(&paths.search_idx)?;
+        let search = Arc::new(SearchIndex::open(&paths.search_idx)?);
         let decks = DeckStore::open(&paths.decks)?;
         let gear = GearProfileStore::new();
         let preview_cache_dir = paths.previews;
