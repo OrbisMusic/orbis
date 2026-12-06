@@ -3,6 +3,27 @@
 All notable changes to Orbis Music are documented in this file.
 Update the top version heading here (`## [X.Y.Z] - YYYY-MM-DD`) to update the version across the app, CLI, macOS bundle, and update checker automatically.
 
+## [0.9.21] - 2026-12-06
+
+### Added
+- **Tag Inspector Drawer & Batch Metadata Editor (`orbis-types`, `orbis-library`, `orbis-db`, `orbis-control`, `orbis-ui`)**:
+  - Added a slide-over Tag Inspector drawer with `Tags`, `Artwork`, `Extended`, `Tools`, and `Online` tabs supporting single-track, multi-select (`Shift`/`Cmd`), and Select-All `TagTarget::Query` editing with Keep / Mixed / Clear semantics, dry-run diff previews (`PreviewTagPlan`), and non-blocking `orbis-tag-writer` batch execution (`StartTagJob` / `CancelTagJob`).
+  - Implemented direct disk tag & artwork round-tripping across MP3 (preserving `CHAP` frames), FLAC, WAV, AIFF, MP4, Vorbis, Opus, and DSF ID3v2 (`dsf_tags.rs`, `dsf_id3.rs`) using atomic sibling file swaps (`write_tag_atomically`), unified `TagPlan::FormAndCover` writes, and a 20-transaction SQLite undo stack (`UndoTagTransaction` + external-edit guard) with automatic cover/thumbnail cache invalidation.
+  - Added Mp3tag-style batch tools: Filename-to-Tag pattern parsing (`%artist%`, `%albumartist%`, `%album%`, `%track%`, `%title%`, `%disc%`, `%dummy%` with live preview), Tag-to-Filename format evaluation (`format_string.rs`), padded Auto-Numbering, and one-click Quick Actions (Vietnamese CP1258 mojibake/combining-tone fix, strip track prefixes, trim/deduplicate spaces, case conversion, find & replace, split by separator, merge duplicate tags).
+  - Integrated Discogs release search/lookup and macOS Keychain Discogs token settings alongside MusicBrainz and iTunes (`orbis-mcp`, `settings/ai_state`), plus drag-and-drop cover staging and full English, Vietnamese, and Japanese UI translations.
+- **Floating `# A–Z` Alpha Index Bar & Flash Highlight (`orbis-ui`, `orbis-types`, `orbis-db`)**:
+  - Added a right-edge `# A–Z` index bar on `Albums` (`ByTitle`, `ByArtist`), `Artists` (`ByName`), and `Tracks` (`Title`, `Artist`, `Album`, `Genre`, `Format`, supporting both ASC and `Z–A`/`#` DESC order), powered by SQLite alpha offset tables (`AlphaIndex`).
+  - Reveals smoothly on scroll or edge hover, zooms only on hover without dead hit-test gaps, pins the selected bucket until scrolled away, and flashes (`AlphaFlash`) the first cell/label of the sorted column at the jump target before fading out.
+
+### Fixed
+- **Audio Seek, Rate Matching & Hardware DAC Relock (`orbis-decoder`, `orbis-audio`, `orbis-audio-mac`)**: Discard pre-target decoded frames for sample-accurate seeking, map unsupported source rates upward to the nearest hardware-supported rate instead of downsampling to 44.1 kHz, fail track load cleanly if decoder reopen fails at the locked rate, restrict crossfades to matching source rates, guard against stale preloads after device rate switches, and extend CoreAudio rate relock wait up to 5 seconds for slow USB DACs.
+- **Analysis Queue, Remote HTTP & Shell Hardening (`orbis-analysis`, `orbis-remote`, `orbis-shell`, `orbis-control`)**: Bounded the direct analysis queue to 1,024 items, deferred backfill until scanning finishes, and moved `stat` calls off the core thread; enforced HTTP/1-only on `orbis-remote` so header timeouts reclaim stalled sockets; hardened backup archive/Keychain handling and extracted shell path guard policy rules (`path_guard_policy.rs`).
+- **FLAC Cover Removal & Async UI Channel (`orbis-library`, `orbis-ui`)**: Fixed `apply_cover_edit_one` leaving embedded pictures behind when removing artwork from FLAC files without a `VorbisComments` block (`cover_ops.rs`), shared Ogg picture saving across Vorbis/Opus, and replaced `send_blocking` calls in `tag_inspector/online_actions.rs` with async `send().await` to satisfy `no_blocking_core_calls`.
+- **CI/CD & Test Suite Stability**: Fixed `TagTarget` enum size clippy lint (`Box<LibraryQuery>`), removed unused `orbis-types` dependency from `orbis-deck`, resolved `clippy -D warnings` lints across `orbis-db`, `orbis-library`, `orbis-control`, `orbis-shell`, and `orbis-ui`, fixed background `orbis-reconcile` test races in `orbis-control`, updated tag integration tests (`tag_job_test.rs`, `tag_undo_and_precedence_test.rs`, `tag_inspector/tests.rs`), and brought all files within the 250-line `conformance` ratchet.
+
+### Changed
+- **CI/CD & Packaging (`.github/workflows/release.yml`, `README.md`, `Cargo.toml`)**: Added VirusTotal archive scanning and SHA-256 digest verification to GitHub Release notes, updated README build/release/download badges, and disabled debuginfo for dev dependencies to speed up test linking.
+
 ## [0.9.20] - 2026-12-04
 
 ### Fixed
