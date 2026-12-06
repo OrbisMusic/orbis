@@ -86,6 +86,7 @@ impl OrbisApp {
         self.sync_radio_volume();
         // The core owns the queue; every snapshot carries what the UI shows of it.
         self.queue.apply(&snap);
+        self.pages.cache.pin(snap.current_track.as_ref());
         self.session.dsp = snap.dsp;
         if !snap.active_deck.is_empty() && snap.active_deck != self.active_deck_id {
             self.load_deck_bundle(&snap.active_deck);
@@ -119,6 +120,7 @@ impl OrbisApp {
         let dirty = snapshot_dirty(&self.snap_view(), snap);
         self.audio.apply_snapshot(snap);
         self.queue.apply(snap);
+        self.pages.cache.pin(snap.current_track.as_ref());
         self.invalidate_applied(dirty, &[Dirty::Track, Dirty::Transport, Dirty::Queue, Dirty::Fidelity], cx);
     }
 

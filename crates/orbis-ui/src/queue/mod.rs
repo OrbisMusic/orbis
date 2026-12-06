@@ -23,6 +23,9 @@ use gpui::{
     prelude::*,
 };
 use header::{render_header, render_section_divider};
+
+/// Upcoming rows the page lists at most ("Show more" stops here): every row is looked up per render, and past this the cached rows and pages thrash.
+const MAX_UPCOMING_ROWS: usize = 500;
 use logic::{count_orbit_radio_candidates, format_remaining_duration};
 use menu::{render_header_popover, toolbar_icon_btn};
 use orbis_types::RepeatMode;
@@ -71,7 +74,7 @@ pub fn render_queue_page(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisA
                 active_and_upcoming.push(render_queue_row(app, tr, idx, QueueRowRole::Upcoming, liked_set.contains(tr.id.as_str()), p, cx));
             }
         }
-        if hidden_upcoming > 0 {
+        if hidden_upcoming > 0 && upcoming_cap < MAX_UPCOMING_ROWS {
             let n = hidden_upcoming.to_string();
             active_and_upcoming.push(
                 div()
@@ -93,7 +96,7 @@ pub fn render_queue_page(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisA
                     .text_color(p.ink)
                     .child(tf(loc, "common.show_more", &[("n", &n)]))
                     .on_click(cx.listener(|this, _, _, cx| {
-                        this.queue_ui.upcoming_limit = this.queue_ui.upcoming_cap() + 100;
+                        this.queue_ui.upcoming_limit = (this.queue_ui.upcoming_cap() + 100).min(MAX_UPCOMING_ROWS);
                         this.invalidate(Dirty::queue_page(), cx);
                     }))
                     .into_any_element(),

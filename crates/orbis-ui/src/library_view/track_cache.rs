@@ -24,6 +24,8 @@ pub struct TrackCache {
     /// Ids a render looked up (`lookup`) that are missing or stale; `ask_looked_up` queues them.
     looked_up: RefCell<Vec<String>>,
     looked_up_seen: RefCell<HashSet<String>>,
+    /// The playing track: its row is read at render time (`lookup` does not mark use), so it must outlive page landings.
+    pinned: Option<String>,
     pub(super) queries: QueryHandle,
 }
 
@@ -38,6 +40,7 @@ impl TrackCache {
             absent: HashSet::new(),
             looked_up: RefCell::default(),
             looked_up_seen: RefCell::default(),
+            pinned: None,
             queries,
         }
     }
@@ -87,7 +90,16 @@ impl TrackCache {
             self.absent.remove(&t.id);
             self.rows.insert(t.id.clone(), (self.generation, t.clone()));
         }
-        self.rows.evict(|_| false);
+        let pinned = self.pinned.as_deref();
+        self.rows.evict(|k| Some(k.as_str()) == pinned);
+    }
+
+    /// Keeps `track` (the one playing, from the core's snapshot) in the cache until another one is pinned.
+    pub fn pin(&mut self, track: Option<&Track>) {
+        self.pinned = track.map(|t| t.id.clone());
+        if let Some(t) = track.filter(|t| self.rows.get(&t.id).is_none()) {
+            self.rows.insert(t.id.clone(), (self.generation, t.clone()));
+        }
     }
 
     /// Marks `id` used and queues a read when it is missing or older than the last change; true when the queue was empty

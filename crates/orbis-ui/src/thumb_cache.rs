@@ -46,8 +46,11 @@ fn record_result(cache_lock: &'static Mutex<ThumbCache>, key: (PathBuf, bool), o
     if let Ok(mut c) = cache_lock.lock() {
         c.inflight.remove(&key);
         if ok {
-            if c.resolved.len() >= MAX_RESOLVED_CACHE {
-                c.resolved.clear();
+            // One entry makes room: wiping them all sent every cover on screen back through a full read and hash.
+            if c.resolved.len() >= MAX_RESOLVED_CACHE
+                && let Some(old) = c.resolved.keys().next().cloned()
+            {
+                c.resolved.remove(&old);
             }
             c.resolved.insert(key, out);
         } else {

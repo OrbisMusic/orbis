@@ -5,7 +5,7 @@ use super::{MAX_COVER_SRC_BYTES, ThumbCache, decode_bounded, read_regular_bounde
 use crate::vimage::{RgbaImage, scale_rgba_vimage};
 use std::fs::{self, OpenOptions};
 use std::path::{Path, PathBuf};
-use std::sync::mpsc::{self, Sender};
+use std::sync::mpsc::{self, SyncSender};
 use std::sync::{Mutex, OnceLock};
 
 const MAX_IMAGE_DIM: u32 = 8192;
@@ -97,9 +97,9 @@ pub(super) fn thumb_dir() -> PathBuf {
 }
 
 pub(super) fn enqueue(cache: &'static Mutex<ThumbCache>, src: PathBuf, hero: bool) {
-    static TX: OnceLock<Sender<(PathBuf, bool)>> = OnceLock::new();
+    static TX: OnceLock<SyncSender<(PathBuf, bool)>> = OnceLock::new();
     let tx = TX.get_or_init(|| {
-        let (tx, rx) = mpsc::channel::<(PathBuf, bool)>();
+        let (tx, rx) = mpsc::sync_channel::<(PathBuf, bool)>(QUEUE_BOUND);
         let _ = std::thread::Builder::new().name("orbis-thumbs".into()).spawn(move || {
             set_utility_qos();
             let dir = thumb_dir();
@@ -111,8 +111,16 @@ pub(super) fn enqueue(cache: &'static Mutex<ThumbCache>, src: PathBuf, hero: boo
         });
         tx
     });
-    let _ = tx.send((src, hero));
+    // A full queue drops the request and forgets it was asked, so a cover still on screen asks again next frame (a fling over 100k albums never queues them all).
+    if let Err(mpsc::TrySendError::Full((src, hero)) | mpsc::TrySendError::Disconnected((src, hero))) = tx.try_send((src, hero))
+        && let Ok(mut c) = cache.lock()
+    {
+        c.inflight.remove(&(src, hero));
+    }
 }
+
+/// Scaling jobs waiting at most.
+const QUEUE_BOUND: usize = 64;
 
 #[cfg(target_os = "macos")]
 fn set_utility_qos() {
