@@ -1,4 +1,4 @@
-use crate::config_home::{OrbisHome, valid_slug, write_atomic};
+use crate::config_home::{OrbisHome, valid_slug, write_atomic_relaxed};
 use crate::error::{Context, Result, bail};
 use crate::layout_v2::{LayoutNodeV2, LayoutTree};
 use crate::layout_v2_types::{FloatingAlign, FloatingEdge, NodeSize, StackActive};
@@ -147,7 +147,7 @@ pub fn save_layout_click_state(home: &OrbisHome, layout_name: &str, state: &Layo
     }
     let path = home.paths().layout_state.join(format!("{layout_name}.json"));
     let bytes = serde_json::to_vec_pretty(state).context("serialize layout click state")?;
-    write_atomic(&path, &bytes)
+    write_atomic_relaxed(&path, &bytes)
 }
 
 fn node_size_value(size: NodeSize) -> f32 {

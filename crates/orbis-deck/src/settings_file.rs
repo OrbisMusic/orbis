@@ -1,4 +1,4 @@
-use crate::config_home::{OrbisHome, valid_slug, write_atomic};
+use crate::config_home::{OrbisHome, valid_slug, write_atomic_relaxed};
 use crate::error::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -145,7 +145,7 @@ pub fn save_settings_atomic(home: &OrbisHome, s: &UserSettings) -> Result<()> {
     validate_settings(s)?;
     let clean = s.clone().normalized();
     let json = serde_json::to_vec_pretty(&clean).context("serialize settings.json")?;
-    write_atomic(&home.paths().settings, &json)?;
+    write_atomic_relaxed(&home.paths().settings, &json)?;
     home.clear_error_file("settings");
     Ok(())
 }

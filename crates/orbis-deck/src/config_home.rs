@@ -130,6 +130,19 @@ impl OrbisHome {
 /// # Errors
 /// Returns an error if creating the parent directory, writing/syncing the temp file, or renaming fails.
 pub fn write_atomic(path: &Path, bytes: &[u8]) -> Result<()> {
+    write_atomic_with(path, bytes, true)
+}
+
+/// [`write_atomic`] without the flush to disk: the rename is still atomic, but a power cut can leave the file empty. For
+/// UI state written while the user drags or clicks (settings, layout), where a full flush (5-50 ms on macOS) would miss the frame.
+///
+/// # Errors
+/// Same as [`write_atomic`].
+pub fn write_atomic_relaxed(path: &Path, bytes: &[u8]) -> Result<()> {
+    write_atomic_with(path, bytes, false)
+}
+
+fn write_atomic_with(path: &Path, bytes: &[u8], durable: bool) -> Result<()> {
     let parent = match path.parent() {
         Some(p) if !p.as_os_str().is_empty() => p,
         _ => Path::new("."),
@@ -144,7 +157,9 @@ pub fn write_atomic(path: &Path, bytes: &[u8]) -> Result<()> {
     let write_res = (|| -> Result<()> {
         let mut file = OpenOptions::new().write(true).create_new(true).open(&tmp_path).with_context(|| format!("create temp file {}", tmp_path.display()))?;
         file.write_all(bytes)?;
-        file.sync_all()?;
+        if durable {
+            file.sync_all()?;
+        }
         Ok(())
     })();
 
