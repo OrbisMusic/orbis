@@ -102,6 +102,12 @@ impl DsdToPcm64 {
         self.phase = 0;
     }
 
+    /// Pushes DSD silence through the filter so the last real samples reach the output (call once, at the end of a stream).
+    pub fn flush(&mut self, out: &mut Vec<[f64; 2]>) {
+        let silence = vec![DSD_SILENCE_BYTE; self.taps.len() / 2 + self.decim_bytes];
+        self.decimate_stereo(&silence, &silence, out);
+    }
+
     /// Decimates equal-length channel DSD byte slices into interleaved stereo `f64` PCM.
     pub fn decimate_stereo(&mut self, left: &[u8], right: &[u8], out: &mut Vec<[f64; 2]>) {
         let len = self.taps.len();
@@ -162,5 +168,18 @@ mod tests {
         };
         let db = 20.0 * (rms(20_000.0) / rms(1_000.0)).log10();
         assert!(db.abs() < 1.0, "20 kHz vs 1 kHz response differs by {db:.2} dB");
+    }
+
+    #[test]
+    fn flush_emits_the_filter_tail_at_full_level() {
+        let bytes = dsd_sine(1_000.0, 352_800 / 4);
+        let mut dec = DsdToPcm64::new(4);
+        let mut out = Vec::new();
+        dec.decimate_stereo(&bytes, &bytes, &mut out);
+        let before = out.len();
+        dec.flush(&mut out);
+        assert!(out.len() >= before + 24, "the 49-tap tail is emitted");
+        let peak = out[before - 4..before + 8].iter().map(|f| f[0].abs()).fold(0.0, f64::max);
+        assert!(peak > 0.2, "the last real samples are not cut off: peak {peak}");
     }
 }

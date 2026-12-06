@@ -41,6 +41,8 @@ pub struct DsdStream {
     decimator: DsdToPcm64,
     pcm_queue: Vec<[f32; 2]>,
     pcm_idx: usize,
+    /// The decimator's filter tail was emitted after the last byte (once per play-through).
+    tail_flushed: bool,
     pub position_secs: f64,
     pub ended: bool,
     /// The first read failure, which ended the stream.
@@ -75,6 +77,7 @@ impl DsdStream {
             packer: DoPPacker::new(),
             pcm_queue: Vec::new(),
             pcm_idx: 0,
+            tail_flushed: false,
             position_secs: 0.0,
             ended: false,
             read_error: None,
@@ -106,6 +109,7 @@ impl DsdStream {
         self.decimator.reset();
         self.pcm_queue.clear();
         self.pcm_idx = 0;
+        self.tail_flushed = false;
         self.position_secs = safe;
         self.ended = clamped >= self.meta.data_bytes;
         self.read_error = None;
@@ -192,12 +196,17 @@ impl DsdStream {
         let pcm_rate = f64::from(self.pcm_output_rate());
         for pair in out.as_chunks_mut::<2>().0 {
             while self.pcm_idx >= self.pcm_queue.len() {
-                let Some((l, r)) = self.read_channel_pair(2048) else {
+                let mut f64_out = Vec::new();
+                if let Some((l, r)) = self.read_channel_pair(2048) {
+                    self.decimator.decimate_stereo(&l, &r, &mut f64_out);
+                } else if self.read_error.is_none() && !self.tail_flushed {
+                    // The last audio still sits in the filter: push it out instead of cutting it off.
+                    self.tail_flushed = true;
+                    self.decimator.flush(&mut f64_out);
+                } else {
                     self.position_secs += written as f64 / pcm_rate;
                     return written;
-                };
-                let mut f64_out = Vec::new();
-                self.decimator.decimate_stereo(&l, &r, &mut f64_out);
+                }
                 self.pcm_queue.clear();
                 self.pcm_queue.extend(f64_out.into_iter().map(|[a, b]| [a as f32, b as f32]));
                 self.pcm_idx = 0;
