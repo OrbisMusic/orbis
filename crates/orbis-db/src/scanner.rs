@@ -1,3 +1,4 @@
+mod dsd_meta;
 mod metadata;
 
 pub use metadata::{capitalize_words, read_track_from_path};
@@ -92,6 +93,27 @@ pub fn scan_music_folder(root: &Path, max_files: usize, known: &dyn Fn(&str) -> 
         sink(batch);
     }
     total
+}
+
+/// Up to `limit` supported audio files under `dir` (symlinks are not followed): what a folder that was moved in holds.
+pub fn audio_files_under(dir: &Path, limit: usize) -> Vec<std::path::PathBuf> {
+    let (mut out, mut stack) = (Vec::new(), vec![dir.to_path_buf()]);
+    while let Some(d) = stack.pop() {
+        let Ok(rd) = fs::read_dir(&d) else { continue };
+        for entry in rd.flatten() {
+            let Ok(ft) = entry.file_type() else { continue };
+            let path = entry.path();
+            if ft.is_dir() {
+                stack.push(path);
+            } else if ft.is_file() && path.extension().and_then(|e| e.to_str()).is_some_and(|e| SUPPORTED_EXTS.contains(&e.to_lowercase().as_str())) {
+                out.push(path);
+                if out.len() >= limit {
+                    return out;
+                }
+            }
+        }
+    }
+    out
 }
 
 #[cfg(test)]

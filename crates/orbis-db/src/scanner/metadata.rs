@@ -52,7 +52,7 @@ pub fn capitalize_words(s: &mut String) {
 
 /// Every genre frame/value, split on ';' (plus the user's extra separators), trimmed and de-duplicated
 /// (case-insensitive), joined as "A; B".
-fn join_genres<'a>(values: impl Iterator<Item = &'a str>) -> String {
+pub(super) fn join_genres<'a>(values: impl Iterator<Item = &'a str>) -> String {
     let mut out: Vec<&str> = Vec::new();
     for g in values.flat_map(crate::separators::split_values) {
         if !out.iter().any(|o| o.eq_ignore_ascii_case(g)) {
@@ -77,7 +77,7 @@ pub fn read_track_from_path(path: &Path) -> Option<Track> {
 
 fn read_track_metadata(path: &Path, ext: &str) -> Option<Track> {
     if matches!(ext, "dsf" | "dff") {
-        return read_dsd_metadata(path, ext);
+        return super::dsd_meta::read_dsd_metadata(path, ext);
     }
     let file_stem = path.file_stem()?.to_string_lossy().to_string();
     let (format, is_lossy) = if ext == "m4a" { classify_m4a(path) } else { (ext.to_uppercase(), matches!(ext, "mp3" | "ogg")) };
@@ -86,7 +86,8 @@ fn read_track_metadata(path: &Path, ext: &str) -> Option<Track> {
     let mut artist = String::from("Unknown Artist");
     let mut album = String::from("Local Library");
     let mut genre = String::new();
-    let mut duration = 180.0_f64;
+    // Unknown until a parser reads it: a made-up length would make crossfade cut a long file short (0 never starts a fade).
+    let mut duration = 0.0_f64;
     let mut sample_rate = 44_100_u32;
     let mut bit_depth = 16_u8;
 
@@ -165,59 +166,6 @@ pub(crate) fn pseudo_waveform_from_file(path: &Path) -> Vec<u8> {
             b.clamp(28, 240)
         })
         .collect()
-}
-
-fn read_dsd_metadata(path: &Path, ext: &str) -> Option<Track> {
-    let mut f = File::open(path).ok()?;
-    let mut hdr = [0_u8; 96];
-    let n = f.read(&mut hdr).ok()?;
-    if n < 60 {
-        return None;
-    }
-    let dsd_rate = if ext == "dsf" && &hdr[0..4] == b"DSD " { u32::from_le_bytes(hdr[56..60].try_into().ok()?) } else { 2_822_400 };
-    let mult = (dsd_rate / 44_100).max(64);
-    let file_bytes = f.metadata().ok().map(|m| m.len()).unwrap_or(0);
-    let dur = (file_bytes as f64 / ((f64::from(dsd_rate.max(1)) / 8.0) * 2.0)).max(1.0);
-    let mut title = path.file_stem()?.to_string_lossy().to_string();
-    let mut artist = String::from("Unknown Artist");
-    let mut album = path.parent().and_then(|p| p.file_name()).map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| "DSD Album".into());
-    let mut genre = String::from("Audiophile");
-    if ext == "dsf"
-        && let Ok(Some(tag)) = crate::dsf_id3::read_dsf_id3v2(path)
-    {
-        if let Some(v) = tag.title().filter(|s| !s.trim().is_empty()) {
-            title = v.into_owned();
-        }
-        if let Some(v) = tag.artist().filter(|s| !s.trim().is_empty()) {
-            artist = v.into_owned();
-        }
-        if let Some(v) = tag.album().filter(|s| !s.trim().is_empty()) {
-            album = v.into_owned();
-        }
-        if let Some(gs) = tag.genres() {
-            let joined = join_genres(gs);
-            if !joined.is_empty() {
-                genre = joined;
-            }
-        }
-    }
-    capitalize_words(&mut title);
-    Some(Track {
-        id: track_id_for_path(path),
-        title,
-        album,
-        artist,
-        genre,
-        duration: dur,
-        sample_rate: dsd_rate,
-        bit_depth: 1,
-        format: format!("DSD{mult}"),
-        is_lossy: false,
-        is_dsd: true,
-        wave: pseudo_waveform_from_file(path),
-        cover_path: find_folder_cover(path.parent()),
-        audio_path: path.to_path_buf(),
-    })
 }
 
 #[cfg(test)]
