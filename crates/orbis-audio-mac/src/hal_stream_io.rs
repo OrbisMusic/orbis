@@ -18,6 +18,8 @@ pub(super) struct IoProcContext {
     pub odd_marker: bool,
     pub fmt_kind: HalFormatKind,
     pub channels: usize,
+    /// PCM only (DoP words are never scaled): ramps pause, resume and the first frames after a seek or load.
+    pub declick: crate::Declick,
 }
 
 /// # Safety
@@ -52,7 +54,9 @@ fn write_i24_le(dst: &mut [u8], sample_msb32: i32) {
 #[inline]
 fn next_word(ctx: &mut IoProcContext, want_gen: u32, playing: bool) -> [i32; 2] {
     let mut pair = None;
-    if playing {
+    // PCM keeps reading while a pause fades out; DoP stops at once (silence words keep the carrier valid).
+    let reading = if ctx.dop_mode { playing } else { ctx.declick.tick(playing) };
+    if reading {
         loop {
             match ctx.consumer.pop() {
                 Ok((g, p)) if g == want_gen => {
@@ -65,7 +69,12 @@ fn next_word(ctx: &mut IoProcContext, want_gen: u32, playing: bool) -> [i32; 2] 
         }
     }
     if !ctx.dop_mode {
-        return pair.unwrap_or([0, 0]);
+        let raw = pair.unwrap_or([0, 0]);
+        if !reading {
+            return [0, 0];
+        }
+        let [l, r] = ctx.declick.apply([f64::from(raw[0]), f64::from(raw[1])]);
+        return [l.round() as i32, r.round() as i32];
     }
     const SILENCE: i32 = ((u32::from_be_bytes([0, 0, DSD_SILENCE_BYTE, DSD_SILENCE_BYTE])) << 8) as i32;
     let [l, r] = pair.unwrap_or([SILENCE, SILENCE]);
@@ -104,6 +113,7 @@ pub(super) unsafe extern "C" fn hal_io_proc(
     // `buffers`, all owned by the HAL for the duration of the callback; nothing else aliases them meanwhile.
     let buffers = unsafe { std::slice::from_raw_parts_mut(std::ptr::addr_of_mut!((*out_data).buffers).cast::<AudioBuffer>(), num_buffers) };
     let want_gen = ctx.active_gen.load(Ordering::Acquire);
+    ctx.declick.set_generation(want_gen);
     while let Ok((g, _)) = ctx.consumer.peek() {
         if *g != want_gen {
             let _ = ctx.consumer.pop();

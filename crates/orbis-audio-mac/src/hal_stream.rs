@@ -91,7 +91,7 @@ mod mac {
             if dop_mode && fmt_kind == HalFormatKind::Float32 {
                 return Err(Error::DopNeedsIntegerStream);
             }
-            let ctx = Box::new(IoProcContext { consumer, active_gen, playing, dop_mode, odd_marker: false, fmt_kind, channels });
+            let ctx = Box::new(IoProcContext { consumer, active_gen, playing, dop_mode, odd_marker: false, fmt_kind, channels, declick: crate::Declick::new() });
             let ctx_ptr = Box::into_raw(ctx);
             let mut proc_id: AudioDeviceIOProcID = std::ptr::null_mut();
             // SAFETY: `hal_io_proc` matches `AudioDeviceIOProc`; `ctx_ptr` is a live boxed `IoProcContext` that stays

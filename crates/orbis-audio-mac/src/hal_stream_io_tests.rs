@@ -12,6 +12,7 @@ fn dop_markers_alternate_across_odd_underruns_and_stale_packer_markers() {
         odd_marker: false,
         fmt_kind: HalFormatKind::Int32,
         channels: 2,
+        declick: crate::Declick::new(),
     };
     // Packer-side markers are deliberately all EVEN (as after a seek reset); payload must survive.
     let w = (((u32::from(DOP_MARKER_EVEN) << 16) | 0x1234) << 8) as i32;
@@ -54,6 +55,7 @@ fn hal_io_proc_writes_silence_for_null_or_empty_buffers() {
         odd_marker: false,
         fmt_kind: HalFormatKind::Int32,
         channels: 2,
+        declick: crate::Declick::new(),
     };
     for _ in 0..4 {
         prod.push((1, [7, 7])).unwrap();

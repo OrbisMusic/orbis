@@ -97,6 +97,9 @@ impl OrbisCore {
                 self.resume_after_switch(was_playing);
                 return OrbisResponse::Error { code: "output_switch_failed".into(), message };
             }
+            // The new device's own EQ, so the save below keeps it instead of writing the old device's chain under the new UID.
+            let saved = self.device_profile(&uid).and_then(|p| p.dsp);
+            self.adopt_device_dsp(saved);
         }
         self.output_pinned = true;
         let info = self.audio.select_target(&uid, exclusive, resync_delay_ms);

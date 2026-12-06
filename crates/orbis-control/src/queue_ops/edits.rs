@@ -189,6 +189,14 @@ impl OrbisCore {
                 return queue_read_failed(&e);
             }
         };
+        // A preview owns the output: an edit only moves the slot, it never loads, pauses or preloads over the preview.
+        if self.preview_path.is_some() && !force {
+            if let Some((slot, _)) = &found {
+                self.slot = *slot;
+            }
+            self.emit_state_and_ledger();
+            return OrbisResponse::Snapshot(self.snapshot());
+        }
         match found {
             Some((slot, tr)) => {
                 self.slot = slot;

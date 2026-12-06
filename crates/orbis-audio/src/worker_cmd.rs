@@ -7,7 +7,7 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
 impl WorkerState {
-    fn fail_load(&mut self, tel: &SharedTelemetry) {
+    pub(crate) fn fail_load(&mut self, tel: &SharedTelemetry) {
         self.active = None;
         if let Ok(mut hal) = self.hal.write() {
             hal.set_playback_active(false);
@@ -23,6 +23,7 @@ impl WorkerState {
         match cmd {
             AudioCmd::Load { path, start_sec, duration_secs, autoplay } => {
                 self.stream_gen = tel.active_gen.fetch_add(1, Ordering::AcqRel).wrapping_add(1);
+                tel.gapless_advanced.store(false, Ordering::Release);
                 self.dsp.reset_stream_state();
                 self.au.reset();
                 self.preloaded = None;

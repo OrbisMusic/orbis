@@ -35,6 +35,16 @@ pub fn spawn_audio_worker(
     (meter_tap, handle)
 }
 
+/// One command; a panic in it fails the load and leaves the worker running (an unwound worker thread would leave audio dead until the app restarts).
+fn dispatch_guarded(st: &mut WorkerState, cmd: AudioCmd, tel: &Arc<SharedTelemetry>, producer: &mut Producer<RingFrame>, has_output: &mut bool) {
+    if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| st.dispatch(cmd, tel, producer, has_output))).is_err() {
+        st.preloaded = None;
+        st.pending_preload = None;
+        st.direct_hal = None;
+        st.fail_load(tel);
+    }
+}
+
 fn run_worker(rx: Receiver<AudioCmd>, mut producer: Producer<RingFrame>, tel: &Arc<SharedTelemetry>, init: WorkerInit, dsp: DspProcessor) {
     set_audio_qos();
     let WorkerInit { device_rate, init_cfg, mut has_output, hal, .. } = init;
@@ -69,13 +79,13 @@ fn run_worker(rx: Receiver<AudioCmd>, mut producer: Producer<RingFrame>, tel: &A
     loop {
         if should_wait_for_cmd(tel.playing.load(Ordering::Relaxed), st.active.is_some(), st.eof_pending) {
             match rx.recv() {
-                Ok(cmd) => st.dispatch(cmd, &tel, &mut producer, &mut has_output),
+                Ok(cmd) => dispatch_guarded(&mut st, cmd, tel, &mut producer, &mut has_output),
                 Err(_) => break,
             }
         }
         loop {
             match rx.try_recv() {
-                Ok(cmd) => st.dispatch(cmd, &tel, &mut producer, &mut has_output),
+                Ok(cmd) => dispatch_guarded(&mut st, cmd, tel, &mut producer, &mut has_output),
                 Err(TryRecvError::Empty) => break,
                 Err(TryRecvError::Disconnected) => return,
             }

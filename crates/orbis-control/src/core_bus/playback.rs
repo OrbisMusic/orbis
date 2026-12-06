@@ -102,6 +102,10 @@ impl OrbisCore {
     }
 
     pub(crate) fn preload_next_slot(&self) {
+        // The engine plays a preview: a preloaded queue track would take over the output when the preview ends.
+        if self.preview_path.is_some() {
+            return;
+        }
         self.prioritize_analysis();
         if let Ok(Some(tr)) = self.queue_track_at(self.slot + 1) {
             let same_album = self.current_track().is_some_and(|cur| cur.cluster_key() == tr.cluster_key());

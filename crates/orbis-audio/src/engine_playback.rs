@@ -13,6 +13,8 @@ impl AudioEngine {
     pub fn load(&self, path: PathBuf, start_sec: f64, duration_secs: f64, autoplay: bool) {
         self.telemetry.load_failed.store(false, Ordering::Relaxed);
         self.telemetry.ended.store(false, Ordering::Relaxed);
+        // A swap that happened just before this load is stale: the poll must not move the slot for it.
+        self.telemetry.gapless_advanced.store(false, Ordering::Release);
         self.send_cmd(AudioCmd::Load { path, start_sec, duration_secs, autoplay });
     }
     /// `loudness_db` is the normalisation gain the next track takes over at the swap (the one `update_dsp_full` sets for the playing track).

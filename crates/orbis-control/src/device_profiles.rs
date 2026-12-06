@@ -42,14 +42,19 @@ impl OrbisCore {
         };
         self.adopt_device_start(Some(&prof));
         let _ = self.audio.select_target(&uid, prof.exclusive_hog, prof.resync_delay_ms);
-        if let Some(mut cfg) = prof.dsp {
+        self.adopt_device_dsp(prof.dsp);
+        self.sync_dsp();
+        true
+    }
+
+    /// Takes the device's remembered DSP chain (kept as is when none is saved), within the headroom and DoP rules.
+    pub(crate) fn adopt_device_dsp(&mut self, dsp: Option<orbis_types::DspConfig>) {
+        if let Some(mut cfg) = dsp {
             enforce_safe_headroom(&mut cfg);
             if cfg.is_identity() || !self.is_dop_locked() {
                 self.dsp = cfg;
             }
         }
-        self.sync_dsp();
-        true
     }
 
     /// Takes the device's remembered volume and volume mode (see [`device_start`]).

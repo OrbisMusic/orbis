@@ -1,6 +1,7 @@
 pub mod au_editor;
 pub mod au_host;
 mod coreaudio_ffi;
+pub mod declick;
 pub mod device_watcher;
 pub mod devices;
 pub mod disk_arb;
@@ -12,6 +13,7 @@ pub mod system_hooks;
 
 pub use au_editor::open_editor as open_au_editor;
 pub use au_host::{AU_MAX_FRAMES, AuInstance, AuRender, list_effects as list_au_effects};
+pub use declick::Declick;
 pub use device_watcher::AudioDeviceWatcher;
 pub use devices::{all_device_ids, default_output_target, find_output_by_uid, list_output_devices};
 pub use disk_arb::DiskVolumeWatcher;

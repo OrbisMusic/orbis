@@ -102,7 +102,9 @@ impl OrbisCore {
                     Ok(found) => found,
                     Err(e) => return queue_read_failed(&e),
                 };
-                (entries, pos, shuffle_seed, rejected)
+                // `pos` indexes `ids`: ids the catalog lost before it no longer take a slot, so the same track must still start.
+                let dropped_before = if rejected > 0 { self.queue_entries(&ids[..(pos as usize).min(ids.len())]).map_or(0, |(_, r)| u64::from(r)) } else { 0 };
+                (entries, pos.saturating_sub(dropped_before), shuffle_seed, rejected)
             }
             QueueFill::Query { query, start_id, shuffle_seed } => {
                 let entries = match self.db.fill_queue(&query, |_| true) {

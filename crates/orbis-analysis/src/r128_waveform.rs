@@ -50,7 +50,9 @@ impl StreamingR128Waveform {
 
     pub fn finish_with_dr(self) -> (f32, f32, f32, Option<f32>, Vec<u8>) {
         let lufs = self.meter.loudness_global().ok().filter(|v| v.is_finite()).unwrap_or(-70.0) as f32;
-        let tp_lin = self.meter.true_peak(0).unwrap_or(0.0).max(self.meter.true_peak(1).unwrap_or(0.0));
+        // The meter stops at the loudness cap; the micro-blocks span the whole file, so a peak past the cap still counts (a quiet start must not hide a loud finale).
+        let whole_file_peak = self.blocks.iter().map(|b| b.1).fold(0.0_f32, f32::max);
+        let tp_lin = self.meter.true_peak(0).unwrap_or(0.0).max(self.meter.true_peak(1).unwrap_or(0.0)).max(f64::from(whole_file_peak));
         let true_peak_dbtp = if tp_lin <= 1e-6 { -96.0 } else { (20.0 * tp_lin.log10()).clamp(-96.0, 12.0) as f32 };
         let lra = self.meter.loudness_range().ok().filter(|v| v.is_finite()).unwrap_or(0.0) as f32;
         let dr = compute_dr_score(&self.blocks, self.sample_rate);
@@ -73,7 +75,8 @@ pub fn compute_dr_score(blocks: &[(f32, f32, usize)], sample_rate: u32) -> Optio
         pk_acc = pk_acc.max(f64::from(pk));
         cnt_acc += cnt;
         if cnt_acc >= window_frames {
-            let rms = (sq_acc / cnt_acc as f64).sqrt();
+            // TT-DR: sqrt(2 * mean square), so a full-scale sine scores DR 0.
+            let rms = (2.0 * sq_acc / cnt_acc as f64).sqrt();
             if rms > 1e-6 && pk_acc > 1e-6 {
                 win_rms.push(rms);
                 win_peaks.push(pk_acc);
@@ -82,7 +85,8 @@ pub fn compute_dr_score(blocks: &[(f32, f32, usize)], sample_rate: u32) -> Optio
         }
     }
     if cnt_acc > 0 && win_rms.is_empty() {
-        let rms = (sq_acc / cnt_acc as f64).sqrt();
+        // TT-DR: sqrt(2 * mean square), so a full-scale sine scores DR 0.
+        let rms = (2.0 * sq_acc / cnt_acc as f64).sqrt();
         if rms > 1e-6 && pk_acc > 1e-6 {
             win_rms.push(rms);
             win_peaks.push(pk_acc);
@@ -155,7 +159,7 @@ mod tests {
         let dr_loud = loud.finish_with_dr().3.expect("loud dr");
         let dr_dyn = dyn_acc.finish_with_dr().3.expect("dynamic dr");
         assert!(dr_loud < 3.0, "square-like brickwall should have low DR, got {dr_loud}");
-        assert!(dr_dyn > 12.0, "dynamic transient audio should score DR12+, got {dr_dyn}");
+        assert!(dr_dyn > 10.0, "dynamic transient audio should score DR10+, got {dr_dyn}");
         assert!(compute_dr_score(&[], sr).is_none());
     }
 }
