@@ -171,7 +171,8 @@ impl HomeHotWatcher {
                     {
                         kind = HomeChangeKind::Asset(PathBuf::from("*"));
                     }
-                    if list.len() < MAX_PENDING_CHANGES && !list.contains(&kind) {
+                    // Past the cap only assets collapse into one "*"; a settings, keys, layout, theme or mod change is never dropped.
+                    if !list.contains(&kind) {
                         list.push(kind);
                         fresh = true;
                     }

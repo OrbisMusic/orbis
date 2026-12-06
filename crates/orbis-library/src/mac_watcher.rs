@@ -90,7 +90,8 @@ pub fn reconcile_online_volumes(db: &OrbisDb, paths: &[PathBuf]) -> Result<usize
     let mut offline_count = 0_usize;
     let mut updates = Vec::with_capacity(per_volume.len());
     for (name, count) in per_volume {
-        let online = Path::new("/Volumes").join(&name).exists();
+        // An empty mount point is a volume that is not up (the same rule as the missing-file reconcile).
+        let online = std::fs::read_dir(Path::new("/Volumes").join(&name)).is_ok_and(|mut e| e.next().is_some());
         if !online {
             offline_count += count;
         }
