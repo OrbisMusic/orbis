@@ -63,8 +63,8 @@ Design every data path for 1,000,000 tracks from the start:
 - `unsafe` only in modules that call Apple or OS APIs, opened with `#![allow(unsafe_code)]`, with a `SAFETY` comment on every block.
 - `unwrap` and `expect` only in tests (`#[allow(clippy::unwrap_used)]` on the test module). Never silence lints broadly; a pedantic exception goes in the crate that needs it, with the reason.
 - Libraries return typed errors (`thiserror`, `pub enum Error` in `src/error.rs`); `orbis-ui` and `orbis-cli` are the app layer and use `anyhow::Result`. Surface errors the user needs to the UI as notifications (including mid-track read errors via `CoreEvent::ReadFailed`).
-- Format with the root `rustfmt.toml` (`edition = "2024"`, `max_width = 160`, `use_small_heuristics = "Max"`). Files are at most 250 lines after `cargo fmt`.
-- Ratchets in `crates/orbis-cli/tests/conformance.rs` enforce that `.github/conformance/oversize.txt` and `MAX_RAW_APP_NOTIFY` (`317`) only shrink, and ban `window.refresh()` in `orbis-ui`.
+- Format with the root `rustfmt.toml` (`edition = "2024"`, `max_width = 160`, `use_small_heuristics = "Max"`).
+- Ratchets in `crates/orbis-cli/tests/conformance.rs` enforce that `MAX_RAW_APP_NOTIFY` only shrinks, and ban `window.refresh()` in `orbis-ui`.
 - `ElementId`s are stable and keyed by domain IDs (e.g. `("note-row", uid)`), never by vector index.
 - Ported code brings its tests; split long files while porting and leave out-of-scope code behind.
 

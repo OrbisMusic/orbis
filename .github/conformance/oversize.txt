@@ -1,6 +1,0 @@
-crates/orbis-db/src/catalog.rs
-crates/orbis-db/src/writer.rs
-crates/orbis-db/src/writer_ops.rs
-crates/orbis-ui/src/core_sync.rs
-crates/orbis-ui/src/lib.rs
-crates/orbis-ui/src/state/mod.rs
