@@ -13,6 +13,7 @@ mod tests;
 pub use state::ArtistsViewState;
 
 use self::detail::render_artist_detail;
+pub(crate) use self::grid::artist_grid_metrics;
 use self::grid::render_artists_grid_body;
 use self::state::{next_sort, sort_label_key};
 use crate::album_card::{FilterControlSpec, render_filter_control};

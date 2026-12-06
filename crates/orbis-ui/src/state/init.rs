@@ -125,6 +125,7 @@ impl OrbisApp {
             album_filter: String::new(),
             album_filter_active: false,
             album_grid_window: Default::default(),
+            alpha_bar: Default::default(),
             selected_album: None,
             album_about: None,
             nav_history: Default::default(),

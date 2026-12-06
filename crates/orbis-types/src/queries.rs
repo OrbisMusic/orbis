@@ -60,6 +60,8 @@ pub enum QueryRequest {
     RecentTagUndo(Reply<Option<crate::TagUndoSummary>>),
     /// Saved + built-in Mp3tag Action Groups.
     TagActionGroups(Reply<Vec<crate::ActionGroup>>),
+    /// First item row offset per `#`, `A–Z` bucket for an alphabetical Albums or Artists listing.
+    AlphaIndex(crate::alpha::AlphaTarget, Reply<crate::alpha::AlphaIndex>),
 }
 
 /// The Search page's local matches are the index's track hits, then the tracks the text matches (`any_q`) in

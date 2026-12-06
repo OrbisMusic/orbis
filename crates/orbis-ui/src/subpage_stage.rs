@@ -20,13 +20,16 @@ use gpui::{AnyElement, Context, InteractiveElement, IntoElement, ParentElement, 
 pub(crate) fn render_subpage_stage(app: &OrbisApp, nav: &ActiveNav, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     // One scroll offset per page (and per list vs detail view), so switching pages starts at the top.
     let detail = app.selected_album.is_some() || app.artists_view.selected_artist.is_some() || app.tracks_view.selected_track.is_some();
+    let scroll = app.nav_history.current_scroll();
     let filter_bar = app.active_table_scope().and_then(|scope| render_tracks_toolbar(scope, app, p, cx));
+    let alpha_bar = crate::alpha_bar::view::render_alpha_bar(app, &scroll, p, cx);
     let base = div()
         .id(SharedString::from(format!("main-scroll-{nav:?}-{detail}")))
         .size_full()
         .bg(p.canvas)
         .px(p.px(app.layout.main_pad_x))
-        .when(*nav == app.nav && !matches!(nav, ActiveNav::Settings), |el| el.track_scroll(&app.nav_history.current_scroll()))
+        .when(*nav == app.nav && !matches!(nav, ActiveNav::Settings), |el| el.track_scroll(&scroll))
+        .when(!detail && matches!(nav, ActiveNav::Albums | ActiveNav::Artists), |el| el.on_scroll_wheel(cx.listener(|this, _, _, cx| this.bump_alpha_bar(cx))))
         .when(filter_bar.is_some(), |el| el.pb(p.px(56.0)));
     let page = match nav {
         ActiveNav::Tracks => base.overflow_y_scroll().child(render_tracks_page(app, p, cx)).into_any_element(),
@@ -55,6 +58,7 @@ pub(crate) fn render_subpage_stage(app: &OrbisApp, nav: &ActiveNav, p: Palette, 
         .min_w(p.px(0.0))
         .h_full()
         .child(page)
+        .children(alpha_bar)
         .when_some(filter_bar, |el, bar| el.child(div().absolute().bottom(p.px(16.0)).left_0().right_0().px(p.px(20.0)).flex().justify_center().child(bar)))
         .into_any_element()
 }

@@ -5,6 +5,7 @@ pub mod album_card;
 pub mod album_detail;
 pub mod album_logic;
 pub mod albums;
+pub mod alpha_bar;
 pub mod app_launch;
 pub mod app_menus;
 pub mod artists;
@@ -53,7 +54,7 @@ pub mod library_logic;
 #[cfg(test)]
 mod library_ram_tests;
 mod library_remove;
-mod library_view;
+pub mod library_view;
 pub mod listen_later;
 pub mod made_for_you;
 pub mod markdown;

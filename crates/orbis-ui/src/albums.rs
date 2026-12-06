@@ -19,7 +19,7 @@ mod oracle_tests;
 
 impl OrbisApp {
     /// The grid's query: its favourites switch, text filter and sort.
-    fn album_query(&self) -> AlbumQuery {
+    pub(crate) fn album_query(&self) -> AlbumQuery {
         AlbumQuery {
             fav_only: self.album_fav_only,
             query: self.album_filter.clone(),
@@ -110,14 +110,10 @@ pub fn render_albums_page(app: &OrbisApp, p: Palette, cx: &mut Context<'_, Orbis
             cx,
         ));
 
-    let cols = app.layout.album_cols().max(1);
-    let gap = if app.layout.content_w < 640.0 { 12.0 } else { 18.0 };
+    let (cols, row_h, gap) = album_grid_metrics(app, p);
     let card_h = app.layout.album_card_h(cols, gap);
     let card_count = usize::try_from(count).unwrap_or(usize::MAX);
     let row_count = card_count.div_ceil(cols);
-    // Cover + margins + stars + 20px gap (px), plus title and artist lines (font-scaled, line-height 1.618);
-    // fixed so the windowed spacers stay exact.
-    let row_h = p.px(card_h + 44.0) + p.text((13.8 + 12.2) * 1.618);
     let (top, vh) = app.album_grid_window.get();
     let shown = row_range(top, vh, f32::from(row_h), row_count);
     let cards = (shown.start * cols).min(card_count) as u64..(shown.end * cols).min(card_count) as u64;
@@ -233,4 +229,12 @@ pub fn render_albums_page(app: &OrbisApp, p: Palette, cx: &mut Context<'_, Orbis
         .children(render_albums_focus(app, p, cx))
         .child(grid_body)
         .into_any_element()
+}
+
+pub(crate) fn album_grid_metrics(app: &OrbisApp, p: Palette) -> (usize, gpui::Pixels, f32) {
+    let cols = app.layout.album_cols().max(1);
+    let gap = if app.layout.content_w < 640.0 { 12.0 } else { 18.0 };
+    let card_h = app.layout.album_card_h(cols, gap);
+    let row_h = p.px(card_h + 44.0) + p.text((13.8 + 12.2) * 1.618);
+    (cols, row_h, gap)
 }

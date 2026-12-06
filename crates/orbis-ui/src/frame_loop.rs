@@ -82,7 +82,8 @@ impl OrbisApp {
             | on(self.step_karaoke_glide(now), layer(LayerKind::Karaoke) | layer(LayerKind::Titlebar))
             | on(self.step_viz_bar(now), layer(LayerKind::VizOverlay));
         let wizard_anim = self.wizard.step_phase(now, self.importing);
-        self.frame_regions(layers, vol_moving, self.ui_spinners_active() || wizard_anim)
+        let alpha_anim = self.step_alpha_bar(now);
+        self.frame_regions(layers, vol_moving, self.ui_spinners_active() || wizard_anim || alpha_anim)
     }
 
     /// The views the next vsync frame must rebuild; empty = idle (0Hz). `layers` are the overlays mid-animation.

@@ -1,4 +1,5 @@
 pub mod ai;
+pub mod alpha;
 pub mod artist_view;
 pub mod au;
 pub mod autoeq;

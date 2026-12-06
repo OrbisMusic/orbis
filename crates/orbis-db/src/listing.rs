@@ -2,6 +2,7 @@
 //! scans from the nearest known anchor (`anchors`), and is read with index seeks from there, never `OFFSET`.
 
 pub(crate) mod albums;
+mod alpha;
 mod anchors;
 pub(crate) mod artists;
 mod classical;
@@ -204,6 +205,11 @@ impl OrbisStore {
     /// The catalog rows of `ids`, in the order of `ids`; ids without a row are left out.
     pub fn rows(&self, ids: &[String]) -> Result<Vec<Track>> {
         track_rows(&self.conn, ids, "")
+    }
+
+    /// First item offset per `#`, `A–Z` bucket for an alphabetical Albums or Artists listing.
+    pub fn alpha_index(&self, target: &orbis_types::alpha::AlphaTarget) -> Result<orbis_types::alpha::AlphaIndex> {
+        alpha::alpha_index(&self.conn, target)
     }
 
     /// The visible library's size, its tracks per format (upper-cased, by name) and its 10 largest resolved genres,

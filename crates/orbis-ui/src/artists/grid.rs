@@ -10,23 +10,26 @@ use gpui::{AnyElement, Context, FontWeight, InteractiveElement, IntoElement, Par
 use orbis_types::LocaleId;
 use orbis_types::library_query::Listing;
 
-/// The artist cards the catalog lists, a page at a time: cards not read yet leave their cell blank in a row of the same
-/// height, and the lead track of each drawn card (its cover) comes from the track cache.
-pub(super) fn render_artists_grid_body(app: &OrbisApp, fav_on: bool, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
-    let loc = app.session.locale;
-    let src = &app.pages.artists;
+pub(crate) fn artist_grid_metrics(app: &OrbisApp, p: Palette) -> (usize, gpui::Pixels, f32, f32) {
     let cols = app.layout.artist_cols().max(1);
     let gap = if app.layout.content_w < 640.0 { 16.0 } else { 24.0 };
     let zoom = p.m.zoom.max(0.5);
     let max_col = ((app.layout.content_w / zoom) - gap * (cols.saturating_sub(1) as f32)) / cols as f32;
     let avatar_sz = app.layout.artist_avatar_sz(cols, gap).min(max_col.max(72.0));
+    let row_h = p.px(avatar_sz + 53.0) + p.text((13.8 + 11.8) * 1.618);
+    (cols, row_h, gap, avatar_sz)
+}
+
+/// The artist cards the catalog lists, a page at a time: cards not read yet leave their cell blank in a row of the same
+/// height, and the lead track of each drawn card (its cover) comes from the track cache.
+pub(super) fn render_artists_grid_body(app: &OrbisApp, fav_on: bool, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
+    let loc = app.session.locale;
+    let src = &app.pages.artists;
+    let (cols, row_h, gap, avatar_sz) = artist_grid_metrics(app, p);
     let count = usize::try_from(src.total().unwrap_or(0)).unwrap_or(usize::MAX);
     let row_count = count.div_ceil(cols);
     let cur_artist = app.current_track().map(|t| artist_key(&t.artist)).unwrap_or_default();
     let is_live = app.is_playing();
-    // Avatar + margins + stars + 26px gap (px), plus name and meta lines (font-scaled, line-height 1.618);
-    // fixed so the windowed spacers stay exact.
-    let row_h = p.px(avatar_sz + 53.0) + p.text((13.8 + 11.8) * 1.618);
 
     // Always schedule the listing query before early-returning an empty state, so navigation / filter
     // changes kick off the DB read instead of staying stuck on "empty".

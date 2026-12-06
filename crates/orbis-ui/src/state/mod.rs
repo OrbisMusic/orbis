@@ -150,6 +150,7 @@ pub struct OrbisApp {
     pub album_filter: String,
     pub album_filter_active: bool,
     pub album_grid_window: crate::tracks::page_rows::RowWindow,
+    pub alpha_bar: crate::alpha_bar::AlphaBarState,
     pub selected_album: Option<String>,
     /// Album key whose page shows the About tab; any other album opens on Tracks.
     pub album_about: Option<String>,
