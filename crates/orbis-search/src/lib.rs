@@ -91,7 +91,7 @@ impl SearchIndex {
         let mut writer: IndexWriter = self.index.writer(15_000_000)?;
         writer.delete_all_documents()?;
         writer.commit()?;
-        drop(writer);
+        writer.wait_merging_threads()?;
         self.reader.reload()?;
         match fs::remove_file(self.dir.join("search_seq.txt")) {
             Ok(()) => {}
@@ -171,7 +171,8 @@ impl SearchIndex {
             return Ok(last_seq);
         }
         writer.commit()?;
-        drop(writer);
+        // Dropping the writer kills its segment updater, so merges would never finish and segments would pile up.
+        writer.wait_merging_threads()?;
         self.write_synced_seq(last_seq)?;
         let _ = db.prune_outbox_up_to(last_seq);
         self.reader.reload()?;
