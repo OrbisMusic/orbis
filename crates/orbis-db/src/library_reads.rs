@@ -71,6 +71,16 @@ impl OrbisDb {
         })
     }
 
+    /// Whether a catalog file lives under folder `dir` (one range seek on `idx_tracks_audio_path`).
+    pub fn has_tracks_under(&self, dir: &Path) -> Result<bool> {
+        let prefix = format!("{}/", dir.to_string_lossy().trim_end_matches('/'));
+        let upper = format!("{}0", prefix.trim_end_matches('/'));
+        self.with_reader(|c| {
+            Ok(c.prepare_cached("SELECT EXISTS(SELECT 1 FROM tracks WHERE audio_path >= ?1 AND audio_path < ?2)")?
+                .query_row(params![prefix, upper], |r| r.get(0))?)
+        })
+    }
+
     /// Every `/Volumes/<name>` a catalog file lives on, read `VOLUME_BATCH` rows per query; run it off the core thread.
     pub fn library_volumes(&self) -> Result<Vec<PathBuf>> {
         let (mut last, mut roots) = (0_i64, BTreeSet::new());

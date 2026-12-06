@@ -19,6 +19,9 @@ pub struct MacLibraryWatcher {
     debounce: Duration,
 }
 
+/// Most paths one poll hands to the core.
+const MAX_PATHS_PER_POLL: usize = 4_096;
+
 impl MacLibraryWatcher {
     /// Watches every root that exists; missing roots (e.g. an unplugged drive) are skipped.
     pub fn start(roots: &[PathBuf], debounce_ms: u64) -> Result<Self> {
@@ -61,7 +64,17 @@ impl MacLibraryWatcher {
             return Vec::new();
         }
         self.last_emit = Some(Instant::now());
-        self.pending.drain().collect()
+        // A bulk retag or rsync of 100k files is handed over in slices, never in one pass on the core thread.
+        let batch: Vec<PathBuf> = self.pending.iter().take(MAX_PATHS_PER_POLL).cloned().collect();
+        for p in &batch {
+            self.pending.remove(p);
+        }
+        batch
+    }
+
+    /// Puts paths back for the next poll (work a poll chose to leave for later).
+    pub fn requeue(&mut self, paths: impl IntoIterator<Item = PathBuf>) {
+        self.pending.extend(paths);
     }
 
     /// Returns `true` on the first call and whenever the set of entries under `/Volumes` changed since the last call.
