@@ -87,7 +87,12 @@ fn cover_fill(cover_path: Option<&FsPath>, seed: &str, radius: Pixels, grayscale
 
 /// A mod `image` node: cover-fit with the node's own corner radius.
 pub fn render_cover_image(path: PathBuf, radius: Pixels) -> AnyElement {
-    rounded_cover(CoverSrc::File(path), Corners::all(radius), false).size_full().into_any_element()
+    // Scaled off the UI thread like every cover: a mod's path is never opened or decoded during paint.
+    let src = match crate::thumb_cache::resolve_thumbnail(&path, true) {
+        Some(thumb) => CoverSrc::File(thumb),
+        None => pattern_src(&path.to_string_lossy(), PATTERN_SIDE),
+    };
+    rounded_cover(src, Corners::all(radius), false).size_full().into_any_element()
 }
 
 /// A mix's square artwork: its own cover when it has one, else its bundled backdrop.

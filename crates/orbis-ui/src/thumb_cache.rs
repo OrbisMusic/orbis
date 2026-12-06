@@ -69,8 +69,9 @@ pub fn resolve_thumbnail(path: &Path, hero: bool) -> Option<PathBuf> {
         if let Some(hit) = g.resolved.get(&key) {
             return Some(hit.clone());
         }
+        // A failed thumbnail stays the pattern: the original would be read and decoded in full during paint, every frame it misses the source cache.
         if g.failed.contains(&key) {
-            return Some(path.to_path_buf());
+            return None;
         }
         g.inflight.insert(key)
     };
