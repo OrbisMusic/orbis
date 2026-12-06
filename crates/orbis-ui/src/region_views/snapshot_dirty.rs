@@ -77,6 +77,7 @@ impl OrbisApp {
         if joined {
             self.sync_active_history_progress(false);
             self.reset_active_history_session();
+            self.mark_persist_dirty();
         }
         self.audio.apply_snapshot(&snap);
         if !snap.preview_active && matches!(self.search_view.preview, crate::search::PreviewStatus::Playing { .. }) {
