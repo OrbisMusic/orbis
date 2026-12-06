@@ -5,6 +5,9 @@ use crate::queue_ops::{UPCOMING, gapless_slot};
 use orbis_types::{CoreEvent, CoreSnapshot, Track, VolumeMode};
 use std::time::{Duration, Instant};
 
+/// Tracks after the playing one whose analysis (waveform) is pushed to the front.
+const ANALYZE_AHEAD: u64 = 5;
+
 impl OrbisCore {
     /// The catalog's track `id`, from the cache of recent ones or the reader.
     pub(crate) fn track(&self, id: &str) -> Option<Track> {
@@ -99,12 +102,19 @@ impl OrbisCore {
     }
 
     pub(crate) fn preload_next_slot(&self) {
+        self.prioritize_analysis();
         if let Ok(Some(tr)) = self.queue_track_at(self.slot + 1) {
             let same_album = self.current_track().is_some_and(|cur| cur.cluster_key() == tr.cluster_key());
             self.audio.preload_next(tr.audio_path.clone(), tr.duration, same_album);
         } else {
             self.audio.clear_preload();
         }
+    }
+
+    /// Playing track and the next `ANALYZE_AHEAD` get their waveform (analysis) before everything else.
+    fn prioritize_analysis(&self) {
+        let tracks = (0..=ANALYZE_AHEAD).map_while(|i| self.queue_track_at(self.slot + i).ok().flatten()).map(|t| (t.id, t.audio_path)).collect();
+        self.analyzer.prioritize(tracks);
     }
 
     pub(crate) fn poll_background(&mut self) {

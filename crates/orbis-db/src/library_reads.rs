@@ -43,6 +43,15 @@ impl OrbisDb {
         .unwrap_or(false)
     }
 
+    /// Whether `id` needs no (more) analysis: its `dim`-long vector is saved, or it was marked failed.
+    pub fn analysis_settled(&self, dim: usize, id: &str) -> bool {
+        self.with_reader(|c| {
+            let sql = format!("SELECT COALESCE({SETTLED}, 0) FROM track_analysis a WHERE a.track_id = ?3");
+            Ok(c.query_row(&sql, params![ANALYSIS_FAILED, dim as i64, id], |r| r.get::<_, bool>(0)).unwrap_or(false))
+        })
+        .unwrap_or(false)
+    }
+
     /// Highest `tracks.rowid`, or `0` when the catalog is empty.
     pub fn max_track_rowid(&self) -> Result<i64> {
         self.with_reader(|c| Ok(c.query_row("SELECT COALESCE(MAX(rowid), 0) FROM tracks", [], |r| r.get(0))?))

@@ -1,6 +1,7 @@
 // set_utility_qos calls pthread_set_qos_class_self_np (a macOS API).
 #![allow(unsafe_code)]
 use crate::Result;
+use crate::jobs::{Job, Urgent, next_job, sleep_interruptible};
 use crate::mel_vector::StreamingMel64;
 use crate::r128_waveform::StreamingR128Waveform;
 use crate::tempo_key::{TEMPO_RATE, TEMPO_SECONDS, tempo_key_chroma};
@@ -11,13 +12,12 @@ use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
-use std::sync::mpsc::{self, Receiver, SyncSender, TrySendError};
+use std::sync::mpsc::{self, SyncSender, TrySendError};
 use std::thread;
 use std::time::{Duration, Instant};
 
 const ANALYSIS_RATE: u32 = 44_100;
 const MAX_ANALYSIS_SECONDS: usize = 300;
-const BACKFILL_BATCH: usize = 256;
 /// Direct jobs waiting at most; a full queue drops the rest, which the backfill finds in the catalog (no 1M-path queue in RAM).
 const MAX_QUEUED_JOBS: usize = 1_024;
 const LAUNCH_BACKFILL_DELAY: Duration = Duration::from_secs(5);
@@ -75,74 +75,12 @@ fn analyze_capped(track_id: &str, path: &Path, max_samples: usize) -> Result<Tra
     })
 }
 
-enum Job {
-    Track(String, PathBuf),
-    Backfill,
-}
-
-fn sleep_interruptible(total: Duration, stop: &AtomicBool) {
-    let deadline = Instant::now() + total;
-    while !stop.load(Ordering::Relaxed) {
-        let rem = deadline.saturating_duration_since(Instant::now());
-        if rem.is_zero() {
-            break;
-        }
-        thread::sleep(rem.min(Duration::from_millis(50)));
-    }
-}
-
-/// Starts a backfill over the catalog, or stretches a running one to the rows added since it began.
-fn start_backfill_cursor(db: &OrbisDb, cursor: &mut Option<(i64, i64)>) {
-    if let Ok(max) = db.max_track_rowid()
-        && max > 0
-    {
-        *cursor = Some(cursor.map_or((0, max), |(after, _)| (after, max)));
-    }
-}
-
-fn next_job(rx: &Receiver<Job>, db: &OrbisDb, cursor: &mut Option<(i64, i64)>, buf: &mut VecDeque<(String, PathBuf)>) -> Option<(String, PathBuf)> {
-    loop {
-        match rx.try_recv() {
-            Ok(Job::Track(id, path)) => return Some((id, path)),
-            Ok(Job::Backfill) => start_backfill_cursor(db, cursor),
-            Err(_) => {
-                if let Some(item) = buf.pop_front() {
-                    return Some(item);
-                }
-                if let Some((after, max)) = *cursor {
-                    if after >= max {
-                        *cursor = None;
-                    } else {
-                        match db.pending_analysis_after(crate::EMBEDDING_DIM, after, BACKFILL_BATCH) {
-                            Ok(rows) if !rows.is_empty() => {
-                                *cursor = rows.last().map(|(r, ..)| (*r, max));
-                                buf.extend(rows.into_iter().map(|(_, id, path)| (id, path)));
-                                continue;
-                            }
-                            Ok(_) => {
-                                let next_after = after.saturating_add(orbis_db::ANALYSIS_WINDOW);
-                                *cursor = (next_after < max).then_some((next_after, max));
-                                continue;
-                            }
-                            Err(_) => *cursor = None,
-                        }
-                    }
-                }
-                match rx.recv() {
-                    Ok(Job::Track(id, path)) => return Some((id, path)),
-                    Ok(Job::Backfill) => start_backfill_cursor(db, cursor),
-                    Err(_) => return None,
-                }
-            }
-        }
-    }
-}
-
 /// QoS-throttled background analysis coordinator (`QOS_CLASS_UTILITY` on macOS).
 /// Automatically pauses when real-time DSP headroom drops below `5.0x` and paces CPU to `25%` of one core.
 pub struct AnalysisCoordinator {
     tx: SyncSender<Job>,
     stop: Arc<AtomicBool>,
+    urgent: Arc<Urgent>,
 }
 
 impl AnalysisCoordinator {
@@ -150,11 +88,13 @@ impl AnalysisCoordinator {
         let (tx, rx) = mpsc::sync_channel::<Job>(MAX_QUEUED_JOBS);
         let stop = Arc::new(AtomicBool::new(false));
         let stop_bg = Arc::clone(&stop);
+        let urgent = Arc::new(Urgent::default());
+        let urgent_bg = Arc::clone(&urgent);
         thread::spawn(move || {
             set_utility_qos();
             let mut cursor = None;
             let mut buf = VecDeque::new();
-            while let Some((id, path)) = next_job(&rx, &db, &mut cursor, &mut buf) {
+            while let Some((id, path)) = next_job(&rx, &urgent_bg, &db, &mut cursor, &mut buf) {
                 if stop_bg.load(Ordering::Relaxed) {
                     break;
                 }
@@ -170,16 +110,28 @@ impl AnalysisCoordinator {
                 }
                 let started = Instant::now();
                 analyze_and_store(&db, &id, &path);
-                sleep_interruptible(orbis_db::scanner::throttle(started.elapsed()), &stop_bg);
+                // No pacing while the playing track or its next ones wait.
+                if urgent_bg.lock().is_ok_and(|u| u.is_empty()) {
+                    sleep_interruptible(orbis_db::scanner::throttle(started.elapsed()), &stop_bg);
+                }
             }
         });
-        Self { tx, stop }
+        Self { tx, stop, urgent }
     }
 
     pub fn enqueue(&self, track_id: String, path: PathBuf) {
         if let Err(TrySendError::Disconnected(_)) = self.tx.try_send(Job::Track(track_id, path)) {
             eprintln!("orbis: analysis thread is gone; not analysing");
         }
+    }
+
+    /// Replaces the urgent list (the playing track, then the next ones) and wakes the worker; it runs these before
+    /// every other job and skips the ones already analysed. A job already running is not interrupted.
+    pub fn prioritize(&self, tracks: Vec<(String, PathBuf)>) {
+        if let Ok(mut u) = self.urgent.lock() {
+            *u = tracks.into();
+        }
+        let _ = self.tx.try_send(Job::Wake);
     }
 
     /// Streams pending tracks from the catalog in small keyset batches after a short launch grace period.

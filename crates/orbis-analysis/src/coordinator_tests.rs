@@ -37,15 +37,18 @@ fn next_job_streams_backfill_and_prioritizes_direct_tracks() {
     db.ingest_batch(vec![mk("t1"), mk("t2")]).unwrap();
 
     let (tx, rx) = mpsc::channel();
-    let (mut cursor, mut buf) = (None, VecDeque::new());
+    let (mut cursor, mut buf, urgent) = (None, VecDeque::new(), super::Urgent::default());
     tx.send(super::Job::Backfill).unwrap();
     tx.send(super::Job::Track("direct".into(), PathBuf::from("direct.flac"))).unwrap();
 
-    assert_eq!(super::next_job(&rx, &db, &mut cursor, &mut buf).unwrap().0, "direct");
-    assert_eq!(super::next_job(&rx, &db, &mut cursor, &mut buf).unwrap().0, "t1");
-    assert_eq!(super::next_job(&rx, &db, &mut cursor, &mut buf).unwrap().0, "t2");
+    assert_eq!(super::next_job(&rx, &urgent, &db, &mut cursor, &mut buf).unwrap().0, "direct");
+    assert_eq!(super::next_job(&rx, &urgent, &db, &mut cursor, &mut buf).unwrap().0, "t1");
+    assert_eq!(super::next_job(&rx, &urgent, &db, &mut cursor, &mut buf).unwrap().0, "t2");
+    urgent.lock().unwrap().push_back(("now".into(), PathBuf::from("now.flac")));
+    tx.send(super::Job::Backfill).unwrap();
+    assert_eq!(super::next_job(&rx, &urgent, &db, &mut cursor, &mut buf).unwrap().0, "now", "urgent jumps the backfill");
     drop(tx);
-    assert!(super::next_job(&rx, &db, &mut cursor, &mut buf).is_none());
+    assert!(super::next_job(&rx, &urgent, &db, &mut cursor, &mut buf).is_none());
     assert!(cursor.is_none(), "cursor resets once backfill finishes");
     let _ = std::fs::remove_dir_all(&dir);
 }
