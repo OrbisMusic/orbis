@@ -44,9 +44,15 @@ pub(crate) fn exec_ingest_batch(conn: &mut Connection, items: &[IngestTrack], sh
             .prepare_cached("SELECT title, album, artist, genre, cover_path FROM tracks WHERE id = ?1 AND scan_order IS NOT NULL")?
             .query_row(params![t.id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)))
             .optional()?;
+        // A changed track or disc number reorders the album's "#" slots, so it counts as a retag too.
+        let prev_pos: Option<(Option<u16>, Option<u16>)> = tx
+            .prepare_cached("SELECT track_number, disc_number FROM track_tag_facts WHERE track_id = ?1")?
+            .query_row(params![t.id], |r| Ok((r.get(0)?, r.get(1)?)))
+            .optional()?;
         if let Some((pt, pal, par, pg, pc)) = prev_tags
-            && (pt.as_str(), pal.as_str(), par.as_str(), pg.as_str(), pc.as_deref())
+            && ((pt.as_str(), pal.as_str(), par.as_str(), pg.as_str(), pc.as_deref())
                 != (t.title.as_str(), t.album.as_str(), t.artist.as_str(), t.genre.as_str(), new_cover.as_deref().or(pc.as_deref()))
+                || prev_pos.is_some_and(|p| p != (item.facts.track_number, item.facts.disc_number)))
         {
             retagged.push(t.id.clone());
         }

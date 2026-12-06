@@ -107,7 +107,9 @@ pub fn detect_full_renames_conn(conn: &Connection, album_groups: &[(String, Vec<
             continue;
         }
         let moved_json = serde_json::to_string(moved_ids)?;
-        let mut stmt = conn.prepare_cached("SELECT DISTINCT album_key, album, artist FROM tracks WHERE id IN (SELECT value FROM json_each(?1))")?;
+        let mut stmt = conn.prepare_cached(
+            "SELECT DISTINCT album_key, album, artist FROM tracks WHERE id IN (SELECT value FROM json_each(?1)) ORDER BY album_key, album, artist",
+        )?;
         let mut rows: Vec<(String, String, String)> =
             stmt.query_map([&moved_json], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?)))?.flatten().collect();
         rows.dedup_by(|a, b| a.0 == b.0);
@@ -127,7 +129,8 @@ pub fn detect_full_renames_conn(conn: &Connection, album_groups: &[(String, Vec<
             continue;
         }
         let moved_json = serde_json::to_string(moved_ids)?;
-        let mut stmt = conn.prepare_cached("SELECT DISTINCT artist_key, artist FROM tracks WHERE id IN (SELECT value FROM json_each(?1))")?;
+        let mut stmt =
+            conn.prepare_cached("SELECT DISTINCT artist_key, artist FROM tracks WHERE id IN (SELECT value FROM json_each(?1)) ORDER BY artist_key, artist")?;
         let mut rows: Vec<(String, String)> = stmt.query_map([&moved_json], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?.flatten().collect();
         rows.dedup_by(|a, b| a.0 == b.0);
         if rows.len() == 1

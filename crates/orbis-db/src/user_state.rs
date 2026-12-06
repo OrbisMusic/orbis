@@ -52,13 +52,16 @@ pub(crate) fn sync_user_state(tx: &Connection, s: &PersistedSession, last: &Sync
         return Ok(None);
     }
     if likes != last.likes {
-        tx.execute("DELETE FROM likes", [])?;
-        let mut ins = tx.prepare_cached("INSERT OR REPLACE INTO likes (track_id, liked_at) VALUES (?1, ?2)")?;
+        // Only the difference is written: liking one track of a hundred thousand is one insert, not a table rewrite.
+        tx.execute("DELETE FROM likes WHERE track_id NOT IN (SELECT value FROM json_each(?1))", [serde_json::to_string(&s.liked)?])?;
+        let base: i64 = tx.query_row("SELECT COALESCE(MAX(liked_at) + 1, 0) FROM likes", [], |r| r.get(0))?;
+        let mut ins = tx.prepare_cached("INSERT OR IGNORE INTO likes (track_id, liked_at) VALUES (?1, ?2)")?;
         for (i, id) in s.liked.iter().enumerate() {
-            ins.execute(params![id, i as i64])?;
+            ins.execute(params![id, base + i as i64])?;
         }
     }
     if playlists != last.playlists {
+        // shortcut: a changed playlist set is rewritten whole; per-playlist diffing when playlists reach tens of thousands of songs.
         tx.execute("DELETE FROM playlist_items", [])?;
         tx.execute("DELETE FROM playlists", [])?;
         let mut pl = tx.prepare_cached("INSERT OR REPLACE INTO playlists (key, name, smart_json) VALUES (?1, ?2, ?3)")?;
