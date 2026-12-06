@@ -161,7 +161,7 @@ pub(crate) fn fill_entries(
         let mut rows = one.query(params![key, rec])?;
         let mut entries = Vec::new();
         while let Some(r) = rows.next()? {
-            if keep(r.get::<_, String>(0)?.as_str()) {
+            if keep(crate::library_query::text0(r)?) {
                 entries.push(QueueEntry { row: r.get(1)?, dur: r.get::<_, f64>(2)? as f32 });
             }
         }

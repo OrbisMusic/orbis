@@ -136,6 +136,11 @@ pub(crate) fn order_clause(keys: &[(&str, bool)]) -> String {
     format!(" ORDER BY {}", parts.join(", "))
 }
 
+/// Column 0 of `row` as text without allocating: the queue fills ask this once per row of a 1M-row read.
+pub(crate) fn text0<'a>(row: &'a rusqlite::Row<'_>) -> rusqlite::Result<&'a str> {
+    row.get_ref(0)?.as_str().map_err(|e| rusqlite::Error::FromSqlConversionFailure(0, rusqlite::types::Type::Text, Box::new(e)))
+}
+
 pub(crate) fn order_by(q: &LibraryQuery) -> String {
     order_clause(&sort_keys(q))
 }
