@@ -13,6 +13,10 @@ impl OrbisApp {
     pub fn record_current_played(&mut self) {
         if let Some(cur) = self.current_track().cloned() {
             let pct = ((self.session.elapsed / cur.duration.max(0.1)) * 100.0).round().clamp(0.0, 100.0) as u8;
+            // shortcut: a full map starts over (rows fall back to "previously played"); a real LRU when that text matters at 4k+ plays per session.
+            if self.queue_ui.played_meta.len() >= 4_096 {
+                self.queue_ui.played_meta.clear();
+            }
             self.queue_ui.played_meta.insert(cur.id, PlayedMeta { pct, at: Instant::now() });
         }
     }
