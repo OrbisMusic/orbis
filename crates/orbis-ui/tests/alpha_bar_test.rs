@@ -182,3 +182,21 @@ fn track_sort_text_maps_alpha_columns_and_skips_non_alpha() {
         assert_eq!(track_sort_text(&tr, col), None);
     }
 }
+
+#[test]
+fn alpha_flash_triggers_and_decays_smoothly_to_none() {
+    let mut st = AlphaBarState::default();
+    let t0 = Instant::now();
+    st.trigger_flash(77, 42);
+    assert_eq!(st.flash.map(|f| (f.scroll_key, f.item_idx)), Some((77, 42)));
+    assert!(st.step(None, t0 + Duration::from_millis(16)));
+    assert!(st.flash.is_some_and(|f| f.strength < 1.0 && f.strength > 0.0));
+
+    let mut now = t0;
+    for _ in 0..80 {
+        now += Duration::from_millis(16);
+        st.step(None, now);
+    }
+    assert!(st.flash.is_none());
+    assert!(!st.step(None, now + Duration::from_millis(16)));
+}

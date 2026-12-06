@@ -73,9 +73,17 @@ pub fn render_track_table_row(
     };
     let hover_bg = Rgba { a: 0.08, ..p.accent };
 
+    let flash = app.alpha_flash_for_track(scope, row_idx);
+    let f_str = |col| flash.filter(|(c, _)| *c == col).map(|(_, s)| s);
     let (title_group, bar_left, row_w, bar_w) = render_title_group(scope, tr, &uid, &row_key, track_min, is_current, liked, cols.index, app, p, cx);
-    let artist_cell = render_artist_cell(scope, tr, &uid, artist_min, app.session.locale, p, cx);
-    let album_cell = render_album_cell(scope, tr, &uid, album_min, app.session.locale, p, cx);
+    let artist_cell = crate::alpha_bar::flash_cell(
+        render_artist_cell(scope, tr, &uid, artist_min, app.session.locale, p, cx),
+        f_str(super::state::TrackSortColumn::Artist),
+        p,
+    );
+    let album_cell =
+        crate::alpha_bar::flash_cell(render_album_cell(scope, tr, &uid, album_min, app.session.locale, p, cx), f_str(super::state::TrackSortColumn::Album), p);
+    let title_group = crate::alpha_bar::flash_cell(title_group, f_str(super::state::TrackSortColumn::Title), p);
     let opt_cell = render_options_cell(scope, tr, &uid, slot, menu_open, app, p, cx);
 
     div()
@@ -164,39 +172,31 @@ pub fn render_track_table_row(
         .when(cols.format, |el| {
             let fmt_filter = tr.format.clone();
             el.child(
-                div()
-                    .id(SharedString::from(format!("tr-fmt-{uid}")))
-                    .w(p.px(COL_FMT_W))
-                    .px(p.px(10.0))
-                    .flex_shrink_0()
-                    .flex()
-                    .items_baseline()
-                    .gap(p.px(5.0))
-                    .overflow_hidden()
-                    .cursor_pointer()
-                    .hover(|s| s.opacity(0.75))
-                    .child(div().flex_shrink_0().text_size(p.text(11.4)).font_weight(FontWeight::SEMIBOLD).text_color(p.subtle).child(fmt_tag))
-                    .child(div().min_w(p.px(0.0)).text_size(p.text(11.2)).text_color(p.muted).truncate().child(fmt_detail))
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        cx.stop_propagation();
-                        let tv = this.table_view_mut(scope);
-                        tv.focus_format = Some(fmt_filter.clone());
-                        tv.active_search = None;
-                        this.invalidate(crate::region_views::Dirty::Pages, cx);
-                    })),
+                crate::alpha_bar::flash_cell(
+                    div().id(SharedString::from(format!("tr-fmt-{uid}"))).w(p.px(COL_FMT_W)).px(p.px(10.0)).flex_shrink_0(),
+                    f_str(super::state::TrackSortColumn::Format),
+                    p,
+                )
+                .gap(p.px(5.0))
+                .overflow_hidden()
+                .cursor_pointer()
+                .hover(|s| s.opacity(0.75))
+                .child(div().flex_shrink_0().text_size(p.text(11.4)).font_weight(FontWeight::SEMIBOLD).text_color(p.subtle).child(fmt_tag))
+                .child(div().min_w(p.px(0.0)).text_size(p.text(11.2)).text_color(p.muted).truncate().child(fmt_detail))
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    cx.stop_propagation();
+                    let tv = this.table_view_mut(scope);
+                    tv.focus_format = Some(fmt_filter.clone());
+                    tv.active_search = None;
+                    this.invalidate(crate::region_views::Dirty::Pages, cx);
+                })),
             )
         })
         .when(cols.genre, |el| {
             el.child(
-                div()
-                    .w(p.px(COL_GENRE_W))
-                    .px(p.px(10.0))
-                    .flex_shrink_0()
+                crate::alpha_bar::flash_cell(div().w(p.px(COL_GENRE_W)).px(p.px(10.0)).flex_shrink_0(), f_str(super::state::TrackSortColumn::Genre), p)
                     .overflow_hidden()
-                    .text_size(p.text(12.2))
-                    .text_color(p.subtle)
-                    .truncate()
-                    .child(resolve_track_genre(tr)),
+                    .child(div().min_w(p.px(0.0)).text_size(p.text(12.2)).text_color(p.subtle).truncate().child(resolve_track_genre(tr))),
             )
         })
         .when(cols.rating, |el| el.child(div().w(p.px(COL_RATING_W)).px(p.px(8.0)).flex_shrink_0().child(render_rating(app, track_key(&tr.id), 11.0, p, cx))))

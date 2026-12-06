@@ -41,15 +41,17 @@ pub(crate) fn render_album_card(
             this.start_queue(album_ids.to_vec(), 0, album_name.clone(), None);
         }
     };
-    album_card(pos, card_h, card, (playing, rating), on_play, p, cx)
+    album_card(pos, card_h, card, (playing, rating), None, on_play, p, cx)
 }
 
 /// An album card whose cover button runs `on_play` (`card.track_ids` is not read).
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn album_card(
     (row_idx, col_idx): (usize, usize),
     card_h: f32,
     card: &AlbumCardData,
     (playing, rating): (bool, u8),
+    flash: Option<(bool, f32)>,
     on_play: impl Fn(&mut OrbisApp) + 'static,
     p: Palette,
     cx: &mut Context<'_, OrbisApp>,
@@ -96,8 +98,31 @@ pub(crate) fn album_card(
                         })),
                 ),
         )
-        .child(div().mt(p.px(9.0)).text_size(p.text(13.8)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).truncate().child(card.album.clone()))
-        .child(div().mt(p.px(2.0)).text_size(p.text(12.2)).text_color(p.muted).truncate().child(card.artist.clone()))
+        .child(
+            div()
+                .mt(p.px(9.0))
+                .px(p.px(4.0))
+                .mx(p.px(-4.0))
+                .rounded(p.r(4.0))
+                .bg(crate::alpha_bar::alpha_flash_bg(flash.filter(|(a, _)| !*a).map(|(_, s)| s), p))
+                .text_size(p.text(13.8))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(p.ink)
+                .truncate()
+                .child(card.album.clone()),
+        )
+        .child(
+            div()
+                .mt(p.px(2.0))
+                .px(p.px(4.0))
+                .mx(p.px(-4.0))
+                .rounded(p.r(4.0))
+                .bg(crate::alpha_bar::alpha_flash_bg(flash.filter(|(a, _)| *a).map(|(_, s)| s), p))
+                .text_size(p.text(12.2))
+                .text_color(p.muted)
+                .truncate()
+                .child(card.artist.clone()),
+        )
         .when(rating > 0, |el| el.child(div().mt(p.px(3.0)).child(render_stars(rating, 10.0, p))))
         .on_click(cx.listener(move |this, _, _, cx| {
             this.album_filter_active = false;

@@ -71,6 +71,7 @@ pub(crate) fn render_artist_card(
     card: &ArtistCardData,
     cur_artist_key: &str,
     is_live: bool,
+    flash: Option<f32>,
     loc: LocaleId,
     p: Palette,
     cx: &mut Context<'_, OrbisApp>,
@@ -132,6 +133,9 @@ pub(crate) fn render_artist_card(
         .child(
             div()
                 .mt(p.px(12.0))
+                .px(p.px(6.0))
+                .rounded(p.r(4.0))
+                .bg(crate::alpha_bar::alpha_flash_bg(flash, p))
                 .max_w_full()
                 .text_size(p.text(13.8))
                 .font_weight(FontWeight::SEMIBOLD)

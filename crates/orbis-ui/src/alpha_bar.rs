@@ -2,12 +2,20 @@ mod context;
 pub mod view;
 
 pub use context::track_sort_text;
+pub(crate) use context::{alpha_flash_bg, flash_cell};
 
 use std::cell::Cell;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 pub const ALPHA_PEEK_MS: u64 = 1200;
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct AlphaFlash {
+    pub scroll_key: u64,
+    pub item_idx: u64,
+    pub strength: f32,
+}
 
 #[derive(Debug, Default)]
 pub struct AlphaBarState {
@@ -18,6 +26,7 @@ pub struct AlphaBarState {
     pub hover_pos: Option<f32>,
     pub anim_focus: Option<f32>,
     pub step_at: Option<Instant>,
+    pub flash: Option<AlphaFlash>,
     pub bar_bounds: Rc<Cell<(f32, f32)>>,
     pub scroll_track: Rc<Cell<Option<(u64, f32)>>>,
     pub pinned_bucket: Cell<Option<(u64, f32, usize)>>,
@@ -36,7 +45,12 @@ impl AlphaBarState {
         self.hover_pos = None;
         self.anim_focus = None;
         self.step_at = None;
+        self.flash = None;
         self.pinned_bucket.set(None);
+    }
+
+    pub fn trigger_flash(&mut self, scroll_key: u64, item_idx: u64) {
+        self.flash = Some(AlphaFlash { scroll_key, item_idx, strength: 1.0 });
     }
 
     pub fn pin_bucket(&mut self, scroll_key: u64, scroll_y: f32, bucket: usize) {
@@ -84,7 +98,18 @@ impl AlphaBarState {
             self.hover_zoom = target_zoom;
         }
 
-        if self.opacity == 0.0 && target_alpha == 0.0 && self.hover_zoom == 0.0 {
+        let mut flash_moving = false;
+        if let Some(mut f) = self.flash {
+            f.strength = (f.strength - dt * 0.85).max(0.0);
+            if f.strength <= 0.01 {
+                self.flash = None;
+            } else {
+                self.flash = Some(f);
+                flash_moving = true;
+            }
+        }
+
+        if self.opacity == 0.0 && target_alpha == 0.0 && self.hover_zoom == 0.0 && !flash_moving {
             self.anim_focus = None;
             self.step_at = None;
             return false;
@@ -103,7 +128,7 @@ impl AlphaBarState {
         } else if self.hover_zoom == 0.0 {
             self.anim_focus = None;
         }
-        let moving = fading || zoom_moving || focus_moving;
+        let moving = fading || zoom_moving || focus_moving || flash_moving;
         self.step_at = if moving { Some(now) } else { None };
         moving
     }

@@ -33,6 +33,7 @@ pub(super) fn render_albums_focus(app: &OrbisApp, p: Palette, cx: &mut Context<'
 /// One grid card from its album's lead track; Play plays the album from its first track.
 pub(super) fn render_grid_card(
     pos: (usize, usize),
+    item_idx: usize,
     card_h: f32,
     lead: &Track,
     live_key: Option<&str>,
@@ -60,5 +61,5 @@ pub(super) fn render_grid_card(
             this.start_query_queue(album_tracks_query(&key), start, false, name.clone());
         }
     };
-    album_card(pos, card_h, &card, (playing, rating), on_play, p, cx)
+    album_card(pos, card_h, &card, (playing, rating), app.alpha_flash_for_album(item_idx), on_play, p, cx)
 }

@@ -116,7 +116,7 @@ pub(super) fn render_artists_grid_body(app: &OrbisApp, fav_on: bool, p: Palette,
                     lead_id: g.lead_id.clone(),
                     cover_path: app.pages.cache.cached(&g.lead_id).and_then(|t| t.cover_path.clone()),
                 };
-                render_artist_card((row_idx, col_idx), avatar_sz, &card, &cur_artist, is_live, loc, p, cx)
+                render_artist_card((row_idx, col_idx), avatar_sz, &card, &cur_artist, is_live, app.alpha_flash_for_artist(i), loc, p, cx)
             })
             .collect();
         row_cards.resize_with(cols, || div().flex_1().min_w(p.px(0.0)).into_any_element());

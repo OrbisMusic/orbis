@@ -4,9 +4,8 @@ use crate::artists::artist_grid_metrics;
 use crate::region_views::Dirty;
 use crate::state::{ActiveNav, OrbisApp};
 use crate::theme::Palette;
-use crate::tracks::TrackSortColumn;
-use crate::tracks::page_rows::TABLE_ROW_H;
-use gpui::{Context, ScrollHandle, point, px};
+use crate::tracks::{TableScope, TrackSortColumn, page_rows::TABLE_ROW_H};
+use gpui::{Context, Rgba, ScrollHandle, Styled, point, px};
 use orbis_types::Track;
 use orbis_types::alpha::{AlphaTarget, alpha_bucket};
 use orbis_types::artist_view::ArtistSort;
@@ -108,12 +107,39 @@ pub(super) fn jump_to_slot(
     scroll.set_offset(point(px(0.0), px(target_y)));
     app.alpha_bar.scroll_track.set(Some((scroll_key, target_y)));
     app.alpha_bar.pin_bucket(scroll_key, target_y, target_b);
+    app.alpha_bar.trigger_flash(scroll_key, item_idx);
     app.bump_alpha_bar(cx);
 }
 
+pub(crate) fn alpha_flash_bg(strength: Option<f32>, p: Palette) -> Rgba {
+    Rgba { a: strength.map_or(0.0, |s| 0.28 * s.powf(0.75)), ..p.accent }
+}
+
+pub(crate) fn flash_cell<E: Styled>(el: E, strength: Option<f32>, p: Palette) -> E {
+    el.h_full().flex().items_center().rounded(p.r(6.0)).bg(alpha_flash_bg(strength, p))
+}
+
 impl OrbisApp {
+    pub(crate) fn alpha_flash_for_track(&self, scope: TableScope, row_idx: usize) -> Option<(TrackSortColumn, f32)> {
+        let f = self.alpha_bar.flash.filter(|f| {
+            scope == TableScope::Library && f.item_idx == row_idx as u64 && self.nav == ActiveNav::Tracks && self.tracks_view.selected_track.is_none()
+        })?;
+        (f.scroll_key == hash_target(&AlphaTarget::Tracks(self.tracks_view.to_query()))).then_some((self.tracks_view.sort_col, f.strength))
+    }
+
+    pub(crate) fn alpha_flash_for_album(&self, item_idx: usize) -> Option<(bool, f32)> {
+        let f = self.alpha_bar.flash.filter(|f| f.item_idx == item_idx as u64 && self.nav == ActiveNav::Albums && self.selected_album.is_none())?;
+        (f.scroll_key == hash_target(&AlphaTarget::Albums(self.album_query()))).then_some((self.album_sort == AlbumSort::ByArtist, f.strength))
+    }
+
+    pub(crate) fn alpha_flash_for_artist(&self, item_idx: usize) -> Option<f32> {
+        let f =
+            self.alpha_bar.flash.filter(|f| f.item_idx == item_idx as u64 && self.nav == ActiveNav::Artists && self.artists_view.selected_artist.is_none())?;
+        (f.scroll_key == hash_target(&AlphaTarget::Artists(self.artists_view.query()))).then_some(f.strength)
+    }
+
     pub(crate) fn step_alpha_bar(&mut self, now: Instant) -> bool {
-        if !self.alpha_bar.visible() {
+        if !self.alpha_bar.visible() && self.alpha_bar.flash.is_none() {
             return false;
         }
         if !self.is_alpha_bar_page() {
