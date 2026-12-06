@@ -10,7 +10,8 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 /// `mel_json` that needs no (re-)analysis: a `?2`-long vector, or the failure marker `?1`.
-pub(crate) const SETTLED: &str = "(mel_json = ?1 OR CASE WHEN json_valid(mel_json) THEN json_array_length(mel_json) END = ?2)";
+/// Over `track_analysis` as `a` (no row: not settled).
+pub(crate) const SETTLED: &str = "(a.mel_json = ?1 OR CASE WHEN json_valid(a.mel_json) THEN json_array_length(a.mel_json) END = ?2)";
 
 /// Rows one `library_volumes` query reads, so the shared reader is never held for long.
 const VOLUME_BATCH: i64 = 20_000;
@@ -51,7 +52,8 @@ impl OrbisDb {
     pub fn pending_analysis_after(&self, dim: usize, after_rowid: i64, limit: usize) -> Result<Vec<(i64, String, PathBuf)>> {
         self.with_reader(|c| {
             let mut stmt = c.prepare_cached(&format!(
-                "SELECT rowid, id, audio_path FROM tracks WHERE rowid > ?3 AND rowid <= ?3 + ?5 AND NOT COALESCE({SETTLED}, 0) ORDER BY rowid LIMIT ?4"
+                "SELECT t.rowid, t.id, t.audio_path FROM tracks t LEFT JOIN track_analysis a ON a.track_id = t.id \
+                 WHERE t.rowid > ?3 AND t.rowid <= ?3 + ?5 AND NOT COALESCE({SETTLED}, 0) ORDER BY t.rowid LIMIT ?4"
             ))?;
             let rows = stmt.query_map(params![ANALYSIS_FAILED, dim as i64, after_rowid, limit as i64, ANALYSIS_WINDOW], |r| {
                 Ok((r.get(0)?, r.get(1)?, PathBuf::from(r.get::<_, String>(2)?)))

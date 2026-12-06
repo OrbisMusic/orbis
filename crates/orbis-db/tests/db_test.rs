@@ -95,7 +95,7 @@ fn save_user_tracks_batches_in_transaction_and_reloads() {
     // Once the background analysis has saved its waveform, it replaces the placeholder.
     rusqlite::Connection::open(&db_path)
         .expect("open raw db")
-        .execute("UPDATE tracks SET lufs = -12.0, waveform_json = '[1,2,3]' WHERE id = 't-1'", [])
+        .execute_batch("UPDATE tracks SET lufs = -12.0 WHERE id = 't-1'; UPDATE track_analysis SET waveform_json = '[1,2,3]' WHERE track_id = 't-1'")
         .expect("save analysis on the catalog row");
     assert_eq!(store.waveform("t-1"), Some((vec![1, 2, 3], true)));
 

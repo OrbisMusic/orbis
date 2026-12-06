@@ -23,10 +23,15 @@ CREATE TABLE IF NOT EXISTS tracks (
     lufs REAL,
     true_peak_dbtp REAL,
     lra REAL,
-    waveform_json TEXT NOT NULL DEFAULT '[]',
-    mel_json TEXT NOT NULL DEFAULT '[]',
     search_seq INTEGER NOT NULL DEFAULT 0
 );
+
+-- The wide analysis blobs live apart from `tracks`: inline they pushed every hot column of a 1M-row table onto overflow pages.
+CREATE TABLE IF NOT EXISTS track_analysis (
+    track_id TEXT PRIMARY KEY,
+    waveform_json TEXT NOT NULL DEFAULT '[]',
+    mel_json TEXT NOT NULL DEFAULT '[]'
+) WITHOUT ROWID;
 
 CREATE TABLE IF NOT EXISTS works (
     id TEXT PRIMARY KEY,

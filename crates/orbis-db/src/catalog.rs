@@ -74,21 +74,26 @@ pub(crate) fn ensure_catalog_schema(conn: &Connection) -> Result<()> {
 /// Analysis, fingerprint, curation, label, year and added_at stay as the core wrote them; `audio_path` is set on insert only.
 pub(crate) fn upsert_catalog_track(tx: &Connection, t: &Track, scan_order: Option<i64>) -> Result<()> {
     tx.prepare_cached(
-        "INSERT INTO tracks (id, title, album, artist, genre, duration, sample_rate, bit_depth, format, is_lossy, is_dsd, cluster_key, edition_label, audio_path, cover_path, waveform_json) \
-         VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16) \
+        "INSERT INTO tracks (id, title, album, artist, genre, duration, sample_rate, bit_depth, format, is_lossy, is_dsd, cluster_key, edition_label, audio_path, cover_path) \
+         VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15) \
          ON CONFLICT(id) DO UPDATE SET \
            title = excluded.title, album = excluded.album, artist = excluded.artist, genre = excluded.genre, \
            duration = excluded.duration, sample_rate = excluded.sample_rate, bit_depth = excluded.bit_depth, \
            format = excluded.format, is_lossy = excluded.is_lossy, is_dsd = excluded.is_dsd, \
            cluster_key = excluded.cluster_key, edition_label = excluded.edition_label, \
-           cover_path = COALESCE(excluded.cover_path, tracks.cover_path), missing = 0, \
-           waveform_json = CASE WHEN tracks.lufs IS NOT NULL THEN tracks.waveform_json ELSE excluded.waveform_json END",
+           cover_path = COALESCE(excluded.cover_path, tracks.cover_path), missing = 0",
     )?
     .execute(params![
         t.id, t.title, t.album, t.artist, t.genre, t.duration, t.sample_rate, t.bit_depth, t.format.to_uppercase(),
         i64::from(t.is_lossy), i64::from(t.is_dsd), t.cluster_key(), edition_label_for(t), t.audio_path.to_string_lossy(),
-        t.cover_path.as_ref().map(|p| p.to_string_lossy().into_owned()), serde_json::to_string(&t.wave)?
+        t.cover_path.as_ref().map(|p| p.to_string_lossy().into_owned())
     ])?;
+    // The scanner's placeholder wave never replaces an analysed one.
+    tx.prepare_cached(
+        "INSERT INTO track_analysis (track_id, waveform_json) VALUES (?1, ?2) ON CONFLICT(track_id) DO UPDATE SET \
+           waveform_json = CASE WHEN (SELECT lufs IS NOT NULL FROM tracks WHERE id = ?1) THEN waveform_json ELSE excluded.waveform_json END",
+    )?
+    .execute(params![t.id, serde_json::to_string(&t.wave)?])?;
     set_derived_columns(tx, t)?;
     if let Some(order) = scan_order {
         tx.prepare_cached("UPDATE tracks SET scan_order = ?2 WHERE id = ?1")?.execute(params![t.id, order])?;

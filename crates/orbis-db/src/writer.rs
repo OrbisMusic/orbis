@@ -322,7 +322,7 @@ impl OrbisDb {
     /// Ids that need no (re-)analysis: a `dim`-long vector, or a recorded failure.
     pub fn settled_analysis_ids(&self, dim: usize) -> Result<std::collections::HashSet<String>> {
         self.with_reader(|c| {
-            let mut stmt = c.prepare(&format!("SELECT id FROM tracks WHERE {}", crate::library_reads::SETTLED))?;
+            let mut stmt = c.prepare(&format!("SELECT a.track_id FROM track_analysis a WHERE {}", crate::library_reads::SETTLED))?;
             let rows = stmt.query_map(params![ANALYSIS_FAILED, dim as i64], |r| r.get(0))?;
             Ok(rows.flatten().collect())
         })

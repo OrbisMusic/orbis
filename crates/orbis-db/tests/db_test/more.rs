@@ -66,7 +66,10 @@ fn resave_after_analysis_keeps_wave() {
     fs::write(&audio, b"fLaC").unwrap();
     let mut t = catalog_track("a", "a", audio);
     db.store(StoreWrite::UserTracks(vec![t.clone()])).unwrap();
-    rusqlite::Connection::open(&db_path).unwrap().execute("UPDATE tracks SET lufs = -14.0, waveform_json = '[1,2,3]' WHERE id = 'a'", []).unwrap();
+    rusqlite::Connection::open(&db_path)
+        .unwrap()
+        .execute_batch("UPDATE tracks SET lufs = -14.0 WHERE id = 'a'; UPDATE track_analysis SET waveform_json = '[1,2,3]' WHERE track_id = 'a'")
+        .unwrap();
     t.wave = vec![9, 9];
     db.store(StoreWrite::UserTracks(vec![t.clone()])).unwrap();
     assert_eq!(store.waveform("a"), Some((vec![1, 2, 3], true)));

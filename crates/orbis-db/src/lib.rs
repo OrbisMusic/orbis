@@ -96,8 +96,14 @@ impl OrbisStore {
     /// One track's waveform and whether it is the analysed one (else the scanner's placeholder, until the
     /// background analysis saves the real 256-band wave).
     pub fn waveform(&self, id: &str) -> Option<(Vec<u8>, bool)> {
-        let (json, analysed): (String, bool) =
-            self.conn.query_row("SELECT waveform_json, lufs IS NOT NULL FROM tracks WHERE id = ?1", [id], |r| Ok((r.get(0)?, r.get(1)?))).ok()?;
+        let (json, analysed): (String, bool) = self
+            .conn
+            .query_row(
+                "SELECT COALESCE((SELECT waveform_json FROM track_analysis WHERE track_id = ?1), '[]'), lufs IS NOT NULL FROM tracks WHERE id = ?1",
+                [id],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .ok()?;
         serde_json::from_str::<Vec<u8>>(&json).ok().filter(|w| !w.is_empty()).map(|w| (w, analysed))
     }
 

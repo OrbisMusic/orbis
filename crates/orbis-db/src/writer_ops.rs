@@ -59,10 +59,20 @@ pub(crate) fn exec_ingest_batch(conn: &mut Connection, items: &[IngestTrack], sh
             params![t.id, t.title, format!("{} · {}", t.artist, t.album), format!("{} {} {} {} {}", t.title, t.artist, t.album, t.genre, item.label)],
         )?;
         let seq = tx.last_insert_rowid().max(0) as u64;
+        // Before the track row changes: the old row says whether the file is already analysed, and a new fingerprint (changed
+        // content) drops the old features. A placeholder wave never replaces an analysed one.
         run(
             &tx,
-            "INSERT INTO tracks (id, title, album, artist, genre, label, duration, sample_rate, bit_depth, format, is_lossy, is_dsd, cluster_key, edition_label, curation_state, is_online, fingerprint_blake3, audio_path, cover_path, waveform_json, search_seq, year, added_at) \
-             VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,1,?16,?17,?18,?19,?20,?21,?22) \
+            "INSERT INTO track_analysis (track_id, waveform_json) VALUES (?1, ?2) ON CONFLICT(track_id) DO UPDATE SET \
+               waveform_json = CASE WHEN (SELECT lufs IS NOT NULL FROM tracks WHERE id = ?1) AND NOT (?3 != '' AND ?3 != (SELECT fingerprint_blake3 FROM tracks WHERE id = ?1)) \
+                 THEN waveform_json ELSE excluded.waveform_json END, \
+               mel_json = CASE WHEN ?3 != '' AND ?3 != (SELECT fingerprint_blake3 FROM tracks WHERE id = ?1) THEN '[]' ELSE mel_json END",
+            params![t.id, wave_json, item.fingerprint_blake3],
+        )?;
+        run(
+            &tx,
+            "INSERT INTO tracks (id, title, album, artist, genre, label, duration, sample_rate, bit_depth, format, is_lossy, is_dsd, cluster_key, edition_label, curation_state, is_online, fingerprint_blake3, audio_path, cover_path, search_seq, year, added_at) \
+             VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,1,?16,?17,?18,?19,?20,?21) \
              ON CONFLICT(id) DO UPDATE SET \
                title = excluded.title, \
                album = excluded.album, \
@@ -82,12 +92,10 @@ pub(crate) fn exec_ingest_batch(conn: &mut Connection, items: &[IngestTrack], sh
                fingerprint_blake3 = CASE WHEN excluded.fingerprint_blake3 != '' THEN excluded.fingerprint_blake3 ELSE tracks.fingerprint_blake3 END, \
                audio_path = excluded.audio_path, \
                cover_path = COALESCE(excluded.cover_path, tracks.cover_path), \
-               waveform_json = CASE WHEN tracks.lufs IS NOT NULL AND NOT (excluded.fingerprint_blake3 != '' AND excluded.fingerprint_blake3 != tracks.fingerprint_blake3) THEN tracks.waveform_json ELSE excluded.waveform_json END, \
                lufs = CASE WHEN excluded.fingerprint_blake3 != '' AND excluded.fingerprint_blake3 != tracks.fingerprint_blake3 THEN NULL ELSE tracks.lufs END, \
                true_peak_dbtp = CASE WHEN excluded.fingerprint_blake3 != '' AND excluded.fingerprint_blake3 != tracks.fingerprint_blake3 THEN NULL ELSE tracks.true_peak_dbtp END, \
                lra = CASE WHEN excluded.fingerprint_blake3 != '' AND excluded.fingerprint_blake3 != tracks.fingerprint_blake3 THEN NULL ELSE tracks.lra END, \
                dr_score = CASE WHEN excluded.fingerprint_blake3 != '' AND excluded.fingerprint_blake3 != tracks.fingerprint_blake3 THEN NULL ELSE tracks.dr_score END, \
-               mel_json = CASE WHEN excluded.fingerprint_blake3 != '' AND excluded.fingerprint_blake3 != tracks.fingerprint_blake3 THEN '[]' ELSE tracks.mel_json END, \
                search_seq = excluded.search_seq, \
                year = COALESCE(excluded.year, tracks.year), \
                added_at = COALESCE(tracks.added_at, excluded.added_at)",
@@ -110,7 +118,6 @@ pub(crate) fn exec_ingest_batch(conn: &mut Connection, items: &[IngestTrack], sh
                 item.fingerprint_blake3,
                 t.audio_path.to_string_lossy(),
                 t.cover_path.as_ref().map(|p| p.to_string_lossy().into_owned()),
-                wave_json,
                 seq as i64,
                 item.year,
                 now_unix_secs()
@@ -184,8 +191,12 @@ pub(crate) fn exec_save_analysis(conn: &Connection, an: &TrackAnalysis) -> Resul
     let wave = serde_json::to_string(&an.waveform_256)?;
     let mel = serde_json::to_string(&an.mel_64)?;
     conn.execute(
-        "UPDATE tracks SET lufs = ?1, true_peak_dbtp = ?2, lra = ?3, dr_score = ?4, waveform_json = ?5, mel_json = ?6, bpm = ?7, musical_key = ?8 WHERE id = ?9",
-        params![an.integrated_lufs, an.true_peak_dbtp, an.loudness_range_lu, an.dr_score, wave, mel, an.bpm, an.musical_key, an.track_id],
+        "UPDATE tracks SET lufs = ?1, true_peak_dbtp = ?2, lra = ?3, dr_score = ?4, bpm = ?5, musical_key = ?6 WHERE id = ?7",
+        params![an.integrated_lufs, an.true_peak_dbtp, an.loudness_range_lu, an.dr_score, an.bpm, an.musical_key, an.track_id],
+    )?;
+    conn.execute(
+        "INSERT OR REPLACE INTO track_analysis (track_id, waveform_json, mel_json) SELECT ?1, ?2, ?3 WHERE EXISTS (SELECT 1 FROM tracks WHERE id = ?1)",
+        params![an.track_id, wave, mel],
     )?;
     Ok(())
 }
@@ -270,7 +281,7 @@ fn remove_chunk(conn: &mut Connection, ids: &[String], force: bool, shown: &mut 
         paths.push(path);
         albums.extend(album);
         removed += tx.execute("DELETE FROM tracks WHERE id = ?1", params![id])? as u64;
-        for table in ["credits", "movements", "track_tags"] {
+        for table in ["credits", "movements", "track_tags", "track_analysis"] {
             tx.execute(&format!("DELETE FROM {table} WHERE track_id = ?1"), params![id])?;
         }
         tx.execute(

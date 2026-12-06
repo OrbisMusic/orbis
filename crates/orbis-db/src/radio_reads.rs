@@ -29,7 +29,8 @@ impl OrbisDb {
         self.with_reader(|c| {
             let rows: Vec<i64> = candidate_rows(c, seed_id, also, 0, limit)?.into_keys().collect();
             let mut stmt = c.prepare_cached(
-                "SELECT id, curation_state, is_online, mel_json FROM tracks WHERE rowid IN (SELECT value FROM json_each(?1)) AND missing = 0 ORDER BY rowid",
+                "SELECT t.id, t.curation_state, t.is_online, COALESCE(a.mel_json, '[]') FROM tracks t LEFT JOIN track_analysis a ON a.track_id = t.id \
+                 WHERE t.rowid IN (SELECT value FROM json_each(?1)) AND t.missing = 0 ORDER BY t.rowid",
             )?;
             let found = stmt.query_map([serde_json::to_string(&rows)?], |r| {
                 let mel: String = r.get(3)?;

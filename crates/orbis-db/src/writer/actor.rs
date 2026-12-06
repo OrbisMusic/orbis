@@ -151,7 +151,7 @@ fn exec(conn: &mut Connection, synced: &mut Option<SyncedState>, generation: &At
             let _ = r.send(exec_save_analysis(conn, &an));
         }
         WriteOp::MarkAnalysisFailed(id, r) => {
-            let _ = r.send(conn.execute("UPDATE tracks SET mel_json = ?1 WHERE id = ?2", params![ANALYSIS_FAILED, id]).map(|_| ()).map_err(Into::into));
+            let _ = r.send(conn.execute("INSERT INTO track_analysis (track_id, mel_json) SELECT ?2, ?1 WHERE EXISTS (SELECT 1 FROM tracks WHERE id = ?2) ON CONFLICT(track_id) DO UPDATE SET mel_json = excluded.mel_json", params![ANALYSIS_FAILED, id]).map(|_| ()).map_err(Into::into));
         }
         WriteOp::SaveWork(w, mvs, r) => {
             let _ = r.send(exec_save_work(conn, &w, &mvs));
