@@ -11,7 +11,8 @@ use std::time::Duration;
 /// The one User-Agent for every outgoing request (MusicBrainz asks for a contact URL).
 pub const USER_AGENT: &str = "Orbis-Music/0.1 (https://github.com/OrbisMusic/orbis)";
 const MAX_REDIRECT_HOPS: usize = 5;
-const MAX_COMPONENT_CHARS: usize = 96;
+/// Bytes, not characters: a file name holds 255 bytes on APFS and a Japanese title is 3 bytes a character (the `.part` name and the extension add about 40).
+const MAX_COMPONENT_BYTES: usize = 150;
 
 /// Returns `true` when `host` belongs to one of the vetted open-licensed catalog domains.
 #[must_use]
@@ -121,7 +122,7 @@ pub fn sanitize_component(raw: &str, fallback: &str) -> String {
     }
     let collapsed = collapsed.split_whitespace().collect::<Vec<_>>().join(" ");
     let trimmed = collapsed.trim_matches(|c: char| c == '.' || c.is_whitespace());
-    let capped: String = trimmed.chars().take(MAX_COMPONENT_CHARS).collect();
+    let capped: String = trimmed.char_indices().take_while(|(i, c)| i + c.len_utf8() <= MAX_COMPONENT_BYTES).map(|(_, c)| c).collect();
     let final_str = capped.trim_end_matches(|c: char| c == '.' || c.is_whitespace());
     if final_str.is_empty() { fallback.to_string() } else { final_str.to_string() }
 }

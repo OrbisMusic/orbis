@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 static PART_SEQ: AtomicU64 = AtomicU64::new(1);
 
-/// Moves the finished part to `dest` without ever clobbering: an existing file of identical size is
+/// Moves the finished part to `dest` without ever clobbering: an existing file with identical bytes is
 /// treated as this same download, otherwise (e.g. "Intro" vs "INTRO" on case-insensitive APFS) a
 /// numbered sibling like `Intro (2).flac` is used. Returns the final path.
 pub(crate) fn place_part(part: &Path, dest: &Path) -> Result<PathBuf> {
@@ -32,7 +32,7 @@ pub(crate) fn place_part(part: &Path, dest: &Path) -> Result<PathBuf> {
                 return Ok(candidate);
             }
             Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
-                if fs::metadata(&candidate).is_ok_and(|m| m.len() == size) {
+                if fs::metadata(&candidate).is_ok_and(|m| m.len() == size) && same_bytes(part, &candidate, size) {
                     let _ = fs::remove_file(part);
                     return Ok(candidate);
                 }
@@ -41,6 +41,22 @@ pub(crate) fn place_part(part: &Path, dest: &Path) -> Result<PathBuf> {
         }
     }
     Err(Error::NoFreeName(dest.to_path_buf()))
+}
+
+/// Whether two files of `size` bytes hold the same bytes (read in chunks; an unreadable one is not the same).
+fn same_bytes(a: &Path, b: &Path, size: u64) -> bool {
+    use std::io::Read;
+    let (Ok(mut fa), Ok(mut fb)) = (fs::File::open(a), fs::File::open(b)) else { return false };
+    let (mut ba, mut bb) = (vec![0_u8; 64 * 1024], vec![0_u8; 64 * 1024]);
+    let mut left = size;
+    while left > 0 {
+        let n = left.min(ba.len() as u64) as usize;
+        if fa.read_exact(&mut ba[..n]).is_err() || fb.read_exact(&mut bb[..n]).is_err() || ba[..n] != bb[..n] {
+            return false;
+        }
+        left -= n as u64;
+    }
+    true
 }
 
 pub(crate) fn part_path_for(dest: &Path) -> PathBuf {
