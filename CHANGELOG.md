@@ -3,6 +3,19 @@
 All notable changes to Orbis Music are documented in this file.
 Update the top version heading here (`## [X.Y.Z] - YYYY-MM-DD`) to update the version across the app, CLI, macOS bundle, and update checker automatically.
 
+## [0.9.22] - 2026-12-06
+
+### Fixed
+- **Audio quality (`orbis-dsp`, `orbis-decoder`, `orbis-audio`, `orbis-audio-mac`)**: DSD to PCM now emits the decimator's filter tail at the end of a stream instead of cutting the last samples; a swapped impulse response takes over the input history so no silent block plays; a gapless swap takes the next track's loudness gain at once; a DAC that settles just after the last poll counts as rate-locked; packed 24-bit output rounds instead of truncating (24-bit sources stay bit-exact); the drain barrier runs only when the device is hogged; the DSD ledger is honest without DoP consent and a worker panic surfaces as a load failure; crossfade resets on a preload change and non-finite IR taps are zeroed.
+- **Library & search (`orbis-db`, `orbis-search`, `orbis-control`, `orbis-library`)**: a tag edit no longer wipes loudness and analysis; search commits wait for merges so segments do not pile up; a restore refuses a snapshot that fails `quick_check`; a catalog restore reloads the queue; album "#" order follows track and disc number changes; rename detection is ordered; an empty mount reads as offline; undo write errors surface instead of being swallowed; remote (S3 / Drive) restore has no whole-request deadline and a 16 GiB size cap; the scan sweeps stale tag-edit and download temp files.
+- **Desktop shell (`orbis-ui`, `orbis-deck`)**: `ui.sock` is created under a temp name, `chmod 0600`, then renamed; mods cannot switch themes and run at most 8 commands per tick; the hot watcher keeps settings, keys, layout, theme and mod changes past its cap.
+
+### Changed
+- **Performance at 1,000,000 tracks (`orbis-db`, `orbis-control`, `orbis-ui`, `orbis-deck`, `orbis-analysis`)**: waveform and mel blobs moved out of `tracks` into `track_analysis` (an existing library re-analyses once, so waveforms return as tracks are analysed); two low-cardinality indexes dropped; startup ingests never-ingested rows one page at a time; the scan thread syncs the search index; search re-enqueue, volume online/offline and file-missing checks run in bounded chunks outside the writer transaction; likes write only the difference; covers never decode the original during paint; settings and layout writes skip the full flush; the playing track and the next 5 are analysed first; `played_meta` is bounded; scans skip embedded cover bytes and reuse cached ingest statements.
+
+### Tests
+- Wall-clock assertions that flaked on CI runners were widened or dropped.
+
 ## [0.9.21] - 2026-12-06
 
 ### Added
