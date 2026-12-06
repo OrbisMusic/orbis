@@ -68,11 +68,16 @@ impl WorkerState {
         self.au.set_rate(rate);
         // A plugin that rejects the new rate drops out; keep the ledger honest about it.
         tel.au_active.store(self.au.is_active(), Ordering::Release);
-        if let Some(ref p) = self.ir_path
-            && let Some((l, r)) = load_ir_channels(p, rate)
-        {
+        if let Some(ref p) = self.ir_path {
             self.dsp.clear_impulse_response();
-            self.dsp.load_impulse_response(&l, &r);
+            match load_ir_channels(p, rate) {
+                Some((l, r)) => self.dsp.load_impulse_response(&l, &r),
+                // Unreadable now (file moved, volume gone): an IR tuned for the old rate must not keep running.
+                None => {
+                    self.ir_path = None;
+                    tel.convolver_active.store(false, Ordering::Release);
+                }
+            }
         }
     }
 

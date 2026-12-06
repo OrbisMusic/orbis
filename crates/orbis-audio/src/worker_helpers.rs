@@ -116,6 +116,7 @@ pub fn load_ir_channels(path: &Path, sample_rate: u32) -> Option<(Vec<f64>, Vec<
     }
     // The resampler keeps DC gain 1 per output sample, so the tap sum grows by out/src; undo that.
     let k = f64::from(dec.src_rate) / f64::from(dec.out_rate);
-    ir_l.iter_mut().chain(ir_r.iter_mut()).for_each(|s| *s *= k);
+    // A NaN/Inf tap would turn the convolver's state to NaN for good (silence until the next load): zero it.
+    ir_l.iter_mut().chain(ir_r.iter_mut()).for_each(|s| *s = if s.is_finite() { *s * k } else { 0.0 });
     (!ir_l.is_empty()).then_some((ir_l, ir_r))
 }

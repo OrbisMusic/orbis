@@ -96,6 +96,8 @@ impl WorkerState {
             }
             AudioCmd::PreloadNext { path, duration_secs, same_album } => {
                 self.preloaded = None;
+                // A fade in flight loses its partner here: leaving it active would snap the old track back to full gain.
+                self.crossfade.reset();
                 let (tx, rx) = std::sync::mpsc::channel();
                 let rate = self.device_rate;
                 std::thread::spawn(move || {
