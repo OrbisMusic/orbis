@@ -21,6 +21,8 @@ pub(crate) struct SymphoniaInner {
     sample_buf: Option<SampleBuffer<f32>>,
     sample_spec: Option<(u64, SignalSpec)>,
     raw_frames: Vec<[f32; 2]>,
+    /// Source frames between where the reader landed after a seek (a packet start) and the requested time.
+    skip_frames: u64,
     resampler: SincResampler,
     src_rate: u32,
     out_rate: u32,
@@ -70,6 +72,7 @@ impl SymphoniaInner {
                 sample_buf: None,
                 sample_spec: None,
                 raw_frames: Vec::new(),
+                skip_frames: 0,
                 resampler: SincResampler::new(src_rate, out_rate),
                 src_rate,
                 out_rate,
@@ -86,9 +89,9 @@ impl SymphoniaInner {
         let whole = safe.floor() as u64;
         let frac = (safe - whole as f64).clamp(0.0, 0.999_999);
         let target = SeekTo::Time { time: Time::new(whole, frac), track_id: Some(self.track_id) };
-        if self.reader.seek(SeekMode::Accurate, target).is_err() {
-            return false;
-        }
+        let Ok(landed) = self.reader.seek(SeekMode::Accurate, target) else { return false };
+        // Track timestamps are in source frames for the audio formats we play.
+        self.skip_frames = landed.required_ts.saturating_sub(landed.actual_ts);
         self.decoder.reset();
         self.resampler.reset();
         self.out_frames.clear();
@@ -132,6 +135,9 @@ impl SymphoniaInner {
             let decoded = catch_unwind(AssertUnwindSafe(|| decoder.decode(&packet).map(|buf| extract_interleaved(sample_buf, sample_spec, buf, raw)))).ok()?;
             match decoded {
                 Ok(()) => {
+                    let cut = usize::try_from(self.skip_frames).unwrap_or(usize::MAX).min(self.raw_frames.len());
+                    self.raw_frames.drain(..cut);
+                    self.skip_frames -= cut as u64;
                     self.resampler.process_stereo_f32(&self.raw_frames, &mut self.out_frames);
                 }
                 Err(SymphoniaError::ResetRequired) => {

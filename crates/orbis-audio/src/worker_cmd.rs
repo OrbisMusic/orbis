@@ -42,7 +42,7 @@ impl WorkerState {
                         let (supported, can_dop) = self.hal.read().map(|h| (h.target.supported_rates.clone(), h.dop_allowed())).unwrap_or_default();
                         let (hw_rate, pcm_to_dop) = resolve_dsp_hw_rate(dec.src_rate, dec.is_dsd, next_mode, &self.dsp_cfg, &supported, can_dop);
                         let hw_mode = if pcm_to_dop { StreamMode::BitPerfectDoP } else { next_mode };
-                        // The rate lock polls for up to 1.5 s, so it runs with the HAL lock released (UI readers stay live).
+                        // The rate lock polls for up to 5 s, so it runs with the HAL lock released (UI readers stay live).
                         let job = self.hal.write().ok().and_then(|mut hal| hal.begin_stream(self.prev_rate, hw_rate, self.prev_mode, hw_mode));
                         let outcome = job.map(|j| j.run());
                         let mut stream_rate = self.shared_rate;

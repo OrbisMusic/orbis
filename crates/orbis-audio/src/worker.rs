@@ -115,6 +115,10 @@ impl WorkerState {
             return true;
         }
         let (Some(cur), Some(next)) = (&self.active, &self.preloaded) else { return false };
+        // A preload opened before the device moved renders at the old rate: it would play at the wrong speed.
+        if next.out_rate != self.device_rate {
+            return false;
+        }
         let (supported, can_dop) = self.hal.read().map(|h| (h.target.supported_rates.clone(), h.dop_allowed())).unwrap_or_default();
         let sdm_on = self.direct_hal.as_ref().is_some_and(|h| h.sdm.is_some());
         if !can_gapless_swap(

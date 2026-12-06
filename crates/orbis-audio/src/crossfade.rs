@@ -80,7 +80,8 @@ pub fn maybe_mix_smart_crossfade(
     let Some(cur) = active.as_ref() else { return false };
     if !cf.active {
         let rem = *active_duration - cur.position_secs;
-        let same_rate = preloaded.as_ref().is_some_and(|n| !n.is_dsd && n.out_rate == cur.out_rate);
+        // Same source rate too: the next track opened at the device rate, so a different one would be resampled for the whole fade.
+        let same_rate = preloaded.as_ref().is_some_and(|n| !n.is_dsd && n.out_rate == cur.out_rate && n.src_rate == cur.src_rate);
         if same_rate && should_start_crossfade(crossfade_secs, same_album, cur.is_dsd, rem, true) {
             // Fade over what is left (a seek into the window leaves less than the setting), so both
             // tracks reach their end gain together instead of cutting the old one and jumping the new one.

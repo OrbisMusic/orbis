@@ -32,7 +32,7 @@ pub struct RateLockJob {
 
 impl RateLockJob {
     pub fn run(&self) -> (u32, RateLockOutcome) {
-        (self.dev_id, lock_nominal_sample_rate(self.dev_id, self.rate, &self.supported, 1_500))
+        (self.dev_id, lock_nominal_sample_rate(self.dev_id, self.rate, &self.supported, hog_and_rate::RATE_LOCK_MAX_MS))
     }
 }
 
@@ -95,7 +95,7 @@ impl MacAudioHal {
         self.target.exclusive_hog && self.target.dop_capable
     }
 
-    /// Arms the drain barrier and returns the rate lock to run with no HAL lock held (it polls up to 1.5 s);
+    /// Arms the drain barrier and returns the rate lock to run with no HAL lock held (it polls up to 5 s);
     /// hand its outcome to [`Self::finish_stream`]. Only an acquired hog may change the device's nominal rate:
     /// in shared mode that would retune every other app's output.
     pub fn begin_stream(&mut self, prev_rate: u32, next_rate: u32, prev_mode: StreamMode, next_mode: StreamMode) -> Option<RateLockJob> {

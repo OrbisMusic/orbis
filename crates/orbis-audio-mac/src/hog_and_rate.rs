@@ -108,7 +108,10 @@ fn read_hog_pid(device_id: u32, prop: &crate::devices::ffi::AudioObjectPropertyA
     (st == 0).then_some(owner)
 }
 
-/// Requests CoreAudio nominal sample rate lock and waits up to `timeout_ms` (`1500ms` default)
+/// Longest wait for a rate change: slow USB DACs relock for 2 s or more, and a decoder opened before they settle plays at the wrong speed.
+pub const RATE_LOCK_MAX_MS: u64 = 5_000;
+
+/// Requests CoreAudio nominal sample rate lock and waits up to `timeout_ms` (the wait ends as soon as the rate holds)
 /// before falling back cleanly to `SystemResampled`.
 pub fn lock_nominal_sample_rate(device_id: u32, target_rate: u32, supported_rates: &[u32], timeout_ms: u64) -> RateLockOutcome {
     if !supported_rates.contains(&target_rate) {
@@ -133,7 +136,7 @@ pub fn lock_nominal_sample_rate(device_id: u32, target_rate: u32, supported_rate
                 reason: format!("CoreAudio rejected rate change (OSStatus {st})"),
             };
         }
-        let deadline = Instant::now() + Duration::from_millis(timeout_ms.clamp(10, 1_500));
+        let deadline = Instant::now() + Duration::from_millis(timeout_ms.clamp(10, RATE_LOCK_MAX_MS));
         while Instant::now() < deadline {
             if read_nominal_rate(device_id) == Some(target_rate) {
                 try_enable_integer_format(device_id, target_rate);

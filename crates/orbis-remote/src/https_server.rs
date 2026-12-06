@@ -105,7 +105,8 @@ async fn serve_connections(listener: TcpListener, acceptor: Option<TlsAcceptor>,
                 r.extensions_mut().insert(peer_ip);
                 r.map(axum::body::Body::new)
             }));
-            let mut builder = Builder::new(hyper_util::rt::TokioExecutor::new());
+            // HTTP/1 only (the PWA and the WebSocket need no h2): its header timeout then also frees a silent peer's slot.
+            let mut builder = Builder::new(hyper_util::rt::TokioExecutor::new()).http1_only();
             builder.http1().timer(hyper_util::rt::TokioTimer::new()).header_read_timeout(Duration::from_secs(10));
             if let Some(tls_acc) = acc {
                 let Ok(Ok(tls)) = tokio::time::timeout(HANDSHAKE_TIMEOUT, tls_acc.accept(tcp)).await else { return };
