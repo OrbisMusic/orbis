@@ -296,27 +296,28 @@ fn remove_chunk(conn: &mut Connection, ids: &[String], force: bool, shown: &mut 
 }
 
 pub(crate) fn exec_set_volumes_online(conn: &mut Connection, volumes: &[(String, bool)], out: &mut Refreshed) -> Result<u64> {
-    let tx = conn.transaction()?;
     let mut n = 0_u64;
-    let mut ids = Vec::new();
-    {
-        let mut sel = tx.prepare_cached("SELECT id FROM tracks WHERE audio_path >= ?2 AND audio_path < ?3 AND is_online != ?1")?;
-        let mut upd = tx.prepare_cached("UPDATE tracks SET is_online = ?1 WHERE audio_path >= ?2 AND audio_path < ?3 AND is_online != ?1")?;
-        for (name, online) in volumes {
-            let prefix = format!("/Volumes/{name}/");
-            let upper = format!("/Volumes/{name}0");
-            let flag = i64::from(*online);
-            let found: Vec<String> = sel.query_map(params![flag, prefix, upper], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
-            if !found.is_empty() {
-                n += upd.execute(params![flag, prefix, upper])? as u64;
-                ids.extend(found);
+    for (name, online) in volumes {
+        let (prefix, upper, flag) = (format!("/Volumes/{name}/"), format!("/Volumes/{name}0"), i64::from(*online));
+        // One transaction per chunk: a volume with a million tracks neither holds the writer nor all its ids in memory.
+        loop {
+            let tx = conn.transaction()?;
+            let ids: Vec<String> = tx
+                .prepare_cached("SELECT id FROM tracks WHERE audio_path >= ?2 AND audio_path < ?3 AND is_online != ?1 LIMIT ?4")?
+                .query_map(params![flag, prefix, upper, REMOVE_CHUNK as i64], |r| r.get(0))?
+                .collect::<rusqlite::Result<_>>()?;
+            if ids.is_empty() {
+                break;
             }
+            let mut upd = tx.prepare_cached("UPDATE tracks SET is_online = ?1 WHERE id = ?2")?;
+            for id in &ids {
+                n += upd.execute(params![flag, id])? as u64;
+            }
+            drop(upd);
+            crate::catalog::display::refresh(&tx, &ids, out)?;
+            tx.commit()?;
         }
     }
-    if !ids.is_empty() {
-        crate::catalog::display::refresh(&tx, &ids, out)?;
-    }
-    tx.commit()?;
     Ok(n)
 }
 
