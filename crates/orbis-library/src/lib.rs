@@ -18,6 +18,7 @@ mod tag_fields_vorbis_mp4;
 pub mod tag_plan;
 
 pub use artwork_vimage::{ARTWORK_LRU_CAP_BYTES, ArtworkStore};
+pub use cover_ops::{apply_cover_edit_one, probe_image_dimensions, read_embedded_cover};
 pub use dsf_tags::read_dsf_id3v2;
 pub use error::{Error, Result};
 pub use filename_tag::extract_filename_to_tag;
@@ -28,7 +29,6 @@ pub use mac_watcher::{MacLibraryWatcher, reconcile_online_volumes};
 pub use tag_actions::{apply_actions_to_snapshot, compute_autonumber_patch};
 pub use tag_actions_cp1258::fix_cp1258_mojibake;
 pub use tag_editor::{apply_tag_patches, file_stamp};
-pub use cover_ops::{apply_cover_edit_one, probe_image_dimensions, read_embedded_cover};
 pub use tag_fields::{CoverMeta, FileTagSnapshot, file_writable_reason, read_file_tag_snapshot};
 pub use tag_fields_ext::{ExtendedWriteOutcome, apply_extended_plan_one};
 pub use tag_plan::{PrevFieldEdit, TrackWriteOutcome, apply_tag_form_one, compute_form_diffs};

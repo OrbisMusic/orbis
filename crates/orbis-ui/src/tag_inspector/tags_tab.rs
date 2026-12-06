@@ -51,11 +51,13 @@ pub(super) fn render_tags_tab(app: &OrbisApp, p: Palette, cx: &mut Context<'_, O
         .children(cover_card)
         .children(single_fields.into_iter().map(|(f, k)| field_row(app, f, t(loc, k), p, cx)))
         .children(pair_rows.into_iter().map(|((l, lk), (r, rk))| {
-            div()
-                .flex()
-                .gap(p.px(8.0))
-                .child(div().flex_1().child(field_row(app, l, t(loc, lk), p, cx)))
-                .child(div().w(p.px(84.0)).child(field_row(app, r, t(loc, rk), p, cx)))
+            div().flex().gap(p.px(8.0)).child(div().flex_1().child(field_row(app, l, t(loc, lk), p, cx))).child(div().w(p.px(84.0)).child(field_row(
+                app,
+                r,
+                t(loc, rk),
+                p,
+                cx,
+            )))
         }))
         .children(long_fields.into_iter().map(|(f, k)| field_row(app, f, t(loc, k), p, cx)))
         .child(
@@ -81,7 +83,13 @@ pub(super) fn render_tags_tab(app: &OrbisApp, p: Palette, cx: &mut Context<'_, O
         .into_any_element()
 }
 
-fn render_cover_bar(st: &super::TagInspectorState, cover: &CoverSummary, loc: orbis_types::LocaleId, p: Palette, cx: &mut Context<'_, OrbisApp>) -> gpui::Stateful<gpui::Div> {
+fn render_cover_bar(
+    st: &super::TagInspectorState,
+    cover: &CoverSummary,
+    loc: orbis_types::LocaleId,
+    p: Palette,
+    cx: &mut Context<'_, OrbisApp>,
+) -> gpui::Stateful<gpui::Div> {
     let text = match &st.art.staged {
         Some(CoverEdit::Remove) => t(loc, "tags.art_will_remove").to_string(),
         Some(CoverEdit::Replace { bytes, mime }) => tf(loc, "tags.cover_same", &[("mime", mime), ("kb", &((bytes.len() / 1024).max(1)).to_string())]),
@@ -91,11 +99,7 @@ fn render_cover_bar(st: &super::TagInspectorState, cover: &CoverSummary, loc: or
             CoverSummary::Same { byte_len, mime, .. } => tf(loc, "tags.cover_same", &[("mime", mime), ("kb", &((*byte_len / 1024).max(1)).to_string())]),
         },
     };
-    let thumb = if matches!(st.art.staged, Some(CoverEdit::Remove)) {
-        None
-    } else {
-        st.art.staged_img.as_ref().or(st.art.preview_img.as_ref()).cloned()
-    };
+    let thumb = if matches!(st.art.staged, Some(CoverEdit::Remove)) { None } else { st.art.staged_img.as_ref().or(st.art.preview_img.as_ref()).cloned() };
     let thumb_box = div()
         .size(p.px(44.0))
         .rounded(p.r(6.0))
@@ -174,17 +178,13 @@ fn field_row(app: &OrbisApp, f: TagFieldId, label: &'static str, p: Palette, cx:
                 .child(div().text_size(p.text(10.8)).font_weight(FontWeight::SEMIBOLD).text_color(if active { p.accent } else { p.subtle }).child(label))
                 .when(dirty, |el| {
                     el.child(
-                        div()
-                            .id(("tag-rev", idx))
-                            .cursor_pointer()
-                            .text_size(p.text(10.5))
-                            .text_color(p.accent)
-                            .child(t(loc, "tags.revert_field"))
-                            .on_click(cx.listener(move |this, _, _, cx| {
+                        div().id(("tag-rev", idx)).cursor_pointer().text_size(p.text(10.5)).text_color(p.accent).child(t(loc, "tags.revert_field")).on_click(
+                            cx.listener(move |this, _, _, cx| {
                                 cx.stop_propagation();
                                 this.engine_ui.tag_inspector.revert_field(f);
                                 this.invalidate(Dirty::Layer(LayerKind::Drawers), cx);
-                            })),
+                            }),
+                        ),
                     )
                 }),
         )

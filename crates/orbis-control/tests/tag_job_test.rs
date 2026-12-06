@@ -178,15 +178,22 @@ fn form_and_cover_plan_applies_atomically_across_db_and_undo() {
     use orbis_library::read_embedded_cover;
     use orbis_types::CoverEdit;
 
-    let (dir, core, db, queries, events) = setup_core("form-cover");
+    let dir = std::env::temp_dir().join(format!("orbis-tag-job-fc-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
     let p1 = dir.join("01.flac");
     minimal_flac("Track One", "Old Artist", "Old Album", &p1);
-    let t1 = make_track("t1", p1.clone());
-    db.ingest_batch(vec![ingest_item(t1.clone())]).unwrap();
+    let t1 = flac_track(p1.clone(), "Track One", "Old Artist", "Old Album");
+    let paths = OrbisPaths::from_root(&dir);
+    let db = OrbisDb::open(&paths.db_file).unwrap();
+    db.store(StoreWrite::UserTracks(vec![t1.clone()])).unwrap();
+    let core = OrbisCore::start(&dir, db, vec![t1.clone()]).unwrap();
+    let queries = core.queries().unwrap();
+    let events = core.subscribe_events();
 
     let png = vec![
-        0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 13, b'I', b'H', b'D', b'R', 0, 0, 0, 1, 0, 0, 0, 1, 8, 2, 0, 0, 0, 0x90, 0x77, 0x53, 0xDE,
-        0, 0, 0, 0, b'I', b'E', b'N', b'D', 0xAE, 0x42, 0x60, 0x82,
+        0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 13, b'I', b'H', b'D', b'R', 0, 0, 0, 1, 0, 0, 0, 1, 8, 2, 0, 0, 0, 0x90, 0x77, 0x53, 0xDE, 0,
+        0, 0, 0, b'I', b'E', b'N', b'D', 0xAE, 0x42, 0x60, 0x82,
     ];
     let mut form = TagFormPatch::default();
     form.set(TagFieldId::Album, "Renamed Album");

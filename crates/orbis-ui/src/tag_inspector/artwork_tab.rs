@@ -5,7 +5,9 @@ use crate::region_views::Dirty;
 use crate::render_counters::LayerKind;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
-use gpui::{AnyElement, Context, FontWeight, InteractiveElement, ObjectFit, PathPromptOptions, RenderImage, StatefulInteractiveElement, Styled, div, img, prelude::*};
+use gpui::{
+    AnyElement, Context, FontWeight, InteractiveElement, ObjectFit, PathPromptOptions, RenderImage, StatefulInteractiveElement, Styled, div, img, prelude::*,
+};
 use orbis_types::{CoverEdit, CoverSummary};
 use std::io::Cursor;
 use std::path::PathBuf;
@@ -37,12 +39,17 @@ pub(super) fn render_artwork_tab(app: &OrbisApp, p: Palette, cx: &mut Context<'_
         }))
         .child(if matches!(st.art.staged, Some(CoverEdit::Remove)) {
             div().text_size(p.text(12.0)).text_color(p.muted).child(t(loc, "tags.art_will_remove")).into_any_element()
-        } else if let Some(ref rimg) = st.art.staged_img.as_ref().or(st.art.preview_img.as_ref()) {
+        } else if let Some(rimg) = st.art.staged_img.as_ref().or(st.art.preview_img.as_ref()) {
             img(Arc::clone(rimg)).size_full().object_fit(ObjectFit::Contain).into_any_element()
         } else {
-            div().flex().flex_col().items_center().gap(p.px(6.0)).child(icon_svg("disc-3", 28.0 * p.m.zoom, p.muted)).child(
-                div().text_size(p.text(11.4)).text_color(p.muted).child(t(loc, "tags.art_drop_hint")),
-            ).into_any_element()
+            div()
+                .flex()
+                .flex_col()
+                .items_center()
+                .gap(p.px(6.0))
+                .child(icon_svg("disc-3", 28.0 * p.m.zoom, p.muted))
+                .child(div().text_size(p.text(11.4)).text_color(p.muted).child(t(loc, "tags.art_drop_hint")))
+                .into_any_element()
         });
 
     let info = match &st.art.staged {
@@ -141,7 +148,11 @@ impl OrbisApp {
                 .spawn(async move {
                     let (mut bytes, mut mime) = read_cover_file_capped(&src)?;
                     if mime == "image/webp" {
-                        let img = image::ImageReader::new(Cursor::new(&bytes)).with_guessed_format().map_err(|_| "tags.art_invalid_image")?.decode().map_err(|_| "tags.art_invalid_image")?;
+                        let img = image::ImageReader::new(Cursor::new(&bytes))
+                            .with_guessed_format()
+                            .map_err(|_| "tags.art_invalid_image")?
+                            .decode()
+                            .map_err(|_| "tags.art_invalid_image")?;
                         let mut png = Vec::new();
                         img.write_to(&mut Cursor::new(&mut png), image::ImageFormat::Png).map_err(|_| "tags.art_invalid_image")?;
                         bytes = png;

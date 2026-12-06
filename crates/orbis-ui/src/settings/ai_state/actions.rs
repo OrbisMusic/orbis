@@ -172,8 +172,12 @@ impl OrbisApp {
         self.clear_library_secret(orbis_mcp::keychain::ACOUSTID_ACCOUNT, true, "settings.acoustid_cleared", cx);
     }
 
-    pub fn save_discogs_token(&mut self, cx: &mut Context<'_, Self>) { self.save_library_secret(orbis_mcp::keychain::DISCOGS_ACCOUNT, false, "settings.discogs_saved", cx); }
-    pub fn clear_discogs_token(&mut self, cx: &mut Context<'_, Self>) { self.clear_library_secret(orbis_mcp::keychain::DISCOGS_ACCOUNT, false, "settings.discogs_cleared", cx); }
+    pub fn save_discogs_token(&mut self, cx: &mut Context<'_, Self>) {
+        self.save_library_secret(orbis_mcp::keychain::DISCOGS_ACCOUNT, false, "settings.discogs_saved", cx);
+    }
+    pub fn clear_discogs_token(&mut self, cx: &mut Context<'_, Self>) {
+        self.clear_library_secret(orbis_mcp::keychain::DISCOGS_ACCOUNT, false, "settings.discogs_cleared", cx);
+    }
 
     fn save_library_secret(&mut self, account: &'static str, is_acoustid: bool, toast_key: &'static str, cx: &mut Context<'_, Self>) {
         let draft = if is_acoustid { &self.ai_ui.acoustid_draft } else { &self.ai_ui.discogs_draft };
@@ -188,7 +192,11 @@ impl OrbisApp {
                 let loc = app.session.locale;
                 match res {
                     Ok(()) => {
-                        let (draft, saved) = if is_acoustid { (&mut app.ai_ui.acoustid_draft, &mut app.ai_ui.acoustid_saved) } else { (&mut app.ai_ui.discogs_draft, &mut app.ai_ui.discogs_saved) };
+                        let (draft, saved) = if is_acoustid {
+                            (&mut app.ai_ui.acoustid_draft, &mut app.ai_ui.acoustid_saved)
+                        } else {
+                            (&mut app.ai_ui.discogs_draft, &mut app.ai_ui.discogs_saved)
+                        };
                         draft.clear();
                         *saved = true;
                         app.ai_ui.active_field = None;
@@ -212,7 +220,7 @@ impl OrbisApp {
                 })
                 .await;
             let _ = this.update(cx, |app, cx| {
-                if is_acoustid { app.ai_ui.acoustid_saved = still } else { app.ai_ui.discogs_saved = still }
+                *(if is_acoustid { &mut app.ai_ui.acoustid_saved } else { &mut app.ai_ui.discogs_saved }) = still;
                 app.toast_success(t(app.session.locale, toast_key));
                 app.invalidate_each([Dirty::settings_page(), Dirty::Toast], cx);
             });

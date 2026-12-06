@@ -129,7 +129,7 @@ impl OrbisCore {
         let cancel_w = Arc::clone(&cancel);
         let Ok(_) = thread::Builder::new().name("orbis-tag-writer".into()).spawn(move || {
             orbis_analysis::set_utility_qos();
-            worker::run_write_job(job_id, db, recent, cancel_w, target, plan, label, tx);
+            worker::run_write_job(job_id, db, recent, cancel_w, worker::WriteJobSpec { target, plan, label }, tx);
         }) else {
             return OrbisResponse::Error { code: "tag_spawn_failed".into(), message: "Could not start tag writer".into() };
         };

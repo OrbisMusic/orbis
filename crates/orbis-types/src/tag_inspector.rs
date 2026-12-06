@@ -137,7 +137,7 @@ pub enum TagTarget {
     TrackIds { ids: Vec<String> },
     Album { cluster_key: String },
     Artist { artist_key: String },
-    Query { query: LibraryQuery, excluded: Vec<String> },
+    Query { query: Box<LibraryQuery>, excluded: Vec<String> },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]

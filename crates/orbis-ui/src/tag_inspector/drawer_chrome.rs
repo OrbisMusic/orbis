@@ -128,7 +128,14 @@ pub(super) fn render_drawer_banners(st: &TagInspectorState, loc: orbis_types::Lo
     out
 }
 
-pub(super) fn render_drawer_footer(st: &TagInspectorState, can_preview: bool, can_apply: bool, loc: orbis_types::LocaleId, p: Palette, cx: &mut Context<'_, OrbisApp>) -> gpui::Div {
+pub(super) fn render_drawer_footer(
+    st: &TagInspectorState,
+    can_preview: bool,
+    can_apply: bool,
+    loc: orbis_types::LocaleId,
+    p: Palette,
+    cx: &mut Context<'_, OrbisApp>,
+) -> gpui::Div {
     let show_apply = !matches!(st.tab, InspectorTab::Online);
     div()
         .px(p.px(16.0))
@@ -172,7 +179,11 @@ pub(super) fn render_drawer_footer(st: &TagInspectorState, can_preview: bool, ca
 }
 
 fn hdr_icon(id: &'static str, ico: &'static str, active: bool, p: Palette) -> gpui::Stateful<gpui::Div> {
-    div().id(id).size(p.px(26.0)).rounded(p.r(999.0)).flex().items_center().justify_center().cursor_pointer().hover(|s| s.bg(p.active_glass)).child(icon_svg(ico, 14.0 * p.m.zoom, if active { p.accent } else { p.muted }))
+    div().id(id).size(p.px(26.0)).rounded(p.r(999.0)).flex().items_center().justify_center().cursor_pointer().hover(|s| s.bg(p.active_glass)).child(icon_svg(
+        ico,
+        14.0 * p.m.zoom,
+        if active { p.accent } else { p.muted },
+    ))
 }
 
 pub(super) fn render_preview_diffs(st: &TagInspectorState, loc: orbis_types::LocaleId, p: Palette) -> Option<AnyElement> {
@@ -183,13 +194,11 @@ pub(super) fn render_preview_diffs(st: &TagInspectorState, loc: orbis_types::Loc
             .flex()
             .flex_col()
             .gap(p.px(5.0))
-            .child(
-                div()
-                    .text_size(p.text(11.0))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(p.muted)
-                    .child(format!("{} ({})", t(loc, "tags.diff_heading"), prev.affected_tracks)),
-            )
+            .child(div().text_size(p.text(11.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.muted).child(format!(
+                "{} ({})",
+                t(loc, "tags.diff_heading"),
+                prev.affected_tracks
+            )))
             .children(prev.diffs.iter().enumerate().map(|(i, d)| {
                 div()
                     .id(("tag-insp-diff", i))

@@ -91,11 +91,25 @@ pub(super) fn execute_plan_one(tr: &Track, plan: &TagPlan, auto: &mut AutoNumber
         TagPlan::Form(form) => wrap_form(tr, form),
         TagPlan::Extended(ext) => {
             let out = apply_extended_plan_one(tr, ext, false)?;
-            Ok(AppliedOutcome { has_diffs: !out.diffs.is_empty(), undo_fields: Vec::new(), undo_extended: out.undo_extended, cover_touched: false, post_stamp: out.post_stamp, warning: None })
+            Ok(AppliedOutcome {
+                has_diffs: !out.diffs.is_empty(),
+                undo_fields: Vec::new(),
+                undo_extended: out.undo_extended,
+                cover_touched: false,
+                post_stamp: out.post_stamp,
+                warning: None,
+            })
         }
         TagPlan::Cover(cov) => {
             let out = apply_cover_edit_one(tr, cov, false)?;
-            Ok(AppliedOutcome { has_diffs: !out.diffs.is_empty(), undo_fields: Vec::new(), undo_extended: Vec::new(), cover_touched: !out.diffs.is_empty(), post_stamp: out.post_stamp, warning: None })
+            Ok(AppliedOutcome {
+                has_diffs: !out.diffs.is_empty(),
+                undo_fields: Vec::new(),
+                undo_extended: Vec::new(),
+                cover_touched: !out.diffs.is_empty(),
+                post_stamp: out.post_stamp,
+                warning: None,
+            })
         }
         TagPlan::FormAndCover { form, cover } => {
             let mut combined = wrap_form(tr, form)?;

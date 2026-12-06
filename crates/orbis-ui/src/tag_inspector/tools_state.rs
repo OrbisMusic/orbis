@@ -1,6 +1,4 @@
-use orbis_types::{
-    ActionGroup, AutoNumberPlan, CaseMode, DEFAULT_TEXT_FIELDS, FileSample, FilenameToTagPlan, TagAction, TagPlan, builtin_action_groups,
-};
+use orbis_types::{ActionGroup, AutoNumberPlan, CaseMode, DEFAULT_TEXT_FIELDS, FileSample, FilenameToTagPlan, TagAction, TagPlan, builtin_action_groups};
 use std::collections::HashSet;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]

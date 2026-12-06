@@ -4725,7 +4725,6 @@ dependencies = [
  "blake3",
  "dirs 6.0.0",
  "notify",
- "orbis-types",
  "rquickjs",
  "serde",
  "serde_json",

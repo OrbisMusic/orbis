@@ -95,7 +95,10 @@ pub fn builtin_action_groups() -> Vec<ActionGroup> {
             actions: vec![
                 TagAction::TrimWhitespace { fields: text.clone() },
                 TagAction::RemoveDuplicateSpaces { fields: text.clone() },
-                TagAction::CaseConversion { fields: vec![TagFieldId::Title, TagFieldId::Artist, TagFieldId::AlbumArtist, TagFieldId::Album], mode: CaseMode::TitleCase },
+                TagAction::CaseConversion {
+                    fields: vec![TagFieldId::Title, TagFieldId::Artist, TagFieldId::AlbumArtist, TagFieldId::Album],
+                    mode: CaseMode::TitleCase,
+                },
             ],
             builtin: true,
         },

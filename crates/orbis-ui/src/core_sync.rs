@@ -187,7 +187,8 @@ impl OrbisApp {
             self.carry_renamed(&fin.renames);
             let scope = self.engine_ui.tag_inspector.active_job_scope.take();
             let clear_staged_cover = !fin.touched_cover_paths.is_empty()
-                || (fin.failed == 0 && matches!(scope, Some(crate::tag_inspector::ActiveJobScope::CoverOnly | crate::tag_inspector::ActiveJobScope::CoreAndCover)));
+                || (fin.failed == 0
+                    && matches!(scope, Some(crate::tag_inspector::ActiveJobScope::CoverOnly | crate::tag_inspector::ActiveJobScope::CoreAndCover)));
             if !fin.touched_cover_paths.is_empty() {
                 crate::thumb_cache::invalidate_paths(&fin.touched_cover_paths);
                 crate::cover::invalidate_paths(&fin.touched_cover_paths);

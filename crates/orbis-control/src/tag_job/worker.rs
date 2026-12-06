@@ -16,16 +16,14 @@ use std::time::{Instant, SystemTime, UNIX_EPOCH};
 const TAG_CHUNK: usize = 64;
 const MAX_FAILURE_SAMPLES: usize = 10;
 
-pub(super) fn run_write_job(
-    job_id: u64,
-    db: OrbisDb,
-    recent: Arc<Mutex<RecentTagWrites>>,
-    cancel: Arc<AtomicBool>,
-    target: TagTarget,
-    plan: TagPlan,
-    label: String,
-    tx: Sender<TagJobMsg>,
-) {
+pub(super) struct WriteJobSpec {
+    pub(super) target: TagTarget,
+    pub(super) plan: TagPlan,
+    pub(super) label: String,
+}
+
+pub(super) fn run_write_job(job_id: u64, db: OrbisDb, recent: Arc<Mutex<RecentTagWrites>>, cancel: Arc<AtomicBool>, spec: WriteJobSpec, tx: Sender<TagJobMsg>) {
+    let WriteJobSpec { target, plan, label } = spec;
     let total = db.count_tag_target(&target).unwrap_or(0);
     let (mut done, mut applied, mut failed) = (0_u64, 0_u64, 0_u64);
     let mut failures_sample = Vec::new();

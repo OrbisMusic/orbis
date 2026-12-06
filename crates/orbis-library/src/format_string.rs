@@ -75,7 +75,7 @@ fn parse_fn_args(chars: &mut std::iter::Peekable<std::str::Chars<'_>>, snap: &Fi
     let mut raw_arg = String::new();
     let mut args = Vec::new();
     let mut depth = 1_usize;
-    while let Some(c) = chars.next() {
+    for c in chars.by_ref() {
         match c {
             '(' => {
                 depth += 1;

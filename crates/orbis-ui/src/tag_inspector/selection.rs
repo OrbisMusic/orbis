@@ -54,7 +54,7 @@ impl SelectionState {
 
     pub fn to_target(&self) -> Option<TagTarget> {
         if let Some(q) = &self.select_all_query {
-            return Some(TagTarget::Query { query: q.clone(), excluded: self.excluded_ids.iter().cloned().collect() });
+            return Some(TagTarget::Query { query: Box::new(q.clone()), excluded: self.excluded_ids.iter().cloned().collect() });
         }
         (!self.selected_ids.is_empty()).then(|| TagTarget::TrackIds { ids: self.selected_ids.iter().cloned().collect() })
     }
@@ -104,9 +104,7 @@ impl OrbisApp {
         let target = self.engine_ui.tag_inspector.selection.to_target();
         let label = match &target {
             None => t(self.session.locale, "tags.select_tracks").into(),
-            Some(TagTarget::TrackIds { ids }) if ids.len() == 1 => {
-                self.track_by_id(&ids[0]).map(|tr| tr.title.clone()).unwrap_or_else(|| "1 track".into())
-            }
+            Some(TagTarget::TrackIds { ids }) if ids.len() == 1 => self.track_by_id(&ids[0]).map(|tr| tr.title.clone()).unwrap_or_else(|| "1 track".into()),
             Some(TagTarget::TrackIds { ids }) => tf(self.session.locale, "modal.tracks_count", &[("n", &ids.len().to_string())]),
             Some(TagTarget::Query { .. }) => t(self.session.locale, "tags.all_in_view").into(),
             _ => String::new(),

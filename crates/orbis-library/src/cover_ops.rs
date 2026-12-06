@@ -11,7 +11,7 @@ use lofty::iff::aiff::AiffFile;
 use lofty::iff::wav::WavFile;
 use lofty::mp4::Mp4File;
 use lofty::mpeg::MpegFile;
-use lofty::ogg::{OggPictureStorage, OpusFile, VorbisFile};
+use lofty::ogg::{OggPictureStorage, OpusFile, VorbisComments, VorbisFile};
 use lofty::picture::{MimeType, Picture, PictureType};
 use lofty::probe::Probe;
 use lofty::tag::{Tag, TagExt};
@@ -37,7 +37,7 @@ pub fn probe_image_dimensions(bytes: &[u8]) -> (u32, u32) {
             if marker == 0xD9 || marker == 0xDA {
                 break;
             }
-            if matches!(marker, 0xC0 | 0xC1 | 0xC2 | 0xC3) {
+            if matches!(marker, 0xC0..=0xC3) {
                 let h = u16::from_be_bytes([bytes[i + 5], bytes[i + 6]]);
                 let w = u16::from_be_bytes([bytes[i + 7], bytes[i + 8]]);
                 return (u32::from(w), u32::from(h));
@@ -83,6 +83,10 @@ fn pic_tuple(p: Option<&Picture>) -> Option<(Vec<u8>, String)> {
     Some((p.data().to_vec(), mime))
 }
 
+fn pick_ogg_pic(pics: &[(Picture, lofty::picture::PictureInformation)]) -> Option<(Vec<u8>, String)> {
+    pic_tuple(pics.iter().find(|(p, _)| p.pic_type() == PictureType::CoverFront).or_else(|| pics.first()).map(|(p, _)| p))
+}
+
 pub fn read_embedded_cover(path: &Path) -> Result<Option<(Vec<u8>, String)>> {
     let ext = path.extension().and_then(|s| s.to_str()).unwrap_or("");
     if ext.eq_ignore_ascii_case("dsf") {
@@ -97,21 +101,9 @@ pub fn read_embedded_cover(path: &Path) -> Result<Option<(Vec<u8>, String)>> {
         Some(FileType::Wav) => Ok(pic_tuple(WavFile::read_from(&mut f, opts)?.id3v2().and_then(pick_id3_pic))),
         Some(FileType::Aiff) => Ok(pic_tuple(AiffFile::read_from(&mut f, opts)?.id3v2().and_then(pick_id3_pic))),
         Some(FileType::Mp4) => Ok(pic_tuple(Mp4File::read_from(&mut f, opts)?.ilst().and_then(|i| i.pictures().and_then(|mut it| it.next())))),
-        Some(FileType::Flac) => {
-            let fl = FlacFile::read_from(&mut f, opts)?;
-            let p = fl.pictures().iter().find(|(p, _)| p.pic_type() == PictureType::CoverFront).or_else(|| fl.pictures().first()).map(|(p, _)| p);
-            Ok(pic_tuple(p))
-        }
-        Some(FileType::Vorbis) => {
-            let v = VorbisFile::read_from(&mut f, opts)?;
-            let vc = v.vorbis_comments();
-            Ok(pic_tuple(vc.pictures().iter().find(|(p, _)| p.pic_type() == PictureType::CoverFront).or_else(|| vc.pictures().first()).map(|(p, _)| p)))
-        }
-        Some(FileType::Opus) => {
-            let o = OpusFile::read_from(&mut f, opts)?;
-            let vc = o.vorbis_comments();
-            Ok(pic_tuple(vc.pictures().iter().find(|(p, _)| p.pic_type() == PictureType::CoverFront).or_else(|| vc.pictures().first()).map(|(p, _)| p)))
-        }
+        Some(FileType::Flac) => Ok(pick_ogg_pic(FlacFile::read_from(&mut f, opts)?.pictures())),
+        Some(FileType::Vorbis) => Ok(pick_ogg_pic(VorbisFile::read_from(&mut f, opts)?.vorbis_comments().pictures())),
+        Some(FileType::Opus) => Ok(pick_ogg_pic(OpusFile::read_from(&mut f, opts)?.vorbis_comments().pictures())),
         _ => {
             let tagged = Probe::open(path)?.read()?;
             let pic = tagged.primary_tag().and_then(|t| t.pictures().iter().find(|p| p.pic_type() == PictureType::CoverFront).or_else(|| t.pictures().first()));
@@ -196,29 +188,34 @@ fn write_cover_to_file(path: &Path, pic: Option<Picture>, before: (u64, SystemTi
         Some(FileType::Flac) => {
             let mut flac = FlacFile::read_from(&mut f, opts)?;
             flac.remove_pictures();
+            if let Some(vc) = flac.vorbis_comments_mut() {
+                vc.remove_pictures();
+            }
+            let empty_vc = pic.is_none() && flac.vorbis_comments().is_none();
             if let Some(p) = pic {
                 let _ = flac.insert_picture(p, None);
             }
-            write_tag_atomically(path, before, |tmp| Ok(flac.save_to_path(tmp, WriteOptions::default())?))
+            write_tag_atomically(path, before, |tmp| {
+                let res = if empty_vc {
+                    VorbisComments::default().save_to_path(tmp, WriteOptions::default())
+                } else {
+                    flac.save_to_path(tmp, WriteOptions::default())
+                };
+                Ok(res?)
+            })
         }
-        Some(FileType::Vorbis) => {
-            let mut v = VorbisFile::read_from(&mut f, opts)?;
-            v.vorbis_comments_mut().remove_pictures();
-            if let Some(p) = pic {
-                let _ = v.vorbis_comments_mut().insert_picture(p, None);
-            }
-            write_tag_atomically(path, before, |tmp| Ok(v.vorbis_comments().save_to_path(tmp, WriteOptions::default())?))
-        }
-        Some(FileType::Opus) => {
-            let mut o = OpusFile::read_from(&mut f, opts)?;
-            o.vorbis_comments_mut().remove_pictures();
-            if let Some(p) = pic {
-                let _ = o.vorbis_comments_mut().insert_picture(p, None);
-            }
-            write_tag_atomically(path, before, |tmp| Ok(o.vorbis_comments().save_to_path(tmp, WriteOptions::default())?))
-        }
+        Some(FileType::Vorbis) => save_ogg_pic(VorbisFile::read_from(&mut f, opts)?.vorbis_comments_mut(), path, pic, before),
+        Some(FileType::Opus) => save_ogg_pic(OpusFile::read_from(&mut f, opts)?.vorbis_comments_mut(), path, pic, before),
         _ => save_generic_pic(path, pic, before),
     }
+}
+
+fn save_ogg_pic(vc: &mut VorbisComments, path: &Path, pic: Option<Picture>, before: (u64, SystemTime)) -> Result<()> {
+    vc.remove_pictures();
+    if let Some(p) = pic {
+        let _ = vc.insert_picture(p, None);
+    }
+    write_tag_atomically(path, before, |tmp| Ok(vc.save_to_path(tmp, WriteOptions::default())?))
 }
 
 fn save_id3_pic(tag: Option<&mut Id3v2Tag>, path: &Path, pic: Option<Picture>, before: (u64, SystemTime)) -> Result<bool> {

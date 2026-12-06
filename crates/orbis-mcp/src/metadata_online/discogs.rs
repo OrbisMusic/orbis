@@ -122,12 +122,7 @@ fn join_discogs_artists(arr: Option<&Vec<Value>>) -> String {
 
 fn pick_discogs_image(arr: Option<&Vec<Value>>) -> Option<String> {
     let items = arr?;
-    items
-        .iter()
-        .find(|i| str_at(i, "/type") == Some("primary"))
-        .or_else(|| items.first())
-        .and_then(|i| str_at(i, "/uri"))
-        .map(str::to_string)
+    items.iter().find(|i| str_at(i, "/type") == Some("primary")).or_else(|| items.first()).and_then(|i| str_at(i, "/uri")).map(str::to_string)
 }
 
 fn parse_discogs_credits(arr: Option<&Vec<Value>>) -> Vec<MetadataCredit> {

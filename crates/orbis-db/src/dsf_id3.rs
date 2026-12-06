@@ -62,7 +62,7 @@ fn parse_id3v2_bytes(raw: &[u8]) -> Result<Option<Id3v2Tag>> {
         return Ok(None);
     }
     let id3_len = u32::try_from(raw.len()).map_err(|_| Error::InvalidDsf)?;
-    let pad = usize::from(raw.len() % 2 != 0);
+    let pad = usize::from(!raw.len().is_multiple_of(2));
     let riff_size = 4_u32.checked_add(8).and_then(|n| n.checked_add(id3_len)).and_then(|n| n.checked_add(pad as u32)).ok_or(Error::InvalidDsf)?;
     let mut wav = Vec::with_capacity(20 + raw.len() + pad);
     wav.extend_from_slice(b"RIFF");

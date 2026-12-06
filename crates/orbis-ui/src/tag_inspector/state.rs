@@ -1,5 +1,5 @@
-pub use super::phase2_state::{ActiveJobScope, ArtworkState, ExtendedState, FieldBufState, InspectorFocus, InspectorTab, OnlineSourceFilter, OnlineState};
 use super::phase2_state::promote_buf;
+pub use super::phase2_state::{ActiveJobScope, ArtworkState, ExtendedState, FieldBufState, InspectorFocus, InspectorTab, OnlineSourceFilter, OnlineState};
 pub use super::selection::SelectionState;
 pub use super::tools_state::ToolsState;
 use orbis_types::{AggregatedValue, TagFieldId, TagFormPatch, TagInspectionSummary, TagPlanPreviewResult, TagTarget, TagUndoSummary, Track};
@@ -52,9 +52,8 @@ impl TagInspectorState {
             return;
         }
         let now = Instant::now();
-        self.anim_from = self
-            .anim_started_at
-            .map_or(if self.open { 1.0 } else { 0.0 }, |at| crate::output_picker::reveal_eval(self.open, self.anim_from, at, now).0);
+        self.anim_from =
+            self.anim_started_at.map_or(if self.open { 1.0 } else { 0.0 }, |at| crate::output_picker::reveal_eval(self.open, self.anim_from, at, now).0);
         self.open = open;
         self.anim_started_at = Some(now);
     }

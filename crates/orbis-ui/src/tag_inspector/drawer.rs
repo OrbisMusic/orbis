@@ -10,7 +10,9 @@ use crate::region_views::Dirty;
 use crate::render_counters::LayerKind;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
-use gpui::{AnyElement, Context, FontWeight, InteractiveElement, IntoElement, MouseButton, ParentElement, Rgba, StatefulInteractiveElement, Styled, div, point, px};
+use gpui::{
+    AnyElement, Context, FontWeight, InteractiveElement, IntoElement, MouseButton, ParentElement, Rgba, StatefulInteractiveElement, Styled, div, point, px,
+};
 
 const DRAWER_COMPACT_W: f32 = 396.0;
 const DRAWER_EXPANDED_W: f32 = 640.0;
@@ -71,7 +73,16 @@ pub fn render_tag_inspector_drawer(app: &OrbisApp, p: Palette, cx: &mut Context<
     let body = if st.loading {
         div().flex_1().flex().items_center().justify_center().text_size(p.text(12.5)).text_color(p.muted).child(t(loc, "tags.loading")).into_any_element()
     } else if st.target.is_none() {
-        div().flex_1().px(p.px(20.0)).flex().items_center().justify_center().text_size(p.text(12.8)).text_color(p.muted).child(t(loc, "tags.empty_selection")).into_any_element()
+        div()
+            .flex_1()
+            .px(p.px(20.0))
+            .flex()
+            .items_center()
+            .justify_center()
+            .text_size(p.text(12.8))
+            .text_color(p.muted)
+            .child(t(loc, "tags.empty_selection"))
+            .into_any_element()
     } else {
         let tab_body = match st.tab {
             InspectorTab::Tags => render_tags_tab(app, p, cx),

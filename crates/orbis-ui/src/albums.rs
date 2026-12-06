@@ -181,7 +181,7 @@ pub fn render_albums_page(app: &OrbisApp, p: Palette, cx: &mut Context<'_, Orbis
             let mut row_cards: Vec<AnyElement> = (start..end)
                 .enumerate()
                 .map(|(col_idx, i)| match src.row(i as u64) {
-                    Some(lead) => render_grid_card((row_idx, col_idx), i, card_h, lead, live_key.as_deref(), app, p, cx),
+                    Some(lead) => render_grid_card(((row_idx, col_idx), i), card_h, lead, live_key.as_deref(), app, p, cx),
                     None => div().flex_1().min_w(p.px(0.0)).into_any_element(), // not read yet: an empty slot
                 })
                 .collect();

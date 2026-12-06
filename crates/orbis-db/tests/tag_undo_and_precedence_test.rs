@@ -100,6 +100,7 @@ fn undo_stack_caps_at_twenty_transactions() {
             track_id: "t1".into(),
             audio_path: dir.join("a.flac"),
             prev_fields: vec![(TagFieldId::Title, Some(format!("T{i}")))],
+            prev_extended: Vec::new(),
             post_stamp: None,
         };
         let payload = TagUndoPayload { ops: vec![op], renames: Renames::default() };

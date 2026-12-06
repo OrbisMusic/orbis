@@ -1,3 +1,5 @@
+#![allow(clippy::unwrap_used)]
+
 use orbis_library::tag_fields::FileTagSnapshot;
 use orbis_library::{apply_actions_to_snapshot, compute_autonumber_patch, eval_format_string, extract_filename_to_tag, fix_cp1258_mojibake};
 use orbis_types::{AutoNumberPlan, CaseMode, FieldEdit, TagAction, TagFieldId, Track};
@@ -37,7 +39,11 @@ fn eval_format_string_supports_optional_vars_and_functions() {
 
 #[test]
 fn filename_to_tag_extracts_nested_and_flat_patterns() {
-    let p = extract_filename_to_tag(std::path::Path::new("/Music/Bill Evans/Waltz for Debby/02 - My Foolish Heart.flac"), "%albumartist%/%album%/%track% - %title%").unwrap();
+    let p = extract_filename_to_tag(
+        std::path::Path::new("/Music/Bill Evans/Waltz for Debby/02 - My Foolish Heart.flac"),
+        "%albumartist%/%album%/%track% - %title%",
+    )
+    .unwrap();
     assert_eq!(p.fields.get(&TagFieldId::AlbumArtist), Some(&FieldEdit::Set("Bill Evans".into())));
     assert_eq!(p.fields.get(&TagFieldId::Album), Some(&FieldEdit::Set("Waltz for Debby".into())));
     assert_eq!(p.fields.get(&TagFieldId::TrackNumber), Some(&FieldEdit::Set("02".into())));
@@ -90,7 +96,12 @@ fn cp1258_repairs_combining_and_preserves_clean_unicode() {
 #[test]
 fn autonumber_formats_padded_track_and_total() {
     let snap = FileTagSnapshot::default();
-    let patch = compute_autonumber_patch(&snap, 3, Some(12), &AutoNumberPlan { start_track: 1, pad_width: 2, reset_per_disc: true, write_total: true, target_disc: Some(2) });
+    let patch = compute_autonumber_patch(
+        &snap,
+        3,
+        Some(12),
+        &AutoNumberPlan { start_track: 1, pad_width: 2, reset_per_disc: true, write_total: true, target_disc: Some(2) },
+    );
     assert_eq!(patch.fields.get(&TagFieldId::TrackNumber), Some(&FieldEdit::Set("03".into())));
     assert_eq!(patch.fields.get(&TagFieldId::TrackTotal), Some(&FieldEdit::Set("12".into())));
     assert_eq!(patch.fields.get(&TagFieldId::DiscNumber), Some(&FieldEdit::Set("2".into())));

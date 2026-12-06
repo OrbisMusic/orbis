@@ -7,7 +7,8 @@ use crate::render_counters::LayerKind;
 use crate::state::OrbisApp;
 use gpui::Context;
 use orbis_mcp::metadata_online::{
-    OnlineRelease, ReleaseCandidate, discogs_candidates, discogs_release_by_id, download_image_bytes, itunes_release_by_id, mb_release_by_id, release_candidates,
+    OnlineRelease, ReleaseCandidate, discogs_candidates, discogs_release_by_id, download_image_bytes, itunes_release_by_id, mb_release_by_id,
+    release_candidates,
 };
 use orbis_types::{CoverEdit, TagFieldId};
 
@@ -33,7 +34,7 @@ impl OrbisApp {
                     a
                 }
             };
-            let _ = tx.send_blocking(list);
+            let _ = tx.send(list).await;
         });
         cx.spawn(async move |this, cx| {
             if let Ok(list) = rx.recv().await {
@@ -66,7 +67,7 @@ impl OrbisApp {
                 "Discogs" => discogs_release_by_id(&cand.id, tok.as_deref()).await,
                 _ => None,
             };
-            let _ = tx.send_blocking(rel);
+            let _ = tx.send(rel).await;
         });
         cx.spawn(async move |this, cx| {
             if let Ok(rel) = rx.recv().await {
@@ -131,7 +132,7 @@ impl OrbisApp {
         };
         let (tx, rx) = async_channel::bounded(1);
         self.remote_bridge.spawn_bg(async move {
-            let _ = tx.send_blocking(download_image_bytes(&url).await);
+            let _ = tx.send(download_image_bytes(&url).await).await;
         });
         cx.spawn(async move |this, cx| {
             let Ok(Some((bytes, mime))) = rx.recv().await else { return };

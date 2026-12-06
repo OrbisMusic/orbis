@@ -1,4 +1,4 @@
-use super::context::{alpha_context, jump_to_slot};
+use super::context::{AlphaJump, alpha_context, jump_to_slot};
 use super::dock_weight;
 use crate::library_view::after_render;
 use crate::region_views::Dirty;
@@ -38,7 +38,7 @@ pub(crate) fn render_alpha_bar(app: &OrbisApp, scroll: &ScrollHandle, p: Palette
             if scrolled || top_moved {
                 let entity = entity.clone();
                 window.on_next_frame(move |_, cx| {
-                    let _ = entity.update(cx, |app, cx| {
+                    entity.update(cx, |app, cx| {
                         if scrolled {
                             app.bump_alpha_bar(cx);
                         } else {
@@ -63,11 +63,7 @@ pub(crate) fn render_alpha_bar(app: &OrbisApp, scroll: &ScrollHandle, p: Palette
     let zoom = app.alpha_bar.hover_zoom;
     let focus = app.alpha_bar.anim_focus.or(app.alpha_bar.hover_pos);
     let bar_bounds = app.alpha_bar.bar_bounds.clone();
-    let offsets = ctx.offsets;
-    let asc = ctx.asc;
-    let cols = ctx.cols;
-    let row_h = ctx.row_h;
-    let grid_top = ctx.grid_top;
+    let jump = AlphaJump { asc: ctx.asc, offsets: ctx.offsets, scroll_key, cols: ctx.cols, row_h: ctx.row_h, grid_top: ctx.grid_top };
     let scroll_move = scroll.clone();
     let scroll_click = scroll.clone();
 
@@ -101,7 +97,7 @@ pub(crate) fn render_alpha_bar(app: &OrbisApp, scroll: &ScrollHandle, p: Palette
             this.alpha_bar.hover_pos = Some(pos);
             if ev.pressed_button == Some(MouseButton::Left) {
                 let slot = (pos.round() as usize).min(26);
-                jump_to_slot(this, slot, asc, &offsets, scroll_key, cols, row_h, grid_top, &scroll_move, cx);
+                jump_to_slot(this, slot, &jump, &scroll_move, cx);
             } else {
                 this.invalidate(Dirty::stage_page(), cx);
             }
@@ -109,10 +105,10 @@ pub(crate) fn render_alpha_bar(app: &OrbisApp, scroll: &ScrollHandle, p: Palette
         .child(canvas(move |b, _, _| bar_bounds.set((f32::from(b.origin.y), f32::from(b.size.height))), |_, _, _, _| {}).absolute().size_full());
 
     for slot in 0..27 {
-        let i = bucket_at_slot(slot, asc);
+        let i = bucket_at_slot(slot, jump.asc);
         let ch = ALPHA_BUCKETS[i];
         let w = if zoom > 0.01 { focus.map_or(0.0, |f| dock_weight(slot as f32 - f)) * zoom } else { 0.0 };
-        let populated = offsets[i].is_some();
+        let populated = jump.offsets[i].is_some();
         let is_active = ctx.active_bucket == Some(i);
         let size = p.text(10.0 + w * 8.0);
         let weight = if w > 0.55 || is_active {
@@ -153,7 +149,7 @@ pub(crate) fn render_alpha_bar(app: &OrbisApp, scroll: &ScrollHandle, p: Palette
                 el.cursor_pointer().on_mouse_down(
                     MouseButton::Left,
                     cx.listener(move |this, _, _, cx| {
-                        jump_to_slot(this, slot, asc, &offsets, scroll_key, cols, row_h, grid_top, &scroll_btn, cx);
+                        jump_to_slot(this, slot, &jump, &scroll_btn, cx);
                     }),
                 )
             })

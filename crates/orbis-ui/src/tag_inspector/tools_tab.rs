@@ -68,28 +68,26 @@ fn render_filename_to_tag(app: &OrbisApp, p: Palette, cx: &mut Context<'_, Orbis
         .gap(p.px(10.0))
         .child(div().text_size(p.text(11.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.subtle).child(t(loc, "tags.tool_pattern_lbl")))
         .child(text_box("tool-pat", &st.tools.pattern, "%track% - %title%", active, InspectorFocus::ToolPattern, p, cx))
-        .child(
-            div().flex().flex_wrap().gap(p.px(5.0)).children(FN_PRESETS.iter().enumerate().map(|(i, pat)| {
-                let pat_s = (*pat).to_string();
-                div()
-                    .id(("fn-pre", i))
-                    .px(p.px(8.0))
-                    .py(p.px(4.0))
-                    .rounded(p.r(999.0))
-                    .bg(p.canvas)
-                    .border(p.bw())
-                    .border_color(if st.tools.pattern == *pat { p.accent } else { p.edge })
-                    .cursor_pointer()
-                    .text_size(p.text(10.8))
-                    .text_color(p.subtle)
-                    .child(*pat)
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.engine_ui.tag_inspector.tools.pattern = pat_s.clone();
-                        this.engine_ui.tag_inspector.preview = None;
-                        this.invalidate(Dirty::Layer(LayerKind::Drawers), cx);
-                    }))
-            })),
-        )
+        .child(div().flex().flex_wrap().gap(p.px(5.0)).children(FN_PRESETS.iter().enumerate().map(|(i, pat)| {
+            let pat_s = (*pat).to_string();
+            div()
+                .id(("fn-pre", i))
+                .px(p.px(8.0))
+                .py(p.px(4.0))
+                .rounded(p.r(999.0))
+                .bg(p.canvas)
+                .border(p.bw())
+                .border_color(if st.tools.pattern == *pat { p.accent } else { p.edge })
+                .cursor_pointer()
+                .text_size(p.text(10.8))
+                .text_color(p.subtle)
+                .child(*pat)
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.engine_ui.tag_inspector.tools.pattern = pat_s.clone();
+                    this.engine_ui.tag_inspector.preview = None;
+                    this.invalidate(Dirty::Layer(LayerKind::Drawers), cx);
+                }))
+        })))
         .when(!samples.is_empty(), |el| {
             el.child(
                 div()
@@ -148,7 +146,15 @@ fn render_auto_number(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>
         .into_any_element()
 }
 
-pub(super) fn text_box(id: &'static str, val: &str, hint: &'static str, active: bool, focus: InspectorFocus, p: Palette, cx: &mut Context<'_, OrbisApp>) -> gpui::Stateful<gpui::Div> {
+pub(super) fn text_box(
+    id: &'static str,
+    val: &str,
+    hint: &'static str,
+    active: bool,
+    focus: InspectorFocus,
+    p: Palette,
+    cx: &mut Context<'_, OrbisApp>,
+) -> gpui::Stateful<gpui::Div> {
     div()
         .id(id)
         .min_h(p.px(30.0))

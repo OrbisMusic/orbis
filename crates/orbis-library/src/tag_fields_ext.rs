@@ -50,18 +50,8 @@ const CORE_VORBIS_KEYS: &[&str] = &[
     "BARCODE",
 ];
 
-const CORE_USER_KEYS: &[&str] = &[
-    "CATALOGNUMBER",
-    "PRODUCER",
-    "ENGINEER",
-    "MASTERING",
-    "MASTERING ENGINEER",
-    "SOLOIST",
-    "ORCHESTRA",
-    "ENSEMBLE",
-    "WORK",
-    "BARCODE",
-];
+const CORE_USER_KEYS: &[&str] =
+    &["CATALOGNUMBER", "PRODUCER", "ENGINEER", "MASTERING", "MASTERING ENGINEER", "SOLOIST", "ORCHESTRA", "ENSEMBLE", "WORK", "BARCODE"];
 
 #[derive(Debug, Clone, Default)]
 pub struct ExtendedWriteOutcome {

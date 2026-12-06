@@ -57,7 +57,8 @@ pub(super) fn render_online_tab(app: &OrbisApp, p: Palette, cx: &mut Context<'_,
         .iter()
         .enumerate()
         .map(|(i, c)| {
-            let meta = [c.year.map(|y| y.to_string()), c.label.clone(), c.format.clone(), c.country.clone()].into_iter().flatten().collect::<Vec<_>>().join(" · ");
+            let meta =
+                [c.year.map(|y| y.to_string()), c.label.clone(), c.format.clone(), c.country.clone()].into_iter().flatten().collect::<Vec<_>>().join(" · ");
             let cand_clone = c.clone();
             div()
                 .id(("tag-onl-c", i))
@@ -77,7 +78,16 @@ pub(super) fn render_online_tab(app: &OrbisApp, p: Palette, cx: &mut Context<'_,
                         .items_center()
                         .justify_between()
                         .gap(p.px(6.0))
-                        .child(div().flex_1().min_w(p.px(0.0)).truncate().text_size(p.text(12.2)).font_weight(FontWeight::MEDIUM).text_color(p.ink).child(c.title.clone()))
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w(p.px(0.0))
+                                .truncate()
+                                .text_size(p.text(12.2))
+                                .font_weight(FontWeight::MEDIUM)
+                                .text_color(p.ink)
+                                .child(c.title.clone()),
+                        )
                         .child(div().text_size(p.text(10.2)).font_weight(FontWeight::SEMIBOLD).text_color(p.accent).child(c.source)),
                 )
                 .child(div().text_size(p.text(11.2)).text_color(p.muted).truncate().child(format!("{} · {meta}", c.artist)))

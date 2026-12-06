@@ -175,7 +175,7 @@ fn play_track_enqueue_next_inserts_after_slot() {
 #[test]
 fn orbit_enqueue_next_splices_after_slot() {
     let dir = fresh_dir("orbit");
-    let core = OrbisCore::start(&dir, open_db(&dir), playable(&dir, &["t1", "t2", "t3", "t4"])).unwrap();
+    let core = OrbisCore::start(&dir, open_db(&dir), all_playable(&dir, &["t1", "t2", "t3", "t4"])).unwrap();
     set_queue(&core, &["t1", "t2"], 0);
     let orbit = |policy| snap(&core, OrbisCommand::StartOrbitRadio { seed_track_id: String::new(), limit: 0, policy });
     // Nothing is analysed, so the picks are the seed's genre in library order.

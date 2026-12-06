@@ -85,29 +85,28 @@ pub(super) fn alpha_context(app: &OrbisApp, scroll: &ScrollHandle, p: Palette) -
     Some(AlphaContext { target, asc, scroll_key, cols, row_h, grid_top, grid_window, active_bucket, offsets })
 }
 
-pub(super) fn jump_to_slot(
-    app: &mut OrbisApp,
-    slot: usize,
-    asc: bool,
-    offsets: &[Option<u64>; 27],
-    scroll_key: u64,
-    cols: usize,
-    row_h: f32,
-    grid_top: f32,
-    scroll: &ScrollHandle,
-    cx: &mut Context<'_, OrbisApp>,
-) {
-    let Some(target_b) = nearest_populated_slot(slot, asc, offsets) else { return };
-    let Some(item_idx) = offsets[target_b] else { return };
+#[derive(Clone, Copy)]
+pub(super) struct AlphaJump {
+    pub(super) asc: bool,
+    pub(super) offsets: [Option<u64>; 27],
+    pub(super) scroll_key: u64,
+    pub(super) cols: usize,
+    pub(super) row_h: f32,
+    pub(super) grid_top: f32,
+}
+
+pub(super) fn jump_to_slot(app: &mut OrbisApp, slot: usize, jump: &AlphaJump, scroll: &ScrollHandle, cx: &mut Context<'_, OrbisApp>) {
+    let Some(target_b) = nearest_populated_slot(slot, jump.asc, &jump.offsets) else { return };
+    let Some(item_idx) = jump.offsets[target_b] else { return };
     let scroll_top = f32::from(scroll.bounds().origin.y);
     let scroll_y = f32::from(scroll.offset().y);
-    let header_h = (grid_top - scroll_top - scroll_y).max(0.0);
+    let header_h = (jump.grid_top - scroll_top - scroll_y).max(0.0);
     let max_off = f32::from(scroll.max_offset().height);
-    let target_y = jump_scroll_y(item_idx, cols, row_h, header_h, max_off);
+    let target_y = jump_scroll_y(item_idx, jump.cols, jump.row_h, header_h, max_off);
     scroll.set_offset(point(px(0.0), px(target_y)));
-    app.alpha_bar.scroll_track.set(Some((scroll_key, target_y)));
-    app.alpha_bar.pin_bucket(scroll_key, target_y, target_b);
-    app.alpha_bar.trigger_flash(scroll_key, item_idx);
+    app.alpha_bar.scroll_track.set(Some((jump.scroll_key, target_y)));
+    app.alpha_bar.pin_bucket(jump.scroll_key, target_y, target_b);
+    app.alpha_bar.trigger_flash(jump.scroll_key, item_idx);
     app.bump_alpha_bar(cx);
 }
 

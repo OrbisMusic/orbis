@@ -1,6 +1,8 @@
 use crate::assets::icon_svg;
 use crate::cover::render_track_cover;
 use crate::i18n::t;
+use crate::popover_menu::{detail_menu, menu_item};
+use crate::region_views::Dirty;
 use crate::state::{ModalKind, OrbisApp};
 use crate::theme::Palette;
 use crate::tooltip::IconTip;
@@ -23,6 +25,7 @@ pub(super) fn render_track_detail_header(
     let stacked = app.layout.album_detail_stacked();
     let cover_sz = if stacked { 132.0 } else { 176.0 };
     let has_album = tr.has_album();
+    let play_lbl = t(loc, if is_tr_playing { "hero.pause" } else { "hero.play" });
     let (tid_play, tid_like, tid_later, tid_tags, tid_opt, tid_menu_tags) =
         (tr.id.clone(), tr.id.clone(), tr.id.clone(), tr.id.clone(), tr.id.clone(), tr.id.clone());
     let alb_key = tr.cluster_key();
@@ -45,7 +48,7 @@ pub(super) fn render_track_detail_header(
             .child(div().text_size(p.text(12.6)).font_weight(FontWeight::MEDIUM).text_color(p.ink).child(lbl))
             .on_click(cx.listener(move |this, _, _, cx| {
                 act(this, &tid);
-                this.invalidate_each([crate::region_views::Dirty::Queue, crate::region_views::Dirty::Nav, crate::region_views::Dirty::Toast], cx);
+                this.invalidate_each([Dirty::Queue, Dirty::Nav, Dirty::Toast], cx);
             }))
     };
 
@@ -116,7 +119,7 @@ pub(super) fn render_track_detail_header(
                                 cx.listener(move |this, _, _, cx| {
                                     this.open_albums();
                                     this.selected_album = Some(alb_key.clone());
-                                    this.invalidate(crate::region_views::Dirty::Nav, cx);
+                                    this.invalidate(Dirty::Nav, cx);
                                 }),
                             ),
                         )
@@ -143,61 +146,41 @@ pub(super) fn render_track_detail_header(
                                 .cursor_pointer()
                                 .hover(|s| s.opacity(0.9))
                                 .child(icon_svg(if is_tr_playing { "pause-fill" } else { "play-fill" }, 13.0 * p.m.zoom, p.primary_ink))
-                                .child(div().text_size(p.text(12.8)).font_weight(FontWeight::SEMIBOLD).child(if is_tr_playing {
-                                    t(loc, "hero.pause")
-                                } else {
-                                    t(loc, "hero.play")
-                                }))
+                                .child(div().text_size(p.text(12.8)).font_weight(FontWeight::SEMIBOLD).child(play_lbl))
                                 .on_click(cx.listener(move |this, _, _, cx| {
                                     this.play_track_in_album(&tid_play);
-                                    this.invalidate(crate::region_views::Dirty::Queue, cx);
+                                    this.invalidate(Dirty::Queue, cx);
                                 })),
                         )
                         .child(action_pill("trd-next", "list-music", t(loc, "track.add_next"), OrbisApp::play_track_next, cx))
                         .child(action_pill("trd-queue", "plus", t(loc, "nav.queue"), OrbisApp::enqueue, cx))
                         .child(action_pill("trd-radio", "radio", t(loc, "track.start_radio"), OrbisApp::start_orbit_radio_from, cx))
-                        .child(
-                            div()
-                                .id("trd-like")
-                                .icon_tip(t(loc, if liked { "modal.remove_favorite" } else { "modal.add_favorite" }), p)
-                                .size(p.px(36.0))
-                                .rounded(p.r(999.0))
-                                .border(p.bw())
-                                .bg(if liked { p.active_glass } else { rgba(0x00000000) })
-                                .border_color(if liked { p.accent } else { p.edge })
-                                .flex()
-                                .items_center()
-                                .justify_center()
-                                .cursor_pointer()
-                                .hover(|s| s.bg(p.active_glass).border_color(p.accent))
-                                .child(icon_svg(if liked { "heart-fill" } else { "heart" }, 15.0 * p.m.zoom, if liked { p.accent } else { p.subtle }))
-                                .on_click(cx.listener(move |this, _, _, cx| {
-                                    this.toggle_like(&tid_like);
-                                    this.invalidate_each([crate::region_views::Dirty::Track, crate::region_views::Dirty::Library], cx);
-                                })),
-                        )
-                        .child(
-                            div()
-                                .id("trd-later")
-                                .icon_tip(t(loc, if in_later { "later.remove_track" } else { "later.add_track" }), p)
-                                .size(p.px(36.0))
-                                .rounded(p.r(999.0))
-                                .border(p.bw())
-                                .bg(if in_later { p.active_glass } else { rgba(0x00000000) })
-                                .border_color(if in_later { p.accent } else { p.edge })
-                                .flex()
-                                .items_center()
-                                .justify_center()
-                                .cursor_pointer()
-                                .hover(|s| s.bg(p.active_glass).border_color(p.accent))
-                                .child(icon_svg("clock-check", 15.0 * p.m.zoom, if in_later { p.accent } else { p.subtle }))
-                                .on_click(cx.listener(move |this, _, _, cx| {
-                                    this.toggle_listen_later_track(&tid_later);
-                                    this.invalidate(crate::region_views::Dirty::Library, cx);
-                                })),
-                        )
-                        .child(round_btn("trd-tags", t(loc, "tags.edit_tags"), "tag", false, tid_tags, p, cx))
-                        .child(crate::popover_menu::detail_menu(
+                        .child(round_btn(
+                            "trd-like",
+                            t(loc, if liked { "modal.remove_favorite" } else { "modal.add_favorite" }),
+                            if liked { "heart-fill" } else { "heart" },
+                            liked,
+                            p,
+                            move |this, cx| {
+                                this.toggle_like(&tid_like);
+                                this.invalidate_each([Dirty::Track, Dirty::Library], cx);
+                            },
+                            cx,
+                        ))
+                        .child(round_btn(
+                            "trd-later",
+                            t(loc, if in_later { "later.remove_track" } else { "later.add_track" }),
+                            "clock-check",
+                            in_later,
+                            p,
+                            move |this, cx| {
+                                this.toggle_listen_later_track(&tid_later);
+                                this.invalidate(Dirty::Library, cx);
+                            },
+                            cx,
+                        ))
+                        .child(round_btn("trd-tags", t(loc, "tags.edit_tags"), "tag", false, p, move |a, cx| a.open_tag_inspector_for_track(&tid_tags, cx), cx))
+                        .child(detail_menu(
                             app,
                             "trd-opt",
                             36.0,
@@ -206,14 +189,30 @@ pub(super) fn render_track_detail_header(
                             t(loc, "library.remove_track").into(),
                             vec![tr.id.clone()].into(),
                             vec![
-                                crate::popover_menu::menu_item("trd-opt-tags", "tag", t(loc, "tags.edit_tags"), false, p, move |a, cx| {
-                                    a.detail_menu = None;
-                                    a.open_tag_inspector_for_track(&tid_menu_tags, cx);
-                                }, cx),
-                                crate::popover_menu::menu_item("trd-opt-all", "ellipsis", t(loc, "tip.more"), false, p, move |a, _| {
-                                    a.detail_menu = None;
-                                    a.modal = Some(ModalKind::TrackOptions(tid_opt.clone()));
-                                }, cx),
+                                menu_item(
+                                    "trd-opt-tags",
+                                    "tag",
+                                    t(loc, "tags.edit_tags"),
+                                    false,
+                                    p,
+                                    move |a, cx| {
+                                        a.detail_menu = None;
+                                        a.open_tag_inspector_for_track(&tid_menu_tags, cx);
+                                    },
+                                    cx,
+                                ),
+                                menu_item(
+                                    "trd-opt-all",
+                                    "ellipsis",
+                                    t(loc, "tip.more"),
+                                    false,
+                                    p,
+                                    move |a, _| {
+                                        a.detail_menu = None;
+                                        a.modal = Some(ModalKind::TrackOptions(tid_opt.clone()));
+                                    },
+                                    cx,
+                                ),
                             ],
                             p,
                             cx,
@@ -224,19 +223,28 @@ pub(super) fn render_track_detail_header(
         .into_any_element()
 }
 
-fn round_btn(id: &'static str, tip: &'static str, ico: &'static str, on: bool, tid: String, p: Palette, cx: &mut Context<'_, OrbisApp>) -> gpui::Stateful<gpui::Div> {
+fn round_btn(
+    id: &'static str,
+    tip: &'static str,
+    ico: &'static str,
+    on: bool,
+    p: Palette,
+    on_click: impl Fn(&mut OrbisApp, &mut Context<'_, OrbisApp>) + 'static,
+    cx: &mut Context<'_, OrbisApp>,
+) -> gpui::Stateful<gpui::Div> {
     div()
         .id(id)
         .icon_tip(tip, p)
         .size(p.px(36.0))
         .rounded(p.r(999.0))
         .border(p.bw())
+        .bg(if on { p.active_glass } else { rgba(0x00000000) })
         .border_color(if on { p.accent } else { p.edge })
         .flex()
         .items_center()
         .justify_center()
         .cursor_pointer()
         .hover(|s| s.bg(p.active_glass).border_color(p.accent))
-        .child(icon_svg(ico, 15.0 * p.m.zoom, p.subtle))
-        .on_click(cx.listener(move |this, _, _, cx| this.open_tag_inspector_for_track(&tid, cx)))
+        .child(icon_svg(ico, 15.0 * p.m.zoom, if on { p.accent } else { p.subtle }))
+        .on_click(cx.listener(move |this, _, _, cx| on_click(this, cx)))
 }

@@ -53,10 +53,8 @@ impl OrbisApp {
                 self.visualizer.open = false;
             } else if self.spectro_drawer.open {
                 self.close_spectrogram();
-            } else if self.engine_ui.tag_inspector.open {
-                if self.engine_ui.tag_inspector.focus.take().is_none() {
-                    self.close_tag_inspector();
-                }
+            } else if self.engine_ui.tag_inspector.open && self.engine_ui.tag_inspector.focus.take().is_none() {
+                self.close_tag_inspector();
             }
             self.close_avatar_menu();
             self.ai_ui.model_menu.close();

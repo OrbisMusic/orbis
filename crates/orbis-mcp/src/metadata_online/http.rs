@@ -10,7 +10,16 @@ const MB_INTERVAL: Duration = Duration::from_millis(1_050);
 
 fn host_allowed(host: &str) -> bool {
     let h = host.to_ascii_lowercase();
-    let exact = ["itunes.apple.com", "musicbrainz.org", "coverartarchive.org", "archive.org", "www.wikidata.org", "api.acoustid.org", "api.discogs.com", "i.discogs.com"];
+    let exact = [
+        "itunes.apple.com",
+        "musicbrainz.org",
+        "coverartarchive.org",
+        "archive.org",
+        "www.wikidata.org",
+        "api.acoustid.org",
+        "api.discogs.com",
+        "i.discogs.com",
+    ];
     exact.contains(&h.as_str()) || [".mzstatic.com", ".archive.org", ".wikipedia.org", ".wikimedia.org"].iter().any(|s| h.ends_with(s))
 }
 

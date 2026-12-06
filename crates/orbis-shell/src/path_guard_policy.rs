@@ -34,7 +34,7 @@ pub(crate) fn normalize_macos_firmlink(cur: PathBuf) -> PathBuf {
     cur
 }
 
-fn strip_json_suffix<'a>(s: &'a str, case_insensitive: bool) -> Option<&'a str> {
+fn strip_json_suffix(s: &str, case_insensitive: bool) -> Option<&str> {
     if case_insensitive {
         let n = s.len();
         (n >= 5 && s.get(n - 5..).is_some_and(|ext| ext.eq_ignore_ascii_case(".json"))).then(|| &s[..n - 5])

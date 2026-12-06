@@ -58,7 +58,7 @@ fn tools_state_builds_plans_and_previews_filenames() {
     use orbis_types::{CaseMode, FileSample, TagAction, TagPlan};
 
     let mut tools = ToolsState::default();
-    let samples = vec![FileSample { track_id: "t1".into(), file_name: "05 - Blue in Green.flac".into(), format: "FLAC".into(), writable: true, readonly_reason: None }];
+    let samples = vec![FileSample { track_id: "t1".into(), filename: "05 - Blue in Green.flac".into(), parent_dir: String::new(), fields: BTreeMap::new() }];
     let prev = tools.preview_filename_samples(&samples);
     assert_eq!(prev, vec![("05 - Blue in Green.flac".into(), "track=05 · title=Blue in Green".into())]);
     assert!(matches!(tools.build_plan(), Some(TagPlan::FilenameToTag(_))));

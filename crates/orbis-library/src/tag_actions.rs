@@ -58,9 +58,7 @@ fn run_action(snap: &mut FileTagSnapshot, tr: &Track, action: &TagAction) {
             }
         }
         TagAction::SplitFieldBySeparator { field, separator } if !separator.is_empty() => {
-            edit_existing(snap, *field, |s| {
-                s.split(separator.as_str()).map(str::trim).filter(|p| !p.is_empty()).collect::<Vec<_>>().join("; ")
-            });
+            edit_existing(snap, *field, |s| s.split(separator.as_str()).map(str::trim).filter(|p| !p.is_empty()).collect::<Vec<_>>().join("; "));
         }
         TagAction::MergeDuplicateTags { fields, separator } => {
             let sep = if separator.is_empty() { "; " } else { separator.as_str() };

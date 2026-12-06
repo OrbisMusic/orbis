@@ -32,8 +32,7 @@ pub(super) fn render_albums_focus(app: &OrbisApp, p: Palette, cx: &mut Context<'
 
 /// One grid card from its album's lead track; Play plays the album from its first track.
 pub(super) fn render_grid_card(
-    pos: (usize, usize),
-    item_idx: usize,
+    pos_idx: ((usize, usize), usize),
     card_h: f32,
     lead: &Track,
     live_key: Option<&str>,
@@ -41,6 +40,7 @@ pub(super) fn render_grid_card(
     p: Palette,
     cx: &mut Context<'_, OrbisApp>,
 ) -> AnyElement {
+    let (pos, item_idx) = pos_idx;
     let key = lead.cluster_key();
     let card = AlbumCardData {
         key: key.clone(),

@@ -36,17 +36,12 @@ pub(super) fn render_quick_actions(app: &OrbisApp, p: Palette, cx: &mut Context<
                 .child(icon_svg(if on { "check-square" } else { "square" }, 13.0 * p.m.zoom, if on { p.accent } else { p.muted }))
                 .child(div().flex_1().min_w(p.px(0.0)).text_size(p.text(12.0)).text_color(p.ink).truncate().child(g.name.clone()))
                 .when(!g.builtin, |el| {
-                    el.child(
-                        div()
-                            .id(("tool-grp-del", i))
-                            .p(p.px(3.0))
-                            .cursor_pointer()
-                            .child(icon_svg("trash-2", 12.0 * p.m.zoom, p.muted))
-                            .on_click(cx.listener(move |this, _, _, cx| {
-                                cx.stop_propagation();
-                                this.delete_action_group(gid_del.clone(), cx);
-                            })),
-                    )
+                    el.child(div().id(("tool-grp-del", i)).p(p.px(3.0)).cursor_pointer().child(icon_svg("trash-2", 12.0 * p.m.zoom, p.muted)).on_click(
+                        cx.listener(move |this, _, _, cx| {
+                            cx.stop_propagation();
+                            this.delete_action_group(gid_del.clone(), cx);
+                        }),
+                    ))
                 })
                 .on_click(cx.listener(move |this, _, _, cx| {
                     let sel = &mut this.engine_ui.tag_inspector.tools.selected_group_ids;
@@ -72,8 +67,15 @@ pub(super) fn render_quick_actions(app: &OrbisApp, p: Palette, cx: &mut Context<
             this.engine_ui.tag_inspector.preview = None;
             this.invalidate(Dirty::Layer(LayerKind::Drawers), cx);
         })))
-        .child(div().flex().flex_wrap().gap(p.px(5.0)).children(
-            [(None, "Case: Off"), (Some(CaseMode::TitleCase), "Title Case"), (Some(CaseMode::SentenceCase), "Sentence"), (Some(CaseMode::Upper), "UPPER"), (Some(CaseMode::Lower), "lower")]
+        .child(
+            div().flex().flex_wrap().gap(p.px(5.0)).children(
+                [
+                    (None, "Case: Off"),
+                    (Some(CaseMode::TitleCase), "Title Case"),
+                    (Some(CaseMode::SentenceCase), "Sentence"),
+                    (Some(CaseMode::Upper), "UPPER"),
+                    (Some(CaseMode::Lower), "lower"),
+                ]
                 .into_iter()
                 .enumerate()
                 .map(|(i, (cm, lbl))| {
@@ -83,13 +85,30 @@ pub(super) fn render_quick_actions(app: &OrbisApp, p: Palette, cx: &mut Context<
                         this.invalidate(Dirty::Layer(LayerKind::Drawers), cx);
                     }))
                 }),
-        ))
+            ),
+        )
         .child(
             div()
                 .flex()
                 .gap(p.px(6.0))
-                .child(div().flex_1().child(text_box("tool-rep-from", &ts.replace_from, t(loc, "tags.tool_replace_from"), st.focus == Some(InspectorFocus::ToolReplaceFrom), InspectorFocus::ToolReplaceFrom, p, cx)))
-                .child(div().flex_1().child(text_box("tool-rep-to", &ts.replace_to, t(loc, "tags.tool_replace_to"), st.focus == Some(InspectorFocus::ToolReplaceTo), InspectorFocus::ToolReplaceTo, p, cx))),
+                .child(div().flex_1().child(text_box(
+                    "tool-rep-from",
+                    &ts.replace_from,
+                    t(loc, "tags.tool_replace_from"),
+                    st.focus == Some(InspectorFocus::ToolReplaceFrom),
+                    InspectorFocus::ToolReplaceFrom,
+                    p,
+                    cx,
+                )))
+                .child(div().flex_1().child(text_box(
+                    "tool-rep-to",
+                    &ts.replace_to,
+                    t(loc, "tags.tool_replace_to"),
+                    st.focus == Some(InspectorFocus::ToolReplaceTo),
+                    InspectorFocus::ToolReplaceTo,
+                    p,
+                    cx,
+                ))),
         )
         .child(
             div()
