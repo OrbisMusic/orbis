@@ -91,7 +91,12 @@ impl SymphoniaInner {
     /// Takes over `prev`'s resampler (its last input frames and phase), so this track continues the signal instead of
     /// starting from a zero ramp. Only before the first frame was produced.
     pub(crate) fn continue_from(&mut self, prev: &mut Self) -> bool {
-        if self.out_idx != 0 || !self.out_frames.is_empty() || self.resampler.is_passthrough() || prev.src_rate != self.src_rate || prev.out_rate != self.out_rate {
+        if self.out_idx != 0
+            || !self.out_frames.is_empty()
+            || self.resampler.is_passthrough()
+            || prev.src_rate != self.src_rate
+            || prev.out_rate != self.out_rate
+        {
             return false;
         }
         std::mem::swap(&mut self.resampler, &mut prev.resampler);

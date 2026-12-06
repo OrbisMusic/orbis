@@ -80,7 +80,15 @@ impl SearchIndex {
         // An empty index may be one recreated by a run that crashed before its first sync (the outbox it
         // needs may be pruned already): refill from the DB. A no-op when the DB has no rows either.
         let recreated = recreated || reader.searcher().num_docs() == 0;
-        Ok(Self { dir: dir.to_path_buf(), index, reader, fields, recreated: AtomicBool::new(recreated), syncing: std::sync::Mutex::new(()), catching_up: AtomicBool::new(false) })
+        Ok(Self {
+            dir: dir.to_path_buf(),
+            index,
+            reader,
+            fields,
+            recreated: AtomicBool::new(recreated),
+            syncing: std::sync::Mutex::new(()),
+            catching_up: AtomicBool::new(false),
+        })
     }
 
     pub fn synced_seq(&self) -> u64 {

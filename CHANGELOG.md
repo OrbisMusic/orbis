@@ -3,6 +3,16 @@
 All notable changes to Orbis Music are documented in this file.
 Update the top version heading here (`## [X.Y.Z] - YYYY-MM-DD`) to update the version across the app, CLI, macOS bundle, and update checker automatically.
 
+## [0.9.23] - 2026-12-06
+
+### Fixed
+- **Audio quality (`orbis-audio`, `orbis-audio-mac`, `orbis-decoder`, `orbis-dsp`)**: pause, resume, seek and track load fade over about 5 ms instead of cutting the signal (PCM only; DoP words are never scaled); a resampled gapless join continues the previous track's resampler, so the zero ramp-out and ramp-in no longer dip the signal; a new loudness gain now rebuilds the target gain at once (the gapless loudness fix of 0.9.22 had no effect); mono outputs get both channels mixed; a panic inside one audio command fails that load instead of killing the audio worker; the 5.1 to stereo fold is normalised so it cannot clip.
+- **Playback & queue (`orbis-control`)**: the gapless flag is cleared when a new track loads, so a stale swap cannot move the slot; queue edits during a preview no longer load, pause or preload over it; `ReplaceQueue` with ids the catalog lost starts the track that was asked for; switching output takes the new device's own EQ instead of saving the old one under it; a DAC replugged with the same UID but a new device id is reopened; turning shuffle off keeps the same copy of a track queued twice; `QueueIdsFrom` reads in chunks and reports a read error instead of returning an empty list.
+- **Analysis & library (`orbis-analysis`, `orbis-db`, `orbis-search`)**: true peak covers the whole file, so loudness normalisation cannot clip a loud finale after a quiet start; the DR score uses the TT-DR scale (a full-scale sine reads DR 0); an analysis of a file that changed meanwhile is dropped; removing tracks removes their trigram search rows; a profile edit on an artist with many tracks refreshes them in chunks; the queue's remaining time is cached per revision; a restore waits for a running search sync; an undone tag edit keeps the operations that failed to revert.
+
+### Changed
+- **Search (`orbis-search`, `orbis-control`)**: a recreated or far-behind search index is refilled by a background thread at launch and after a reindex, instead of 80,000 documents per core-thread sync.
+
 ## [0.9.22] - 2026-12-06
 
 ### Fixed

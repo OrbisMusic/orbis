@@ -72,6 +72,12 @@ impl OrbisApp {
     /// Applies a `StateChanged` snapshot and redraws only the views whose state it changed.
     pub(crate) fn apply_core_snapshot(&mut self, snap: CoreSnapshot, cx: &mut Context<'_, Self>) {
         let dirty = snapshot_dirty(&self.snap_view(), &snap);
+        // The core's gapless join moves to the next track with no `TrackEnded`: close the old listen (counting it) while the old track is still current.
+        let joined = self.history_view.active_track_id.as_deref().is_some_and(|id| snap.current_track.as_ref().is_some_and(|t| t.id != id));
+        if joined {
+            self.sync_active_history_progress(false);
+            self.reset_active_history_session();
+        }
         self.audio.apply_snapshot(&snap);
         if !snap.preview_active && matches!(self.search_view.preview, crate::search::PreviewStatus::Playing { .. }) {
             self.search_view.preview = crate::search::PreviewStatus::Idle;
@@ -86,6 +92,9 @@ impl OrbisApp {
         self.sync_radio_volume();
         // The core owns the queue; every snapshot carries what the UI shows of it.
         self.queue.apply(&snap);
+        if joined && snap.playing {
+            self.record_history_start();
+        }
         self.pages.cache.pin(snap.current_track.as_ref());
         self.session.dsp = snap.dsp;
         if !snap.active_deck.is_empty() && snap.active_deck != self.active_deck_id {
