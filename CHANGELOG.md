@@ -3,6 +3,11 @@
 All notable changes to Orbis Music are documented in this file.
 Update the top version heading here (`## [X.Y.Z] - YYYY-MM-DD`) to update the version across the app, CLI, macOS bundle, and update checker automatically.
 
+## [0.9.24] - 2026-12-06
+
+### Fixed
+- **Plays column (`orbis-ui`)**: a track the core joins gapless is now counted as a listen and gets its own history entry (before, only listens ended by pause, skip or a gap were counted), and the count is saved at once.
+
 ## [0.9.23] - 2026-12-06
 
 ### Fixed
