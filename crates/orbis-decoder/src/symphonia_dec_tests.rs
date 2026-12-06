@@ -13,7 +13,8 @@ fn five_one_folds_to_stereo_without_lfe() {
     extract_interleaved(&mut None, &mut None, AudioBufferRef::F32(std::borrow::Cow::Borrowed(&buf)), &mut out);
     let h = std::f32::consts::FRAC_1_SQRT_2;
     let [l, r] = out[0];
-    assert!((l - (0.1 + h * (0.3 + 0.4))).abs() < 1e-6 && (r - (0.2 + h * (0.3 + 0.5))).abs() < 1e-6, "{l} {r}");
+    let peak = 1.0 + 2.0 * h; // the downmix is divided by its largest gain sum so it cannot clip
+    assert!((l - (0.1 + h * (0.3 + 0.4)) / peak).abs() < 1e-6 && (r - (0.2 + h * (0.3 + 0.5)) / peak).abs() < 1e-6, "{l} {r}");
 }
 
 #[test]
