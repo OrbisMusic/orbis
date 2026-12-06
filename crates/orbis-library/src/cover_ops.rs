@@ -155,8 +155,8 @@ pub fn apply_cover_edit_one(track: &Track, edit: &CoverEdit, dry_run: bool) -> R
 }
 
 fn apply_cover_id3(tag: &mut Id3v2Tag, pic: Option<Picture>) {
-    let pts: Vec<PictureType> = tag
-        .iter()
+    let pts: Vec<PictureType> = (&*tag)
+        .into_iter()
         .filter_map(|fr| match fr {
             lofty::id3::v2::Frame::Picture(p) => Some(p.picture.pic_type()),
             _ => None,
