@@ -300,6 +300,8 @@ fn remove_chunk(conn: &mut Connection, ids: &[String], force: bool, shown: &mut 
         };
         paths.push(path);
         albums.extend(album);
+        // The trigram row first (it is found through the track's rowid): an orphan would stay in every 3+ letter filter.
+        tx.execute("DELETE FROM tracks_fts WHERE rowid = (SELECT rowid FROM tracks WHERE id = ?1)", params![id])?;
         removed += tx.execute("DELETE FROM tracks WHERE id = ?1", params![id])? as u64;
         for table in ["credits", "movements", "track_tags", "track_analysis"] {
             tx.execute(&format!("DELETE FROM {table} WHERE track_id = ?1"), params![id])?;

@@ -31,6 +31,8 @@ pub struct SearchIndex {
     recreated: AtomicBool,
     /// Held while a sync runs: tantivy allows one writer, and a folder scan syncs from its own thread.
     syncing: std::sync::Mutex<()>,
+    /// A catch-up thread is running (see [`Self::catch_up`]).
+    catching_up: AtomicBool,
 }
 
 fn is_rebuildable_error(err: &TantivyError) -> bool {
@@ -78,7 +80,7 @@ impl SearchIndex {
         // An empty index may be one recreated by a run that crashed before its first sync (the outbox it
         // needs may be pruned already): refill from the DB. A no-op when the DB has no rows either.
         let recreated = recreated || reader.searcher().num_docs() == 0;
-        Ok(Self { dir: dir.to_path_buf(), index, reader, fields, recreated: AtomicBool::new(recreated), syncing: std::sync::Mutex::new(()) })
+        Ok(Self { dir: dir.to_path_buf(), index, reader, fields, recreated: AtomicBool::new(recreated), syncing: std::sync::Mutex::new(()), catching_up: AtomicBool::new(false) })
     }
 
     pub fn synced_seq(&self) -> u64 {
@@ -92,6 +94,8 @@ impl SearchIndex {
 
     /// Empties the search index and resets `search_seq.txt` after a catalog restore so the next sync refills it.
     pub fn reset_for_restore(&self) -> Result<()> {
+        // A scan thread inside `sync_from_db` holds the index writer: wait for it, or the reset fails and the stale index stays.
+        let _idle = self.syncing.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         let mut writer: IndexWriter = self.index.writer(15_000_000)?;
         writer.delete_all_documents()?;
         writer.commit()?;
@@ -104,6 +108,29 @@ impl SearchIndex {
         }
         self.recreated.store(true, Ordering::Relaxed);
         Ok(())
+    }
+
+    /// Fills a recreated or far-behind index on a background thread, so a million-row refill never waits behind the
+    /// per-call batch cap (and its commits stay off the core thread). One thread at a time.
+    pub fn catch_up(self: &std::sync::Arc<Self>, db: &OrbisDb) {
+        if self.catching_up.swap(true, Ordering::AcqRel) {
+            return;
+        }
+        let (index, db) = (std::sync::Arc::clone(self), db.clone());
+        let spawned = std::thread::Builder::new().name("orbis-search-catchup".into()).spawn(move || {
+            let mut last = index.synced_seq();
+            while let Ok(seq) = index.sync_from_db(&db) {
+                // A sync that moved nothing is done (or someone else holds the writer and will finish the work).
+                if seq <= last || db.max_search_seq().is_ok_and(|max| seq >= max) {
+                    break;
+                }
+                last = seq;
+            }
+            index.catching_up.store(false, Ordering::Release);
+        });
+        if spawned.is_err() {
+            self.catching_up.store(false, Ordering::Release);
+        }
     }
 
     /// Replays SQLite outbox rows newer than `synced_seq()` in bounded batches and prunes committed rows.

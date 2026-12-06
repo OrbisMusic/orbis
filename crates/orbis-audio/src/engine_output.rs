@@ -40,7 +40,8 @@ pub(super) fn open_cpal_stream(dev: &cpal::Device, tel_cb: Arc<SharedTelemetry>)
                         }
                     };
                     if let Some(s0) = frame.get_mut(0) {
-                        *s0 = l;
+                        // A mono device keeps both channels instead of dropping the right one.
+                        *s0 = if out_channels == 1 { 0.5 * (l + r) } else { l };
                     }
                     if let Some(s1) = frame.get_mut(1) {
                         *s1 = r;

@@ -127,6 +127,8 @@ pub(super) fn run_undo_job(job_id: u64, db: OrbisDb, recent: Arc<Mutex<RecentTag
     let mut failures_sample = Vec::new();
     let mut updated_stamps = Vec::new();
     let mut renames = RenameTracker::default();
+    // Ops whose revert failed (an offline volume, a locked file) stay in the entry, so a later undo can still apply them.
+    let mut kept = Vec::new();
 
     for chunk in payload.ops.chunks(TAG_CHUNK) {
         if cancel.load(Ordering::Acquire) {
@@ -173,6 +175,7 @@ pub(super) fn run_undo_job(job_id: u64, db: OrbisDb, recent: Arc<Mutex<RecentTag
                 Err(e) => {
                     failed += 1;
                     push_failure(&mut failures_sample, &op.track_id, &e.to_string());
+                    kept.push(op.clone());
                 }
             }
         }
@@ -184,7 +187,8 @@ pub(super) fn run_undo_job(job_id: u64, db: OrbisDb, recent: Arc<Mutex<RecentTag
         thread::sleep(throttle(busy_since.elapsed()));
     }
 
-    let remaining = (processed < payload.ops.len()).then(|| TagUndoPayload { ops: payload.ops[processed..].to_vec(), renames: Default::default() });
+    kept.extend_from_slice(&payload.ops[processed.min(payload.ops.len())..]);
+    let remaining = (!kept.is_empty()).then(|| TagUndoPayload { ops: kept, renames: Default::default() });
     if let Err(e) = db.finish_tag_undo(&summary.tx_id, remaining.as_ref(), updated_stamps) {
         push_failure(&mut failures_sample, "undo", &format!("the undo entry was not updated: {e}"));
     }

@@ -51,6 +51,12 @@ fn write_i24_le(dst: &mut [u8], sample_msb32: i32) {
     dst[2] = ((raw >> 16) & 0xFF) as u8;
 }
 
+/// A one-channel device gets the mix of both channels (DoP never reaches one: it needs a stereo carrier).
+#[inline]
+fn mono(pair: [i32; 2]) -> i32 {
+    ((i64::from(pair[0]) + i64::from(pair[1])) / 2) as i32
+}
+
 #[inline]
 fn next_word(ctx: &mut IoProcContext, want_gen: u32, playing: bool) -> [i32; 2] {
     let mut pair = None;
@@ -145,7 +151,7 @@ fn fill_interleaved(ctx: &mut IoProcContext, buf: &mut AudioBuffer, want_gen: u3
                 // SAFETY: `buf.data` is non-null (checked above) and holds `byte_len` bytes; `f < byte_len / 4 / ch`
                 // so every index `off + c < byte_len / 4`.
                 unsafe {
-                    write_i32_at(base, off, pair[0]);
+                    write_i32_at(base, off, if ch == 1 { mono(pair) } else { pair[0] });
                     if ch > 1 {
                         write_i32_at(base, off + 1, pair[1]);
                     }
@@ -160,7 +166,7 @@ fn fill_interleaved(ctx: &mut IoProcContext, buf: &mut AudioBuffer, want_gen: u3
             let bytes = unsafe { std::slice::from_raw_parts_mut(base, byte_len) };
             for frame in bytes.chunks_exact_mut(ch * 3) {
                 let pair = next_word(ctx, want_gen, playing);
-                write_i24_le(&mut frame[0..3], pair[0]);
+                write_i24_le(&mut frame[0..3], if ch == 1 { mono(pair) } else { pair[0] });
                 if ch > 1 {
                     write_i24_le(&mut frame[3..6], pair[1]);
                 }
@@ -176,7 +182,7 @@ fn fill_interleaved(ctx: &mut IoProcContext, buf: &mut AudioBuffer, want_gen: u3
                 // SAFETY: `buf.data` is non-null (checked above) and holds `byte_len` bytes; `f < byte_len / 4 / ch`
                 // so every index `off + c < byte_len / 4`.
                 unsafe {
-                    write_f32_at(base, off, pair[0] as f32 * INV);
+                    write_f32_at(base, off, if ch == 1 { mono(pair) } else { pair[0] } as f32 * INV);
                     if ch > 1 {
                         write_f32_at(base, off + 1, pair[1] as f32 * INV);
                     }

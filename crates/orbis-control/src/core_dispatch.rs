@@ -56,8 +56,16 @@ impl OrbisCore {
             OrbisCommand::QueueEdit { edit } => self.handle_queue_edit(edit),
             OrbisCommand::QueueJump { slot, autoplay } => self.handle_queue_jump(slot, autoplay),
             OrbisCommand::QueueIdsFrom { start } => {
+                // Chunks keep each read bounded at 1M rows; a failed read is an error, never an empty list a playlist would save.
                 let rows: Vec<i64> = (start..self.queue.len()).filter_map(|i| self.queue.row_at(i)).collect();
-                OrbisResponse::QueueWindow { start, ids: self.db.ids_for_rows(&rows).unwrap_or_default() }
+                let mut ids = Vec::with_capacity(rows.len());
+                for chunk in rows.chunks(10_000) {
+                    match self.db.ids_for_rows(chunk) {
+                        Ok(part) => ids.extend(part),
+                        Err(e) => return crate::queue_ops::queue_read_failed(&e),
+                    }
+                }
+                OrbisResponse::QueueWindow { start, ids }
             }
             OrbisCommand::QueueWindow { start, limit } => OrbisResponse::QueueWindow { start, ids: self.queue_ids(self.queue.window(start, limit)) },
             OrbisCommand::EnqueueTrack { track_id } => {
@@ -168,6 +176,7 @@ impl OrbisCore {
             }
             OrbisCommand::ReindexSearch => match self.search.reset_for_restore().and_then(|()| self.search.sync_from_db(&self.db)) {
                 Ok(_) => {
+                    self.search.catch_up(&self.db);
                     // Posted after a catalog restore: the restored database holds the queue now, and the saver must not write the old one over it.
                     self.close_queue_saver();
                     (self.queue, self.slot, self.queue_saver) = crate::queue_ops::restore_queue(&self.db, &[]);

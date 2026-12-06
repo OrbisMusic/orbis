@@ -38,7 +38,7 @@ impl QueueStore {
             stmt.query_map([], |r| Ok(QueueEntry { row: r.get(0)?, dur: r.get::<_, f64>(1)? as f32 }))?.collect::<rusqlite::Result<_>>()?;
         let mut stmt = conn.prepare("SELECT track_row FROM queue_base_rows ORDER BY pos")?;
         let base: Vec<i64> = stmt.query_map([], |r| r.get::<_, i64>(0))?.collect::<rusqlite::Result<_>>()?;
-        Ok(Some((QueueModel { queue, base, shuffled, undo: None, rev: 0 }, slot.max(0) as u64)))
+        Ok(Some((QueueModel { queue, base, shuffled, undo: None, rev: 0, remaining: Default::default() }, slot.max(0) as u64)))
     }
 
     /// Only the slot moved (a track change): no need to rewrite the rows.

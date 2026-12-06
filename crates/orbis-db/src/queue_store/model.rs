@@ -42,12 +42,14 @@ pub struct QueueModel {
     pub(super) shuffled: bool,
     pub(super) undo: Option<Undo>,
     pub(super) rev: u64,
+    /// `(rev, slot, seconds)` of the last [`Self::remaining_secs`]: a snapshot per volume tick must not add a million durations.
+    pub(super) remaining: std::sync::Mutex<Option<(u64, u64, f64)>>,
 }
 
 impl QueueModel {
     /// What `QueueStore::save` reads (orders, shuffle flag, rev) without the undo copy, to hand to a saver thread.
     pub fn persist_copy(&self) -> Self {
-        Self { queue: self.queue.clone(), base: self.base.clone(), shuffled: self.shuffled, undo: None, rev: self.rev }
+        Self { queue: self.queue.clone(), base: self.base.clone(), shuffled: self.shuffled, undo: None, rev: self.rev, remaining: Default::default() }
     }
 
     pub fn rev(&self) -> u64 {
@@ -88,7 +90,16 @@ impl QueueModel {
 
     /// Seconds of the entries after `slot`.
     pub fn remaining_secs(&self, slot: u64) -> f64 {
-        self.queue.iter().skip(at(slot).saturating_add(1)).map(|e| f64::from(e.dur)).sum()
+        let mut cached = self.remaining.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some((rev, s, secs)) = *cached
+            && rev == self.rev
+            && s == slot
+        {
+            return secs;
+        }
+        let secs = self.queue.iter().skip(at(slot).saturating_add(1)).map(|e| f64::from(e.dur)).sum();
+        *cached = Some((self.rev, slot, secs));
+        secs
     }
 
     /// `start_queue`: `base = entries`; the queue is `entries`, or `build_shuffled_queue(entries, anchor, seed)` with shuffle

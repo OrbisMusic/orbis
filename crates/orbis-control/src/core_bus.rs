@@ -136,6 +136,7 @@ impl OrbisCore {
         let writer = db.clone();
         let paths = orbis_types::OrbisPaths::from_root(app_dir);
         let search = Arc::new(SearchIndex::open(&paths.search_idx)?);
+        search.catch_up(&db);
         let decks = DeckStore::open(&paths.decks)?;
         let gear = GearProfileStore::new();
         let preview_cache_dir = paths.previews;

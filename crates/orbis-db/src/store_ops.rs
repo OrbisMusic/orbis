@@ -67,12 +67,24 @@ fn save_user_tracks(conn: &Connection, tracks: &[Track], shown: &mut Refreshed) 
     Ok(())
 }
 
+const OVERLAY_CHUNK: usize = 2_000;
+
 /// Saves an online profile (`(prefix, key, profile)`) and recomputes the rows it overlays (`rows`, bound to `keys`).
 fn save_overlay<T: Serialize>(conn: &Connection, (prefix, key, meta): (&str, &str, &T), rows: &str, keys: &[&String], shown: &mut Refreshed) -> Result<()> {
     let tx = rusqlite::Transaction::new_unchecked(conn, rusqlite::TransactionBehavior::Immediate)?;
     save_meta(&tx, prefix, key, meta)?;
     let ids: Vec<String> = tx.prepare_cached(rows)?.query_map(params_from_iter(keys), |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
-    display::refresh(&tx, &ids, shown)?;
+    // A profile on "Various Artists" reaches 100k rows: refresh them in chunks so the writer (queue saves, likes) is not held for seconds.
+    // A crash between chunks is repaired by the launch refresh pass.
+    if ids.len() <= OVERLAY_CHUNK {
+        display::refresh(&tx, &ids, shown)?;
+        return Ok(tx.commit()?);
+    }
     tx.commit()?;
+    for chunk in ids.chunks(OVERLAY_CHUNK) {
+        let tx = rusqlite::Transaction::new_unchecked(conn, rusqlite::TransactionBehavior::Immediate)?;
+        display::refresh(&tx, chunk, shown)?;
+        tx.commit()?;
+    }
     Ok(())
 }

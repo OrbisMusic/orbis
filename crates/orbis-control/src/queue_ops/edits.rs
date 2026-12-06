@@ -169,8 +169,15 @@ impl OrbisCore {
             }
             QueueEdit::Unshuffle => {
                 let current = self.queue.row_at(slot);
+                // A track queued twice: keep the same copy (the n-th), not always the first.
+                let nth = current.map_or(0, |row| (0..slot).filter(|&i| self.queue.row_at(i) == Some(row)).count());
                 self.queue.unshuffle();
-                self.slot = current.and_then(|row| self.queue.position_of(row)).unwrap_or(0);
+                let queue = &self.queue;
+                let found = current.and_then(|row| {
+                    let mut copies = (0..queue.len()).filter(|&i| queue.row_at(i) == Some(row));
+                    copies.nth(nth).or_else(|| (0..queue.len()).rev().find(|&i| queue.row_at(i) == Some(row)))
+                });
+                self.slot = found.unwrap_or(0);
             }
         }
         self.slot = self.slot.min(self.queue.len().saturating_sub(1));
