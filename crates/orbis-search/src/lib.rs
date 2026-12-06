@@ -37,6 +37,10 @@ fn is_rebuildable_error(err: &TantivyError) -> bool {
     matches!(err, TantivyError::SchemaError(_) | TantivyError::DataCorruption(_) | TantivyError::IncompatibleIndex(_))
 }
 
+/// Most track ids one text query hands back (a lens or filter on a query this broad is no narrower than the first rows anyway).
+// shortcut: a query matching more tracks than this answers for the first ones only; page the id list when a lens must count them all.
+const MAX_MATCHING_IDS: usize = 50_000;
+
 impl SearchIndex {
     pub fn open(dir: &Path) -> Result<Self> {
         fs::create_dir_all(dir)?;
@@ -225,10 +229,14 @@ impl SearchIndex {
         }
         let mut ids = Vec::new();
         for (seg, doc_ids) in per_segment {
+            if ids.len() >= MAX_MATCHING_IDS {
+                break;
+            }
             let Some(col) = searcher.segment_reader(seg).fast_fields().str("entity_id")? else { continue };
             let mut ords: Vec<u64> = doc_ids.into_iter().filter_map(|d| col.term_ords(d).next()).collect();
             ords.sort_unstable();
             ords.dedup();
+            ords.truncate(MAX_MATCHING_IDS - ids.len());
             col.dictionary().sorted_ords_to_term_cb(&ords, |b| ids.push(String::from_utf8_lossy(b).into_owned()))?;
         }
         Ok(Some(ids))

@@ -16,6 +16,37 @@ use tokio_rustls::TlsAcceptor;
 
 const MAX_TCP_CONNS: usize = 64;
 const MAX_WS_CONNS: usize = 16;
+/// Open connections one peer address may hold, so a single LAN host cannot take every slot.
+const MAX_CONNS_PER_IP: u8 = 8;
+
+/// One peer's claim on the per-address table; released when its connection task ends, however it ends.
+struct PeerSlot {
+    table: Arc<std::sync::Mutex<std::collections::HashMap<std::net::IpAddr, u8>>>,
+    ip: std::net::IpAddr,
+}
+
+impl PeerSlot {
+    fn claim(table: &Arc<std::sync::Mutex<std::collections::HashMap<std::net::IpAddr, u8>>>, ip: std::net::IpAddr) -> Option<Self> {
+        let mut t = table.lock().unwrap_or_else(|e| e.into_inner());
+        let n = t.entry(ip).or_insert(0);
+        (*n < MAX_CONNS_PER_IP).then(|| {
+            *n += 1;
+            Self { table: Arc::clone(table), ip }
+        })
+    }
+}
+
+impl Drop for PeerSlot {
+    fn drop(&mut self) {
+        let mut t = self.table.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(n) = t.get_mut(&self.ip) {
+            *n = n.saturating_sub(1);
+            if *n == 0 {
+                t.remove(&self.ip);
+            }
+        }
+    }
+}
 
 #[derive(Debug, Clone)]
 pub struct RemoteConfig {
@@ -87,6 +118,7 @@ async fn serve_connections(listener: TcpListener, acceptor: Option<TlsAcceptor>,
 
     const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(10);
     let sem = Arc::new(Semaphore::new(MAX_TCP_CONNS));
+    let per_ip = Arc::new(std::sync::Mutex::new(std::collections::HashMap::new()));
     loop {
         let (tcp, peer) = match listener.accept().await {
             Ok(pair) => pair,
@@ -95,12 +127,13 @@ async fn serve_connections(listener: TcpListener, acceptor: Option<TlsAcceptor>,
                 continue;
             }
         };
+        let Some(slot) = PeerSlot::claim(&per_ip, peer.ip()) else { continue };
         let Ok(permit) = Arc::clone(&sem).try_acquire_owned() else { continue };
         let acc = acceptor.clone();
         let router = app.clone();
         let peer_ip = PeerIp(peer.ip());
         tokio::spawn(async move {
-            let _permit = permit;
+            let (_permit, _slot) = (permit, slot);
             let svc = TowerToHyperService::new(router.into_service().map_request(move |mut r: axum::http::Request<hyper::body::Incoming>| {
                 r.extensions_mut().insert(peer_ip);
                 r.map(axum::body::Body::new)
