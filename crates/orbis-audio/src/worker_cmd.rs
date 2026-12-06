@@ -7,6 +7,18 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
 impl WorkerState {
+    fn fail_load(&mut self, tel: &SharedTelemetry) {
+        self.active = None;
+        if let Ok(mut hal) = self.hal.write() {
+            hal.set_playback_active(false);
+        }
+        tel.elapsed_bits.store(0.0_f64.to_bits(), Ordering::Relaxed);
+        tel.ended.store(false, Ordering::Relaxed);
+        tel.playing.store(false, Ordering::Relaxed);
+        tel.load_failed.store(true, Ordering::Relaxed);
+        self.sync_direct_flag(tel);
+    }
+
     pub(super) fn apply_cmd(&mut self, cmd: AudioCmd, tel: &SharedTelemetry) {
         match cmd {
             AudioCmd::Load { path, start_sec, duration_secs, autoplay } => {
@@ -58,8 +70,10 @@ impl WorkerState {
                         }
                         if stream_rate != self.device_rate {
                             self.set_device_rate(stream_rate, tel);
-                            if let Ok(exact) = DecodedStream::open(&path, stream_rate) {
-                                dec = exact;
+                            // A decoder left at the old rate would play at the wrong speed: fail the load instead.
+                            match DecodedStream::open(&path, stream_rate) {
+                                Ok(exact) => dec = exact,
+                                Err(_) => return self.fail_load(tel),
                             }
                         }
                         (self.prev_rate, self.prev_mode) = (hw_rate, hw_mode);
@@ -77,17 +91,7 @@ impl WorkerState {
                         self.active = Some(dec);
                         self.sync_direct_flag(tel);
                     }
-                    Err(_) => {
-                        self.active = None;
-                        if let Ok(mut hal) = self.hal.write() {
-                            hal.set_playback_active(false);
-                        }
-                        tel.elapsed_bits.store(0.0_f64.to_bits(), Ordering::Relaxed);
-                        tel.ended.store(false, Ordering::Relaxed);
-                        tel.playing.store(false, Ordering::Relaxed);
-                        tel.load_failed.store(true, Ordering::Relaxed);
-                        self.sync_direct_flag(tel);
-                    }
+                    Err(_) => self.fail_load(tel),
                 }
             }
             AudioCmd::PreloadNext { path, duration_secs, same_album } => {

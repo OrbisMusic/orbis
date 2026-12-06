@@ -17,8 +17,22 @@ pub fn dop_carrier_fits(dsd_rate: u32) -> bool {
     dsd_rate / 16 <= 768_000
 }
 
+/// A rate the device lacks maps to the smallest supported rate above it (an exact multiple first), else the highest,
+/// so hi-res never falls to whatever the device ran at before.
+fn playable_rate(base: u32, supported: &[u32]) -> u32 {
+    if base == 0 || supported.is_empty() || supported.contains(&base) {
+        return base;
+    }
+    let above = || supported.iter().copied().filter(|&r| r > base);
+    above().filter(|r| r % base == 0).min().or_else(|| above().min()).or_else(|| supported.iter().copied().max()).unwrap_or(base)
+}
+
 pub fn target_hw_rate_with_upsample(src_rate: u32, is_dsd: bool, mode: StreamMode, upsample: UpsampleMode, supported: &[u32]) -> u32 {
-    let base = target_hw_rate(src_rate, is_dsd, mode);
+    let mut base = target_hw_rate(src_rate, is_dsd, mode);
+    // A DoP carrier is fixed by the DSD rate: any other rate would break the stream.
+    if !(is_dsd && mode == StreamMode::BitPerfectDoP) {
+        base = playable_rate(base, supported);
+    }
     if is_dsd || upsample != UpsampleMode::MaxPcmPow2 || base == 0 {
         return base;
     }
@@ -109,6 +123,10 @@ mod tests {
             &dac_rates,
             true
         ));
+        // A rate the DAC lacks goes up to the nearest supported one, never down to CD.
+        let dac_96 = [44_100, 48_000, 96_000, 192_000];
+        assert_eq!(target_hw_rate_with_upsample(88_200, false, StreamMode::BitPerfectPcm, UpsampleMode::Off, &dac_96), 96_000);
+        assert_eq!(target_hw_rate_with_upsample(352_800, false, StreamMode::BitPerfectPcm, UpsampleMode::Off, &dac_96), 192_000);
         sdm_cfg.dsd_modulator = DsdModulatorMode::Dsd128DoP;
         assert_eq!(resolve_dsp_hw_rate(48_000, false, StreamMode::ActiveDspF64, &sdm_cfg, &dac_rates, true), (352_800, true));
     }

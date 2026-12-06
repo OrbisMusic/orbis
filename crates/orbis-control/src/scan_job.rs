@@ -116,7 +116,7 @@ impl OrbisCore {
         }
         let Some(job) = self.background.scan.as_mut() else { return };
         // Every batch that arrived since the last poll is adopted at once: one ingest, one library event.
-        let (mut batch, mut known) = (Vec::new(), HashMap::new());
+        let (mut batch, mut known, mut finished) = (Vec::new(), HashMap::new(), false);
         loop {
             match job.rx.try_recv() {
                 Ok(ScanMsg::Batch(more, more_known)) => {
@@ -127,6 +127,7 @@ impl OrbisCore {
                 Ok(ScanMsg::Done { saved }) => {
                     job.done = true;
                     job.saved = saved;
+                    finished = true;
                 }
                 Err(TryRecvError::Empty) => break,
                 // The thread ended without saying so (it panicked): the scan is over and not fully saved.
@@ -142,6 +143,10 @@ impl OrbisCore {
         if !batch.is_empty() {
             job.index_behind = true;
             let _ = self.handle_ingest_tracks(batch, known, true, false);
+        }
+        // The analyzer's direct queue is bounded and drops the overflow of a big import: the backfill picks it up.
+        if finished {
+            self.analyzer.start_backfill();
         }
         let Some(job) = self.background.scan.as_mut() else { return };
         if job.index_behind && (job.done || job.index_synced.elapsed() >= INDEX_SYNC_EVERY) {

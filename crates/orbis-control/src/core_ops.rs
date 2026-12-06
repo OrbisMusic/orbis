@@ -91,9 +91,7 @@ impl OrbisCore {
             }
             self.forget_cached_tracks();
             for tr in &fresh {
-                if std::fs::symlink_metadata(&tr.audio_path).is_ok_and(|m| m.file_type().is_file()) {
-                    self.analyzer.enqueue(tr.id.clone(), tr.audio_path.clone());
-                }
+                self.analyzer.enqueue(tr.id.clone(), tr.audio_path.clone());
             }
             self.library_len += fresh.len();
             self.emit(CoreEvent::LibraryUpdated { track_count: self.library_len });

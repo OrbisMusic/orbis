@@ -11,13 +11,15 @@ use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
-use std::sync::mpsc::{self, Receiver, Sender};
+use std::sync::mpsc::{self, Receiver, SyncSender, TrySendError};
 use std::thread;
 use std::time::{Duration, Instant};
 
 const ANALYSIS_RATE: u32 = 44_100;
 const MAX_ANALYSIS_SECONDS: usize = 300;
 const BACKFILL_BATCH: usize = 256;
+/// Direct jobs waiting at most; a full queue drops the rest, which the backfill finds in the catalog (no 1M-path queue in RAM).
+const MAX_QUEUED_JOBS: usize = 1_024;
 const LAUNCH_BACKFILL_DELAY: Duration = Duration::from_secs(5);
 
 /// Streams a file chunk-by-chunk and computes real EBU R128 loudness, 256-band waveform, BPM/key and the
@@ -89,12 +91,12 @@ fn sleep_interruptible(total: Duration, stop: &AtomicBool) {
     }
 }
 
+/// Starts a backfill over the catalog, or stretches a running one to the rows added since it began.
 fn start_backfill_cursor(db: &OrbisDb, cursor: &mut Option<(i64, i64)>) {
-    if cursor.is_none()
-        && let Ok(max) = db.max_track_rowid()
+    if let Ok(max) = db.max_track_rowid()
         && max > 0
     {
-        *cursor = Some((0, max));
+        *cursor = Some(cursor.map_or((0, max), |(after, _)| (after, max)));
     }
 }
 
@@ -139,13 +141,13 @@ fn next_job(rx: &Receiver<Job>, db: &OrbisDb, cursor: &mut Option<(i64, i64)>, b
 /// QoS-throttled background analysis coordinator (`QOS_CLASS_UTILITY` on macOS).
 /// Automatically pauses when real-time DSP headroom drops below `5.0x` and paces CPU to `25%` of one core.
 pub struct AnalysisCoordinator {
-    tx: Sender<Job>,
+    tx: SyncSender<Job>,
     stop: Arc<AtomicBool>,
 }
 
 impl AnalysisCoordinator {
     pub fn start(db: OrbisDb, headroom_bits: Arc<AtomicU32>) -> Self {
-        let (tx, rx) = mpsc::channel::<Job>();
+        let (tx, rx) = mpsc::sync_channel::<Job>(MAX_QUEUED_JOBS);
         let stop = Arc::new(AtomicBool::new(false));
         let stop_bg = Arc::clone(&stop);
         thread::spawn(move || {
@@ -162,7 +164,8 @@ impl AnalysisCoordinator {
                     }
                     thread::sleep(Duration::from_millis(50));
                 }
-                if !path.exists() {
+                // Checked here, not on the core thread: a stat on a slow volume must not hold up playback commands.
+                if !std::fs::symlink_metadata(&path).is_ok_and(|m| m.file_type().is_file()) {
                     continue;
                 }
                 let started = Instant::now();
@@ -174,7 +177,7 @@ impl AnalysisCoordinator {
     }
 
     pub fn enqueue(&self, track_id: String, path: PathBuf) {
-        if self.tx.send(Job::Track(track_id, path)).is_err() {
+        if let Err(TrySendError::Disconnected(_)) = self.tx.try_send(Job::Track(track_id, path)) {
             eprintln!("orbis: analysis thread is gone; not analysing");
         }
     }
