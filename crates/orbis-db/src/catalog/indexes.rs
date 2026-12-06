@@ -40,7 +40,8 @@ pub(super) fn ensure(conn: &Connection) -> Result<()> {
          CREATE INDEX IF NOT EXISTS idx_cards_genre ON tracks(visible, genre_sort, lib_order, genre_resolved, has_album, album_key, id); \
          CREATE INDEX IF NOT EXISTS idx_credits_role ON credits(LOWER(role), track_id); \
          DROP INDEX IF EXISTS idx_tracks_album_key; DROP INDEX IF EXISTS idx_tracks_genre; DROP INDEX IF EXISTS idx_credits_person; \
-         DROP INDEX IF EXISTS idx_track_tags_tag; DROP INDEX IF EXISTS idx_track_tags_track;",
+         DROP INDEX IF EXISTS idx_track_tags_tag; DROP INDEX IF EXISTS idx_track_tags_track; \
+         DROP INDEX IF EXISTS idx_tracks_format; DROP INDEX IF EXISTS idx_tracks_curation;",
     )?;
     // `idx_cards_*` hold every column a grid (`library_query::groups_from`) groups and counts, in "#" order per key: a
     // page re-groups from the index alone and a card's lead stops at the first cover. Album/artist pages and the Focus
