@@ -6,6 +6,7 @@ use crate::worker_helpers::{DirectHalChannel, can_gapless_swap, load_ir_channels
 use orbis_audio_mac::MacAudioHal;
 use orbis_dsp::DspProcessor;
 use orbis_types::{DspConfig, StreamMode, VolumeMode};
+use rtrb::Producer;
 use std::path::PathBuf;
 use std::sync::atomic::Ordering;
 use std::sync::mpsc::Receiver;
@@ -49,6 +50,20 @@ struct WorkerState {
 type IrLoad = (PathBuf, u32, Option<(Vec<f64>, Vec<f64>)>);
 
 impl WorkerState {
+    /// Runs one command; an output swap also moves the ring producer and the shared-rate fallback.
+    fn dispatch(&mut self, cmd: AudioCmd, tel: &SharedTelemetry, producer: &mut Producer<RingFrame>, has_output: &mut bool) {
+        if let AudioCmd::SwapOutput { producer: np, device_rate, has_output: no } = cmd {
+            *producer = np;
+            *has_output = no;
+            self.crossfade.reset();
+            self.stream_gen = tel.active_gen.fetch_add(1, Ordering::AcqRel).wrapping_add(1);
+            self.shared_rate = device_rate;
+            self.fall_back_to_shared(tel);
+        } else {
+            self.apply_cmd(cmd, tel);
+        }
+    }
+
     fn resolve_mode(&self, is_dsd: bool, src_rate: u32) -> StreamMode {
         let muted = self.linear_vol <= 0.0 || (self.vol_pct == 0 && self.vol_mode == VolumeMode::Dsp64Bit);
         let mode = self.dsp_cfg.resolve_stream_mode_checked(is_dsd, self.vol_mode, self.vol_pct, muted, self.dsp.has_impulse_response() || self.au.is_active());

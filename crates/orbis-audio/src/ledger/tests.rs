@@ -47,6 +47,7 @@ fn exclusive_locked_pcm_and_dop_report_bit_perfect_and_never_fake_sdm_on_shared_
     assert_eq!(pcm.stages.len(), 2);
 
     hal.target.nominal_rate = 176_400;
+    hal.target.dop_capable = true;
     hal.last_rate_lock = RateLockOutcome::LockedNative(176_400);
     let dop = build_fidelity_ledger(
         Some(&hal),
@@ -65,6 +66,24 @@ fn exclusive_locked_pcm_and_dop_report_bit_perfect_and_never_fake_sdm_on_shared_
     assert_eq!(dop.derive_tier(), IntegrityTier::BitPerfect);
     assert_eq!(dop.stages.len(), 2);
 
+    // Without the user's DoP consent the worker decimates DSD to PCM: the ledger says so, never "DoP".
+    hal.target.dop_capable = false;
+    let no_consent = build_fidelity_ledger(
+        Some(&hal),
+        true,
+        false,
+        false,
+        "USB DAC",
+        176_400,
+        120.0,
+        0,
+        &sample_track(2_822_400, true),
+        &DspConfig::default(),
+        VolumeMode::Fixed,
+        100,
+    );
+    assert!(no_consent.stages.iter().any(|s| s.title == "DsdToPcm64 Interlock"));
+    assert_ne!(no_consent.derive_tier(), IntegrityTier::BitPerfect);
     hal.target.dop_capable = true;
     let sdm_cfg = DspConfig { dsd_modulator: orbis_types::DsdModulatorMode::Dsd64DoP, ..Default::default() };
     let sdm =

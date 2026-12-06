@@ -26,7 +26,8 @@ pub(crate) fn build_fidelity_ledger(
         IntegrityTier::BitPerfect
     };
     let mut stream_mode = dsp.resolve_stream_mode_checked(track.is_dsd, vol_mode, vol, false, convolver_active);
-    if stream_mode == StreamMode::BitPerfectDoP && !crate::rate_plan::dop_carrier_fits(track.sample_rate) {
+    // The same downgrade the worker applies (`resolve_mode`): without DoP consent the DSD is decimated to PCM.
+    if stream_mode == StreamMode::BitPerfectDoP && !(crate::rate_plan::dop_carrier_fits(track.sample_rate) && hal.is_some_and(MacAudioHal::dop_allowed)) {
         stream_mode = StreamMode::ActiveDspF64;
     }
     let mut stages = vec![ChainStage {
