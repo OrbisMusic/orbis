@@ -98,6 +98,8 @@ pub(crate) fn exec_ingest_batch(conn: &mut Connection, items: &[IngestTrack], sh
         crate::catalog::set_derived_columns(&tx, t)?;
         // Tags are re-read in full on every ingest: drop what the old tags said (hand-entered credits
         // keep from_tags = 0), then re-index every credit the track still has.
+        // No credit rows now means no credit documents in the search index: its clear (one delete query each) is skipped.
+        let had_credits: bool = tx.prepare_cached("SELECT EXISTS(SELECT 1 FROM credits WHERE track_id = ?1)")?.query_row(params![t.id], |r| r.get(0))?;
         tx.execute("DELETE FROM credits WHERE track_id = ?1 AND from_tags = 1", params![t.id])?;
         tx.execute("DELETE FROM movements WHERE track_id = ?1", params![t.id])?;
         let f = &item.facts;
@@ -113,13 +115,20 @@ pub(crate) fn exec_ingest_batch(conn: &mut Connection, items: &[IngestTrack], sh
             )?;
         }
         crate::classical_index::refresh_track(&tx, &t.id)?;
-        tx.execute("INSERT INTO search_outbox (entity_kind, entity_id, title, subtitle, body) VALUES ('credit_clear', ?1, '', '', '')", params![t.id])?;
-        tx.execute(
+        // The newest outbox row of this track is what the caller waits for; other inserts moved `last_insert_rowid`.
+        last_seq = seq;
+        if had_credits {
+            tx.execute("INSERT INTO search_outbox (entity_kind, entity_id, title, subtitle, body) VALUES ('credit_clear', ?1, '', '', '')", params![t.id])?;
+            last_seq = tx.last_insert_rowid().max(0) as u64;
+        }
+        let added = tx.execute(
             "INSERT INTO search_outbox (entity_kind, entity_id, title, subtitle, body) \
              SELECT 'credit', track_id, person, role, person || ' ' || role || ' ' || ?2 FROM credits WHERE track_id = ?1",
             params![t.id, t.title],
         )?;
-        last_seq = tx.last_insert_rowid().max(0) as u64;
+        if added > 0 {
+            last_seq = tx.last_insert_rowid().max(0) as u64;
+        }
     }
     if !retagged.is_empty() {
         crate::catalog::display::refresh(&tx, &retagged, shown)?;
@@ -198,6 +207,14 @@ pub(crate) fn definitely_missing(path: &Path) -> bool {
 /// `force` drops them regardless (the user removed them from the library on purpose). A removed file's other row shows
 /// again and the removed rows' albums deal their "#" slots again, in the same transaction (`shown`).
 pub(crate) fn exec_remove_tracks(conn: &mut Connection, ids: &[String], force: bool, shown: &mut crate::catalog::display::Refreshed) -> Result<u64> {
+    // One transaction per chunk: removing a whole volume never builds one huge journal. A failure keeps the chunks already removed.
+    ids.chunks(REMOVE_CHUNK).try_fold(0, |n, chunk| Ok(n + remove_chunk(conn, chunk, force, shown)?))
+}
+
+/// Ids removed per transaction.
+const REMOVE_CHUNK: usize = 2_000;
+
+fn remove_chunk(conn: &mut Connection, ids: &[String], force: bool, shown: &mut crate::catalog::display::Refreshed) -> Result<u64> {
     let tx = conn.transaction()?;
     let mut removed = 0_u64;
     let (mut paths, mut albums) = (Vec::new(), Vec::new());
@@ -332,6 +349,59 @@ mod added_at_tests {
         ensure_v3_schema(&conn).unwrap();
         let _ = std::fs::remove_file(&file);
         assert!(added(&conn).is_some_and(|t| t > 1_600_000_000));
+    }
+
+    #[test]
+    fn credit_clear_is_queued_only_for_a_track_that_had_credits() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(include_str!("../sql/0001_init.sql")).unwrap();
+        conn.execute_batch(include_str!("../sql/0002_graph_and_outbox.sql")).unwrap();
+        ensure_v3_schema(&conn).unwrap();
+        crate::catalog::ensure_catalog_schema(&conn).unwrap();
+        let clears = |c: &Connection| c.query_row("SELECT COUNT(*) FROM search_outbox WHERE entity_kind = 'credit_clear'", [], |r| r.get::<_, i64>(0)).unwrap();
+
+        ingest(&mut conn, "/nope.flac");
+        ingest(&mut conn, "/nope.flac");
+        assert_eq!(clears(&conn), 0, "no credits, nothing in the index to clear");
+
+        conn.execute("INSERT INTO credits (track_id, person, role, from_tags) VALUES ('t1', 'P', 'composer', 1)", []).unwrap();
+        ingest(&mut conn, "/nope.flac");
+        assert_eq!(clears(&conn), 1, "its old credit documents are cleared before the new ones");
+        let newest: i64 = conn.query_row("SELECT MAX(seq) FROM search_outbox", [], |r| r.get(0)).unwrap();
+        let last = exec_ingest_batch_seq(&mut conn);
+        assert!(last as i64 > newest - 10, "the returned seq is an outbox row");
+    }
+
+    fn exec_ingest_batch_seq(conn: &mut Connection) -> u64 {
+        let track = orbis_types::Track {
+            id: "t2".into(),
+            title: "T".into(),
+            album: "A".into(),
+            artist: "R".into(),
+            genre: "G".into(),
+            duration: 1.0,
+            sample_rate: 44_100,
+            bit_depth: 16,
+            format: "flac".into(),
+            is_lossy: false,
+            is_dsd: false,
+            wave: Vec::new(),
+            cover_path: None,
+            audio_path: "/n2.flac".into(),
+        };
+        let item = IngestTrack {
+            track,
+            label: String::new(),
+            fingerprint_blake3: String::new(),
+            curation: Default::default(),
+            credits: Vec::new(),
+            year: None,
+            facts: Default::default(),
+        };
+        let seq = exec_ingest_batch(conn, &[item], &mut crate::catalog::display::Refreshed::default()).unwrap();
+        let is_outbox: i64 = conn.query_row("SELECT COUNT(*) FROM search_outbox WHERE seq = ?1 AND entity_id = 't2'", [seq as i64], |r| r.get(0)).unwrap();
+        assert_eq!(is_outbox, 1, "the returned seq is the track's own outbox row when it has no credits");
+        seq
     }
 
     #[test]
