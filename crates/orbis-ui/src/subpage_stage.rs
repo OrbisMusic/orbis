@@ -29,7 +29,9 @@ pub(crate) fn render_subpage_stage(app: &OrbisApp, nav: &ActiveNav, p: Palette, 
         .bg(p.canvas)
         .px(p.px(app.layout.main_pad_x))
         .when(*nav == app.nav && !matches!(nav, ActiveNav::Settings), |el| el.track_scroll(&scroll))
-        .when(!detail && matches!(nav, ActiveNav::Albums | ActiveNav::Artists), |el| el.on_scroll_wheel(cx.listener(|this, _, _, cx| this.bump_alpha_bar(cx))))
+        .when(!detail && matches!(nav, ActiveNav::Albums | ActiveNav::Artists | ActiveNav::Tracks), |el| {
+            el.on_scroll_wheel(cx.listener(|this, _, _, cx| this.bump_alpha_bar(cx)))
+        })
         .when(filter_bar.is_some(), |el| el.pb(p.px(56.0)));
     let page = match nav {
         ActiveNav::Tracks => base.overflow_y_scroll().child(render_tracks_page(app, p, cx)).into_any_element(),

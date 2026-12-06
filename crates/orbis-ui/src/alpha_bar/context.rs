@@ -1,10 +1,13 @@
-use super::{ALPHA_PEEK_MS, active_alpha_bucket, jump_scroll_y, nearest_populated_bucket};
+use super::{ALPHA_PEEK_MS, active_alpha_bucket, jump_scroll_y, nearest_populated_slot};
 use crate::albums::album_grid_metrics;
 use crate::artists::artist_grid_metrics;
 use crate::region_views::Dirty;
 use crate::state::{ActiveNav, OrbisApp};
 use crate::theme::Palette;
+use crate::tracks::TrackSortColumn;
+use crate::tracks::page_rows::TABLE_ROW_H;
 use gpui::{Context, ScrollHandle, point, px};
+use orbis_types::Track;
 use orbis_types::alpha::{AlphaTarget, alpha_bucket};
 use orbis_types::artist_view::ArtistSort;
 use orbis_types::library_query::AlbumSort;
@@ -13,6 +16,7 @@ use std::time::{Duration, Instant};
 
 pub(super) struct AlphaContext {
     pub target: AlphaTarget,
+    pub asc: bool,
     pub scroll_key: u64,
     pub cols: usize,
     pub row_h: f32,
@@ -28,52 +32,64 @@ fn hash_target(target: &AlphaTarget) -> u64 {
     h.finish()
 }
 
+fn top_visible_row(scroll_top: f32, grid_top: f32, row_h: f32) -> usize {
+    if row_h > 0.0 { ((scroll_top - grid_top + row_h * 0.25) / row_h).floor().max(0.0) as usize } else { 0 }
+}
+
+/// Returns the track text field corresponding to an alphabetical sort column.
+pub fn track_sort_text(tr: &Track, col: TrackSortColumn) -> Option<&str> {
+    match col {
+        TrackSortColumn::Title => Some(tr.title.as_str()),
+        TrackSortColumn::Artist => Some(tr.artist.as_str()),
+        TrackSortColumn::Album => Some(tr.album.as_str()),
+        TrackSortColumn::Genre => Some(tr.genre.as_str()),
+        TrackSortColumn::Format => Some(tr.format.as_str()),
+        _ => None,
+    }
+}
+
 pub(super) fn alpha_context(app: &OrbisApp, scroll: &ScrollHandle, p: Palette) -> Option<AlphaContext> {
-    let scroll_top = f32::from(scroll.bounds().origin.y);
-    let scroll_y = f32::from(scroll.offset().y);
-    let (target, cols, row_h, grid_window, item_bucket) = match app.nav {
+    let (target, cols, row_h, grid_window) = match app.nav {
         ActiveNav::Albums if app.selected_album.is_none() && app.pages.albums.total().unwrap_or(0) > 0 => {
-            let target = AlphaTarget::Albums(app.album_query());
-            if !target.is_alpha() {
-                return None;
-            }
             let (cols, row_h_px, _) = album_grid_metrics(app, p);
-            let row_h = f32::from(row_h_px);
-            let grid_top = app.album_grid_window.get().0;
-            let first_row = if row_h > 0.0 { ((scroll_top - grid_top + row_h * 0.25) / row_h).floor().max(0.0) as usize } else { 0 };
-            let first_idx = (first_row * cols) as u64;
-            let bucket = app.pages.albums.row(first_idx).map(|t| {
-                let s = if app.album_sort == AlbumSort::ByArtist { &t.artist } else { &t.album };
-                alpha_bucket(s)
-            });
-            (target, cols, row_h, app.album_grid_window.clone(), bucket)
+            (AlphaTarget::Albums(app.album_query()), cols, f32::from(row_h_px), app.album_grid_window.clone())
         }
         ActiveNav::Artists if app.artists_view.selected_artist.is_none() && app.pages.artists.total().unwrap_or(0) > 0 => {
-            let target = AlphaTarget::Artists(app.artists_view.query());
-            if !target.is_alpha() {
-                return None;
-            }
             let (cols, row_h_px, _, _) = artist_grid_metrics(app, p);
-            let row_h = f32::from(row_h_px);
-            let grid_top = app.artists_view.grid_window.get().0;
-            let first_row = if row_h > 0.0 { ((scroll_top - grid_top + row_h * 0.25) / row_h).floor().max(0.0) as usize } else { 0 };
-            let first_idx = (first_row * cols) as u64;
-            let bucket = app.pages.artists.row(first_idx).map(|g| alpha_bucket(&g.name));
-            (target, cols, row_h, app.artists_view.grid_window.clone(), bucket)
+            (AlphaTarget::Artists(app.artists_view.query()), cols, f32::from(row_h_px), app.artists_view.grid_window.clone())
+        }
+        ActiveNav::Tracks if app.tracks_view.selected_track.is_none() && app.pages.tracks.total().unwrap_or(0) > 0 => {
+            (AlphaTarget::Tracks(app.tracks_view.to_query()), 1, f32::from(p.px(TABLE_ROW_H)), app.tracks_view.row_window.clone())
         }
         _ => return None,
     };
-    let scroll_key = hash_target(&target);
+    if !target.is_alpha() {
+        return None;
+    }
+    let scroll_top = f32::from(scroll.bounds().origin.y);
+    let scroll_y = f32::from(scroll.offset().y);
     let grid_top = grid_window.get().0;
+    let first_idx = (top_visible_row(scroll_top, grid_top, row_h) * cols) as u64;
+    let item_bucket = match app.nav {
+        ActiveNav::Albums => app.pages.albums.row(first_idx).and_then(|t| {
+            let s = if app.album_sort == AlbumSort::ByArtist { &t.artist } else { &t.album };
+            alpha_bucket(s)
+        }),
+        ActiveNav::Artists => app.pages.artists.row(first_idx).and_then(|g| alpha_bucket(&g.name)),
+        ActiveNav::Tracks => app.pages.tracks.row(first_idx).and_then(|tr| track_sort_text(tr, app.tracks_view.sort_col)).and_then(alpha_bucket),
+        _ => None,
+    };
+    let asc = target.is_asc();
+    let scroll_key = hash_target(&target);
     let offsets = app.pages.alpha_index(&target).map_or([None; 27], |a| a.offsets);
-    let first_row = if row_h > 0.0 { ((scroll_top - grid_top + row_h * 0.25) / row_h).floor().max(0.0) as usize } else { 0 };
-    let active_bucket = app.alpha_bar.active_pinned(scroll_key, scroll_y).or_else(|| active_alpha_bucket((first_row * cols) as u64, item_bucket, &offsets));
-    Some(AlphaContext { target, scroll_key, cols, row_h, grid_top, grid_window, active_bucket, offsets })
+    let active_bucket = app.alpha_bar.active_pinned(scroll_key, scroll_y).or_else(|| active_alpha_bucket(first_idx, item_bucket, &offsets));
+    Some(AlphaContext { target, asc, scroll_key, cols, row_h, grid_top, grid_window, active_bucket, offsets })
 }
 
-pub(super) fn jump_to_bucket(
+pub(super) fn jump_to_slot(
     app: &mut OrbisApp,
-    b: usize,
+    slot: usize,
+    asc: bool,
     offsets: &[Option<u64>; 27],
     scroll_key: u64,
     cols: usize,
@@ -82,7 +98,7 @@ pub(super) fn jump_to_bucket(
     scroll: &ScrollHandle,
     cx: &mut Context<'_, OrbisApp>,
 ) {
-    let Some(target_b) = nearest_populated_bucket(b, offsets) else { return };
+    let Some(target_b) = nearest_populated_slot(slot, asc, offsets) else { return };
     let Some(item_idx) = offsets[target_b] else { return };
     let scroll_top = f32::from(scroll.bounds().origin.y);
     let scroll_y = f32::from(scroll.offset().y);
@@ -112,6 +128,13 @@ impl OrbisApp {
         match self.nav {
             ActiveNav::Albums => self.selected_album.is_none() && matches!(self.album_sort, AlbumSort::ByTitle | AlbumSort::ByArtist),
             ActiveNav::Artists => self.artists_view.selected_artist.is_none() && self.artists_view.sort == ArtistSort::ByName,
+            ActiveNav::Tracks => {
+                self.tracks_view.selected_track.is_none()
+                    && matches!(
+                        self.tracks_view.sort_col,
+                        TrackSortColumn::Title | TrackSortColumn::Artist | TrackSortColumn::Album | TrackSortColumn::Genre | TrackSortColumn::Format
+                    )
+            }
             _ => false,
         }
     }

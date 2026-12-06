@@ -24,6 +24,9 @@ pub(crate) fn register_functions(conn: &Connection) -> Result<()> {
     conn.create_scalar_function("sort_key", 1, FunctionFlags::SQLITE_UTF8 | FunctionFlags::SQLITE_DETERMINISTIC, |ctx| {
         Ok(sort_key(ctx.get_raw(0).as_str_or_null()?.unwrap_or("")))
     })?;
+    conn.create_scalar_function("alpha_bucket_idx", 1, FunctionFlags::SQLITE_UTF8 | FunctionFlags::SQLITE_DETERMINISTIC, |ctx| {
+        Ok(orbis_types::alpha::alpha_bucket(ctx.get_raw(0).as_str_or_null()?.unwrap_or("")).map_or(-1_i64, |b| b as i64))
+    })?;
     Ok(())
 }
 

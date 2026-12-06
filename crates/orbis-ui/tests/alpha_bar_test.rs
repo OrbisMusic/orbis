@@ -2,8 +2,11 @@
 
 use orbis_types::alpha::{AlphaIndex, AlphaTarget};
 use orbis_types::library_query::{AlbumQuery, AlbumSort};
-use orbis_ui::alpha_bar::{ALPHA_PEEK_MS, AlphaBarState, active_alpha_bucket, dock_weight, jump_scroll_y, nearest_populated_bucket};
+use orbis_ui::alpha_bar::{
+    ALPHA_PEEK_MS, AlphaBarState, active_alpha_bucket, dock_weight, jump_scroll_y, nearest_populated_bucket, nearest_populated_slot, track_sort_text,
+};
 use orbis_ui::library_view::alpha::AlphaCache;
+use orbis_ui::tracks::TrackSortColumn;
 use std::time::{Duration, Instant};
 
 #[test]
@@ -25,6 +28,15 @@ fn active_alpha_bucket_uses_visible_item_else_index_fallback() {
     assert_eq!(active_alpha_bucket(22, None, &offsets), Some(13));
     assert_eq!(active_alpha_bucket(0, None, &offsets), Some(0));
     assert_eq!(active_alpha_bucket(0, None, &[None; 27]), None);
+
+    // DESC order: Z at row 0, M at row 10, A at row 20
+    let mut desc = [None; 27];
+    desc[26] = Some(0);
+    desc[13] = Some(10);
+    desc[1] = Some(20);
+    assert_eq!(active_alpha_bucket(0, None, &desc), Some(26));
+    assert_eq!(active_alpha_bucket(15, None, &desc), Some(13));
+    assert_eq!(active_alpha_bucket(25, None, &desc), Some(1));
 }
 
 #[test]
@@ -39,6 +51,16 @@ fn nearest_populated_bucket_snaps_empty_slots_to_closest_section() {
     assert_eq!(nearest_populated_bucket(4, &offsets), Some(5));
     assert_eq!(nearest_populated_bucket(26, &offsets), Some(5));
     assert_eq!(nearest_populated_bucket(5, &[None; 27]), None);
+}
+
+#[test]
+fn nearest_populated_slot_handles_desc_order() {
+    let mut offsets = [None; 27];
+    offsets[26] = Some(0); // Z (slot 0 in DESC)
+    offsets[22] = Some(10); // V (slot 4 in DESC)
+    assert_eq!(nearest_populated_slot(0, false, &offsets), Some(26));
+    assert_eq!(nearest_populated_slot(2, false, &offsets), Some(22)); // equidistant 2 vs 2 -> prefers downward slot V
+    assert_eq!(nearest_populated_slot(10, false, &offsets), Some(22));
 }
 
 #[test]
@@ -131,4 +153,32 @@ fn alpha_cache_dedups_invalidates_and_drops_stale_replies() {
     assert!(!cache.landed(e0, t.clone(), Some(AlphaIndex::default())));
     assert_eq!(cache.get(&t), Some(&idx));
     assert!(!cache.landed(e1, t.clone(), Some(idx)));
+}
+
+#[test]
+fn track_sort_text_maps_alpha_columns_and_skips_non_alpha() {
+    let tr = orbis_types::Track {
+        id: "t1".into(),
+        title: "Blue in Green".into(),
+        album: "Kind of Blue".into(),
+        artist: "Miles Davis".into(),
+        genre: "Jazz".into(),
+        duration: 327.0,
+        sample_rate: 96_000,
+        bit_depth: 24,
+        format: "FLAC".into(),
+        is_lossy: false,
+        is_dsd: false,
+        wave: Vec::new(),
+        cover_path: None,
+        audio_path: "/m/1.flac".into(),
+    };
+    assert_eq!(track_sort_text(&tr, TrackSortColumn::Title), Some("Blue in Green"));
+    assert_eq!(track_sort_text(&tr, TrackSortColumn::Artist), Some("Miles Davis"));
+    assert_eq!(track_sort_text(&tr, TrackSortColumn::Album), Some("Kind of Blue"));
+    assert_eq!(track_sort_text(&tr, TrackSortColumn::Genre), Some("Jazz"));
+    assert_eq!(track_sort_text(&tr, TrackSortColumn::Format), Some("FLAC"));
+    for col in [TrackSortColumn::Index, TrackSortColumn::Duration, TrackSortColumn::Rating, TrackSortColumn::Plays] {
+        assert_eq!(track_sort_text(&tr, col), None);
+    }
 }

@@ -1,9 +1,9 @@
-//! Cached `#`, `A–Z` bucket row offsets for the active Albums / Artists listing.
+//! Cached `#`, `A–Z` bucket row offsets for the active Albums / Artists / Tracks listing.
 
 use super::LibraryPages;
 use crate::region_views::Dirty;
 use crate::state::OrbisApp;
-use gpui::Context;
+use gpui::{Context, Task};
 use orbis_types::QueryRequest;
 use orbis_types::alpha::{AlphaIndex, AlphaTarget};
 
@@ -12,11 +12,13 @@ pub struct AlphaCache {
     epoch: u64,
     value: Option<(AlphaTarget, AlphaIndex)>,
     asked: Option<(u64, AlphaTarget)>,
+    task: Option<Task<()>>,
 }
 
 impl AlphaCache {
     pub fn invalidate(&mut self) -> bool {
         self.epoch += 1;
+        self.task = None;
         self.value.is_some()
     }
 
@@ -51,7 +53,8 @@ impl LibraryPages {
     pub fn want_alpha_index(&mut self, target: AlphaTarget, cx: &mut Context<'_, OrbisApp>) {
         let Some(epoch) = self.alpha.begin(&target) else { return };
         let queries = self.cache.queries.clone();
-        cx.spawn(async move |this, cx| {
+        // Dropping the previous Task closes its Reply channel so `readers` skips superseded scans.
+        self.alpha.task = Some(cx.spawn(async move |this, cx| {
             let ask_target = target.clone();
             let got = queries.ask(move |r| QueryRequest::AlphaIndex(ask_target, r)).await;
             let _ = this.update(cx, |app, cx| {
@@ -59,7 +62,6 @@ impl LibraryPages {
                     app.invalidate(Dirty::Library, cx);
                 }
             });
-        })
-        .detach();
+        }));
     }
 }

@@ -1,6 +1,8 @@
 mod context;
 pub mod view;
 
+pub use context::track_sort_text;
+
 use std::cell::Cell;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
@@ -116,23 +118,33 @@ pub fn dock_weight(dist: f32) -> f32 {
     (0.5 * (1.0 + (d / 3.0 * std::f32::consts::PI).cos())).powf(1.3)
 }
 
-/// Returns `b` if populated, otherwise the nearest populated bucket (preferring forward on ties).
-pub fn nearest_populated_bucket(b: usize, offsets: &[Option<u64>; 27]) -> Option<usize> {
-    let b = b.min(26);
-    if offsets[b].is_some() {
-        return Some(b);
+/// Returns the bucket at `slot` if populated, otherwise the nearest populated bucket in visual order (preferring downward on ties).
+pub fn nearest_populated_slot(slot: usize, asc: bool, offsets: &[Option<u64>; 27]) -> Option<usize> {
+    let slot = slot.min(26);
+    let b0 = orbis_types::alpha::bucket_at_slot(slot, asc);
+    if offsets[b0].is_some() {
+        return Some(b0);
     }
     for d in 1..27 {
-        if b + d < 27 && offsets[b + d].is_some() {
-            return Some(b + d);
+        if slot + d < 27 {
+            let b = orbis_types::alpha::bucket_at_slot(slot + d, asc);
+            if offsets[b].is_some() {
+                return Some(b);
+            }
         }
-        if let Some(prev) = b.checked_sub(d)
-            && offsets[prev].is_some()
-        {
-            return Some(prev);
+        if let Some(prev) = slot.checked_sub(d) {
+            let b = orbis_types::alpha::bucket_at_slot(prev, asc);
+            if offsets[b].is_some() {
+                return Some(b);
+            }
         }
     }
     None
+}
+
+/// Returns `b` if populated, otherwise the nearest populated bucket in ascending order.
+pub fn nearest_populated_bucket(b: usize, offsets: &[Option<u64>; 27]) -> Option<usize> {
+    nearest_populated_slot(b, true, offsets)
 }
 
 /// Resolves the active bucket from the top-left visible item, falling back to `offsets` while paging.
@@ -141,17 +153,17 @@ pub fn active_alpha_bucket(first_idx: u64, item_bucket: Option<usize>, offsets: 
         return Some(b);
     }
     let mut best: Option<(u64, usize)> = None;
-    let mut first: Option<usize> = None;
+    let mut earliest: Option<(u64, usize)> = None;
     for (b, off) in offsets.iter().enumerate() {
         let Some(off) = *off else { continue };
-        if first.is_none() {
-            first = Some(b);
+        if earliest.is_none_or(|(eo, _)| off < eo) {
+            earliest = Some((off, b));
         }
         if off <= first_idx && best.is_none_or(|(bo, _)| off >= bo) {
             best = Some((off, b));
         }
     }
-    best.map(|(_, b)| b).or(first)
+    best.or(earliest).map(|(_, b)| b)
 }
 
 /// Computes the negative GPUI `ScrollHandle` y-offset for jumping to `item_idx`.
