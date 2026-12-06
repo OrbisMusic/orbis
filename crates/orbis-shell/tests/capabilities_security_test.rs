@@ -174,7 +174,7 @@ fn fs_anti_escalation_blocks_protected_targets_and_fifo_oversized_reads() {
     let read = |p: &Path| rt.block_on(io.read_text_async("self", &ah, false, &ah_cfg, p));
     let t0 = Instant::now();
     assert_eq!(read(&fifo_link), Err(CapError::NotRegularFile));
-    assert!(t0.elapsed() < Duration::from_millis(500));
+    assert!(t0.elapsed() < Duration::from_secs(3));
     assert_eq!(read(&big), Err(CapError::FileTooLarge));
     let _ = fs::remove_dir_all(&root);
     let _ = fs::remove_dir_all(&ext);

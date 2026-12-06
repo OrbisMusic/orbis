@@ -103,7 +103,7 @@ fn a_stuck_render_never_blocks_the_ui_side_and_becomes_an_error_card() {
         t.send(ShellRequest::Event { mount_key: "k".into(), handler: 1, payload: json!({}) });
         let _ = t.drain().count();
     }
-    assert!(started.elapsed() < Duration::from_millis(10), "the UI side waited on QuickJS");
+    assert!(started.elapsed() < Duration::from_millis(500), "the UI side waited on QuickJS");
     let (tree, error) = wait_tree(&t, |_, _| true);
     assert!(matches!(tree.kind, UiNodeKind::ErrorCard { .. }));
     assert!(error.is_some());

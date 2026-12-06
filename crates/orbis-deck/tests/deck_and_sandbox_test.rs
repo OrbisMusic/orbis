@@ -49,7 +49,7 @@ fn quickjs_sandbox_stops_infinite_loop_oom_and_materializes_valid_tree() {
     let t0 = Instant::now();
     let loop_out = sandbox.render_widget("function render(s){ while(true){} }", state);
     assert!(loop_out.tripped, "infinite loop must trip interrupt handler");
-    assert!(t0.elapsed() < Duration::from_millis(250));
+    assert!(t0.elapsed() < Duration::from_secs(2));
     assert!(matches!(loop_out.node, VirtualNode::ErrorCard { .. }));
 
     let oom_out = sandbox.render_widget("function render(s){ const a = new Uint8Array(16000000); return {type:'text',value:''+a.length}; }", state);

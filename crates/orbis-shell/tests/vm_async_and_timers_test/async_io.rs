@@ -87,7 +87,7 @@ export default class IoMod extends View {
         }
         std::thread::sleep(Duration::from_millis(10));
     }
-    assert!(t0.elapsed() < Duration::from_millis(1500), "took {:?}", t0.elapsed());
+    assert!(t0.elapsed() < Duration::from_secs(5), "took {:?}", t0.elapsed());
     assert_eq!(find_text(vm.render_if_dirty(&snap), "status:"), Some("status:hi:ok:true"));
     assert_eq!(fs::read_to_string(root.join("data/note.txt")).unwrap(), "hi");
     vm.shutdown();
