@@ -221,7 +221,7 @@ fn extract_interleaved(
 }
 
 /// (L, R) gain per interleaved channel (Symphonia orders channels by flag bit): L = FL + 0.707·(C + SL/BL),
-/// R = FR + 0.707·(C + SR/BR); LFE and other channels are dropped.
+/// R = FR + 0.707·(C + SR/BR), both divided by the larger sum so the mix cannot clip; LFE and other channels are dropped.
 fn downmix_gains(layout: Channels) -> [[f32; 2]; 32] {
     const H: f32 = std::f32::consts::FRAC_1_SQRT_2;
     let mut g = [[0.0; 2]; 32];
@@ -235,6 +235,9 @@ fn downmix_gains(layout: Channels) -> [[f32; 2]; 32] {
             _ => [0.0, 0.0],
         };
     }
+    // Scaled so a full-scale signal in every channel cannot exceed full scale in the stereo output (5.1: 2.41 -> 1.0).
+    let peak = g.iter().map(|x| x[0]).sum::<f32>().max(g.iter().map(|x| x[1]).sum::<f32>()).max(1.0);
+    g.iter_mut().flatten().for_each(|x| *x /= peak);
     g
 }
 
