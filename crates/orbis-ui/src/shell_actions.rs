@@ -106,6 +106,7 @@ impl OrbisApp {
 
     fn apply_mod_actions(&mut self, actions: Vec<ModActionRequest>, cx: &mut Context<'_, Self>) -> bool {
         let dirty = !actions.is_empty();
+        let mut ran = 0_usize;
         for action in actions {
             match action {
                 ModActionRequest::Notify { title, body, level } => {
@@ -127,7 +128,10 @@ impl OrbisApp {
                         self.invalidate(crate::region_views::Dirty::Volume, cx);
                     }
                 }
+                // A timer-driven mod can queue dozens of commands per tick; each one reloads and redraws the window.
+                ModActionRequest::RunCommand { .. } if ran >= MAX_MOD_COMMANDS_PER_TICK => {}
                 ModActionRequest::RunCommand { name, args } => {
+                    ran += 1;
                     let out = self.execute_ui_command(&name, args, cx);
                     if out["ok"] == false {
                         self.toasts.push(ToastKind::Error, format!("{name}: {}", out["error"]));
@@ -151,7 +155,11 @@ impl OrbisApp {
     }
 }
 
+/// Commands a mod may run in one tick; the rest are dropped.
+const MAX_MOD_COMMANDS_PER_TICK: usize = 8;
+
 /// Commands that change which mods run or wipe the user's setup; only the user may trigger them.
 fn mod_may_not_run(cmd: &str) -> bool {
-    matches!(cmd, "app.reset" | "window.reload" | "theme.clone" | "layout.clone") || (cmd.starts_with("mod.") && cmd != "mod.open")
+    matches!(cmd, "app.reset" | "window.reload" | "theme.clone" | "layout.clone" | "theme.switch" | "theme.reset")
+        || (cmd.starts_with("mod.") && cmd != "mod.open")
 }
