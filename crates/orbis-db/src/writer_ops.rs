@@ -269,13 +269,27 @@ pub(crate) fn exec_remove_tracks(conn: &mut Connection, ids: &[String], force: b
 const REMOVE_CHUNK: usize = 2_000;
 
 fn remove_chunk(conn: &mut Connection, ids: &[String], force: bool, shown: &mut crate::catalog::display::Refreshed) -> Result<u64> {
+    // The file checks run before the transaction: a slow network volume never holds the writer lock.
+    let confirmed: std::collections::HashMap<&str, String> = if force {
+        Default::default()
+    } else {
+        let mut sel = conn.prepare_cached("SELECT audio_path FROM tracks WHERE id = ?1")?;
+        let mut found = std::collections::HashMap::new();
+        for id in ids {
+            if let Some(p) = sel.query_row(params![id], |r| r.get::<_, String>(0)).optional()?.filter(|p| definitely_missing(Path::new(p))) {
+                found.insert(id.as_str(), p);
+            }
+        }
+        found
+    };
     let tx = conn.transaction()?;
     let mut removed = 0_u64;
     let (mut paths, mut albums) = (Vec::new(), Vec::new());
     for id in ids {
         let row: Option<(String, Option<String>)> =
             tx.query_row("SELECT audio_path, album_key FROM tracks WHERE id = ?1", params![id], |r| Ok((r.get(0)?, r.get(1)?))).optional()?;
-        let Some((path, album)) = row.filter(|(p, _)| force || definitely_missing(Path::new(p))) else {
+        // A row relinked since the check has another path and stays.
+        let Some((path, album)) = row.filter(|(p, _)| force || confirmed.get(id.as_str()) == Some(p)) else {
             continue;
         };
         paths.push(path);
@@ -323,18 +337,29 @@ pub(crate) fn exec_set_volumes_online(conn: &mut Connection, volumes: &[(String,
 
 /// Mirrors the outbox rows written by `exec_ingest_batch`, `exec_save_credits_batch` and `exec_save_work`.
 pub(crate) fn exec_reenqueue_all_search(conn: &mut Connection) -> Result<u64> {
+    // One transaction per id range: a million tracks never build one huge journal or hold the writer for seconds.
+    let mut after = String::new();
+    loop {
+        let tx = conn.transaction()?;
+        let upper: Option<String> =
+            tx.query_row("SELECT MAX(id) FROM (SELECT id FROM tracks WHERE id > ?1 ORDER BY id LIMIT ?2)", params![after, REMOVE_CHUNK as i64], |r| r.get(0))?;
+        let Some(upper) = upper else { break };
+        tx.execute(
+            "INSERT INTO search_outbox (entity_kind, entity_id, title, subtitle, body) \
+             SELECT 'track', id, title, artist || ' · ' || album, title || ' ' || artist || ' ' || album || ' ' || genre || ' ' || label \
+             FROM tracks WHERE id > ?1 AND id <= ?2",
+            params![after, upper],
+        )?;
+        tx.execute(
+            "INSERT INTO search_outbox (entity_kind, entity_id, title, subtitle, body) \
+             SELECT 'credit', c.track_id, c.person, c.role, c.person || ' ' || c.role || ' ' || COALESCE(t.title, '') \
+             FROM credits c LEFT JOIN tracks t ON t.id = c.track_id WHERE c.track_id > ?1 AND c.track_id <= ?2",
+            params![after, upper],
+        )?;
+        tx.commit()?;
+        after = upper;
+    }
     let tx = conn.transaction()?;
-    tx.execute(
-        "INSERT INTO search_outbox (entity_kind, entity_id, title, subtitle, body) \
-         SELECT 'track', id, title, artist || ' · ' || album, title || ' ' || artist || ' ' || album || ' ' || genre || ' ' || label FROM tracks",
-        [],
-    )?;
-    tx.execute(
-        "INSERT INTO search_outbox (entity_kind, entity_id, title, subtitle, body) \
-         SELECT 'credit', c.track_id, c.person, c.role, c.person || ' ' || c.role || ' ' || COALESCE(t.title, '') \
-         FROM credits c LEFT JOIN tracks t ON t.id = c.track_id",
-        [],
-    )?;
     tx.execute(
         "INSERT INTO search_outbox (entity_kind, entity_id, title, subtitle, body) \
          SELECT 'work', id, title, composer, title || ' ' || composer || ' ' || COALESCE(catalog_no, '') FROM works",

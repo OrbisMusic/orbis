@@ -47,6 +47,16 @@ fn file_missing(path: &Path, volumes: &mut HashMap<PathBuf, bool>) -> Option<boo
 /// Sets `missing` on the rows whose flag changed and recomputes their display columns (visibility, twin rows, album
 /// order) in the same transaction. Never deletes a row. Returns how many rows changed.
 pub(crate) fn exec_mark_missing(conn: &mut Connection, flags: &[(String, bool)], shown: &mut crate::catalog::display::Refreshed) -> Result<u64> {
+    // The file checks run before the transaction: a slow network volume never holds the writer lock.
+    let mut confirmed: std::collections::HashMap<&str, String> = std::collections::HashMap::new();
+    {
+        let mut sel = conn.prepare_cached("SELECT audio_path FROM tracks WHERE id = ?1")?;
+        for (id, _) in flags.iter().filter(|(_, gone)| *gone) {
+            if let Some(p) = sel.query_row([id], |r| r.get::<_, String>(0)).optional()?.filter(|p| definitely_missing(Path::new(p))) {
+                confirmed.insert(id.as_str(), p);
+            }
+        }
+    }
     let tx = conn.transaction()?;
     let mut n = 0_u64;
     let mut changed_ids = Vec::new();
@@ -54,8 +64,8 @@ pub(crate) fn exec_mark_missing(conn: &mut Connection, flags: &[(String, bool)],
         let mut path = tx.prepare_cached("SELECT audio_path FROM tracks WHERE id = ?1")?;
         let mut stmt = tx.prepare_cached("UPDATE tracks SET missing = ?2 WHERE id = ?1 AND missing != ?2")?;
         for (id, gone) in flags {
-            // Checked again here, after any relink queued before it, so a file moved meanwhile is not hidden.
-            if *gone && !path.query_row([id], |r| r.get::<_, String>(0)).optional()?.is_some_and(|p| definitely_missing(Path::new(&p))) {
+            // Compared again here, after any relink queued before it, so a file moved meanwhile is not hidden.
+            if *gone && path.query_row([id], |r| r.get::<_, String>(0)).optional()?.as_ref() != confirmed.get(id.as_str()) {
                 continue;
             }
             let hits = stmt.execute(params![id, i64::from(*gone)])?;
