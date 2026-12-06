@@ -28,6 +28,17 @@ fn pace(busy_since: &mut Instant) {
     *busy_since = Instant::now();
 }
 
+/// An interrupted tag edit or download leaves its temp copy (a whole audio file) in the library; the scan skips dotfiles, so it
+/// deletes those older than an hour (a running edit is younger).
+fn sweep_stale_tag_temp(entry: &fs::DirEntry) {
+    let ours = |n: &str| n.contains(".orbis-tmp-") || n.ends_with(".orbis-dl-part");
+    let stale = ours(&entry.file_name().to_string_lossy())
+        && entry.metadata().and_then(|m| m.modified()).is_ok_and(|t| t.elapsed().is_ok_and(|age| age > Duration::from_secs(3600)));
+    if stale {
+        let _ = fs::remove_file(entry.path());
+    }
+}
+
 /// Scans up to `max_files` new audio files recursively on the calling thread, without following symlinks (including
 /// `.dsf`/`.dff`), at `SCAN_CPU_SHARE` of one core. Files not modified since `unchanged_since` whose track id `known`
 /// accepts are skipped without reading their tags. The tracks go to `sink` `SCAN_BATCH` at a time (the work `sink`
@@ -43,7 +54,9 @@ pub fn scan_music_folder(root: &Path, max_files: usize, known: &dyn Fn(&str) -> 
                 break 'walk;
             }
             // Skip dotfiles: macOS `._` AppleDouble sidecars on exFAT and our own `.orbis-tmp-*` tag-edit files.
-            if entry.file_name().to_string_lossy().starts_with('.') {
+            let name = entry.file_name();
+            if name.to_string_lossy().starts_with('.') {
+                sweep_stale_tag_temp(&entry);
                 continue;
             }
             let Ok(ft) = entry.file_type() else { continue };
@@ -84,8 +97,24 @@ pub fn scan_music_folder(root: &Path, max_files: usize, known: &dyn Fn(&str) -> 
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
-    use super::throttle;
-    use std::time::Duration;
+    use super::{scan_music_folder, throttle};
+    use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+    #[test]
+    fn a_scan_sweeps_old_tag_temp_files_and_keeps_young_ones() {
+        let dir = std::env::temp_dir().join(format!("orbis-sweep-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let (old, young, other) = (dir.join(".a.orbis-tmp-1.flac"), dir.join(".b.orbis-tmp-2.flac"), dir.join(".c.txt"));
+        for p in [&old, &young, &other] {
+            std::fs::write(p, b"x").unwrap();
+        }
+        std::fs::File::options().write(true).open(&old).unwrap().set_modified(SystemTime::now() - Duration::from_secs(7200)).unwrap();
+        std::fs::File::options().write(true).open(&other).unwrap().set_modified(SystemTime::now() - Duration::from_secs(7200)).unwrap();
+        scan_music_folder(&dir, 10, &|_| false, UNIX_EPOCH, &mut |_| {});
+        assert!(!old.exists() && young.exists() && other.exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn duty_cycle_sleeps_three_times_busy_time() {
