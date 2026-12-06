@@ -311,11 +311,12 @@ impl OrbisDb {
     }
 
     /// Catalog rows the core never ingested (ingest sets `search_seq` from the outbox): UI saves and migrated payloads.
-    pub fn uningested_track_ids(&self) -> Result<std::collections::HashSet<String>> {
+    /// At most `limit` of them: ingest the page, then ask again, so a 1M catalog never sits in memory.
+    pub fn uningested_track_ids(&self, limit: usize) -> Result<Vec<String>> {
         self.with_reader(|c| {
-            let mut stmt = c.prepare("SELECT id FROM tracks WHERE search_seq = 0")?;
-            let rows = stmt.query_map([], |r| r.get(0))?;
-            Ok(rows.flatten().collect())
+            let mut stmt = c.prepare_cached("SELECT id FROM tracks WHERE search_seq = 0 LIMIT ?1")?;
+            let rows = stmt.query_map([limit as i64], |r| r.get(0))?;
+            Ok(rows.collect::<rusqlite::Result<_>>()?)
         })
     }
 

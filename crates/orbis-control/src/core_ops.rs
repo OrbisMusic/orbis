@@ -42,12 +42,7 @@ impl OrbisCore {
 
     /// `initial`: the start's library, ingested only into an empty catalog.
     pub(crate) fn bootstrap_graph_and_analysis(&mut self, initial: &[Track]) {
-        let pending = tracks_needing_ingest(&self.db, initial);
-        if !pending.is_empty()
-            && let Err(e) = ingest_into_db(&self.db, &pending)
-        {
-            eprintln!("orbis: startup ingest failed: {e}");
-        }
+        ingest_pending(&self.db, initial);
         let _ = self.search.sync_from_db(&self.db);
         self.analyzer.start_backfill();
     }
@@ -178,13 +173,30 @@ impl OrbisCore {
     }
 }
 
-/// Tracks the core has never ingested: all of `initial` on an empty table, else the catalog rows still at `search_seq = 0`.
-fn tracks_needing_ingest(db: &OrbisDb, initial: &[Track]) -> Vec<Track> {
+/// Ingests the tracks the core has never ingested, one page at a time: all of `initial` on an empty table, else the
+/// catalog rows still at `search_seq = 0`.
+fn ingest_pending(db: &OrbisDb, initial: &[Track]) {
     if !db.has_tracks().unwrap_or(false) {
-        return initial.to_vec();
+        if !initial.is_empty()
+            && let Err(e) = ingest_into_db(db, initial)
+        {
+            eprintln!("orbis: startup ingest failed: {e}");
+        }
+        return;
     }
-    let pending: Vec<String> = db.uningested_track_ids().unwrap_or_default().into_iter().collect();
-    pending.chunks(READ_BATCH).flat_map(|ids| db.tracks(ids).unwrap_or_default()).collect()
+    let mut last_page = Vec::new();
+    // Ingest sets `search_seq`, so each ask returns the next rows; a page that repeats means a write failed: stop.
+    while let Ok(ids) = db.uningested_track_ids(READ_BATCH) {
+        if ids.is_empty() || ids == last_page {
+            break;
+        }
+        let tracks = db.tracks(&ids).unwrap_or_default();
+        if let Err(e) = ingest_into_db(db, &tracks) {
+            eprintln!("orbis: startup ingest failed: {e}");
+            break;
+        }
+        last_page = ids;
+    }
 }
 
 /// The catalog rows of `tracks` the core had ingested, by id (`handle_ingest_tracks`' `known`).

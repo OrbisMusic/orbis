@@ -1,4 +1,4 @@
-use super::tracks_needing_ingest;
+use super::ingest_pending;
 use orbis_db::{IngestTrack, OrbisDb};
 use orbis_types::Track;
 
@@ -29,9 +29,13 @@ fn bootstrap_ingests_only_rows_the_core_never_saw() {
     let path = dir.join("orbis.sqlite");
     let db = OrbisDb::open(&path).unwrap();
     let all = [track("ingested"), track("ui-only")];
-    let ids = |v: Vec<Track>| v.into_iter().map(|t| t.id).collect::<Vec<_>>();
-    assert_eq!(ids(tracks_needing_ingest(&db, &all)), ["ingested", "ui-only"], "an empty table ingests everything");
+    ingest_pending(&db, &all);
+    assert_eq!(db.track_count().unwrap(), 2, "an empty table ingests everything");
+    assert!(db.uningested_track_ids(10).unwrap().is_empty());
 
+    let dir2 = dir.join("second");
+    std::fs::create_dir_all(&dir2).unwrap();
+    let db = OrbisDb::open(&dir2.join("orbis.sqlite")).unwrap();
     db.store(orbis_types::StoreWrite::UserTracks(all.to_vec())).unwrap();
     db.ingest_batch(vec![IngestTrack {
         track: all[0].clone(),
@@ -43,6 +47,8 @@ fn bootstrap_ingests_only_rows_the_core_never_saw() {
         facts: Default::default(),
     }])
     .unwrap();
-    assert_eq!(ids(tracks_needing_ingest(&db, &all)), ["ui-only"]);
+    assert_eq!(db.uningested_track_ids(10).unwrap(), ["ui-only"]);
+    ingest_pending(&db, &all);
+    assert!(db.uningested_track_ids(10).unwrap().is_empty(), "the row the core never saw is ingested, page by page");
     let _ = std::fs::remove_dir_all(&dir);
 }
