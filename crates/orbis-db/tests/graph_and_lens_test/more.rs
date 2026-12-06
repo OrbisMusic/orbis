@@ -73,10 +73,10 @@ fn reingest_replaces_tag_credits_keeps_manual_ones_and_drops_stale_loudness() {
     let db = OrbisDb::open(&dir.join("graph.sqlite")).expect("open OrbisDb");
     let tr = mk_track("rt", "Album", "Artist", "Classical", "FLAC", 96_000, 24, false);
     let credit = |person: &str, role| Credit { track_id: "rt".into(), person: person.into(), role };
-    let ingest = |fp: &str, credits: Vec<Credit>| {
+    let ingest = |fp: &str, extra_secs: f64, credits: Vec<Credit>| {
         db.ingest_batch(vec![IngestTrack {
             facts: Default::default(),
-            track: tr.clone(),
+            track: Track { duration: tr.duration + extra_secs, ..tr.clone() },
             label: String::new(),
             fingerprint_blake3: fp.into(),
             curation: CurationState::Standard,
@@ -86,7 +86,7 @@ fn reingest_replaces_tag_credits_keeps_manual_ones_and_drops_stale_loudness() {
         .expect("ingest");
     };
 
-    ingest("fp-1", vec![credit("Wrong Composer", CreditRole::Composer)]);
+    ingest("fp-1", 0.0, vec![credit("Wrong Composer", CreditRole::Composer)]);
     db.save_credits_batch(vec![credit("Hand Entered", CreditRole::Conductor)]).unwrap();
     db.save_analysis(TrackAnalysis {
         track_id: "rt".into(),
@@ -102,7 +102,7 @@ fn reingest_replaces_tag_credits_keeps_manual_ones_and_drops_stale_loudness() {
     .unwrap();
 
     // Same file content, fixed COMPOSER tag: old tag credit gone, manual credit and analysis kept.
-    ingest("fp-1", vec![credit("Right Composer", CreditRole::Composer)]);
+    ingest("fp-1", 0.0, vec![credit("Right Composer", CreditRole::Composer)]);
     let people: Vec<String> = db.album_graph(&["rt".into()]).unwrap().credits.into_iter().map(|c| c.person).collect();
     assert!(people.contains(&"Right Composer".to_string()), "{people:?}");
     assert!(people.contains(&"Hand Entered".to_string()), "{people:?}");
@@ -115,8 +115,8 @@ fn reingest_replaces_tag_credits_keeps_manual_ones_and_drops_stale_loudness() {
     db.mark_analysis_failed("rt").unwrap();
     assert!(db.settled_analysis_ids(83).unwrap().contains("rt"));
 
-    // File replaced (new fingerprint): stale loudness must not drive gain any more.
-    ingest("fp-2", vec![credit("Right Composer", CreditRole::Composer)]);
+    // File replaced (new fingerprint and another length): stale loudness must not drive gain any more.
+    ingest("fp-2", 30.0, vec![credit("Right Composer", CreditRole::Composer)]);
     assert_eq!(db.track_loudness_db("rt", LoudnessNormMode::Track), None);
     assert!(db.settled_analysis_ids(83).unwrap().is_empty());
     assert!(db.has_tracks().unwrap());

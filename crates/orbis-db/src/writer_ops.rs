@@ -60,14 +60,14 @@ pub(crate) fn exec_ingest_batch(conn: &mut Connection, items: &[IngestTrack], sh
         )?;
         let seq = tx.last_insert_rowid().max(0) as u64;
         // Before the track row changes: the old row says whether the file is already analysed, and a new fingerprint (changed
-        // content) drops the old features. A placeholder wave never replaces an analysed one.
+        // content, judged by a changed length or format: a tag edit moves the hash too) drops the old features. A placeholder wave never replaces an analysed one.
         run(
             &tx,
             "INSERT INTO track_analysis (track_id, waveform_json) VALUES (?1, ?2) ON CONFLICT(track_id) DO UPDATE SET \
-               waveform_json = CASE WHEN (SELECT lufs IS NOT NULL FROM tracks WHERE id = ?1) AND NOT (?3 != '' AND ?3 != (SELECT fingerprint_blake3 FROM tracks WHERE id = ?1)) \
+               waveform_json = CASE WHEN (SELECT lufs IS NOT NULL FROM tracks WHERE id = ?1) AND NOT (?3 != '' AND ?3 != (SELECT fingerprint_blake3 FROM tracks WHERE id = ?1) AND (ABS(?4 - (SELECT duration FROM tracks WHERE id = ?1)) > 0.5 OR ?5 != (SELECT sample_rate FROM tracks WHERE id = ?1) OR ?6 != (SELECT bit_depth FROM tracks WHERE id = ?1))) \
                  THEN waveform_json ELSE excluded.waveform_json END, \
-               mel_json = CASE WHEN ?3 != '' AND ?3 != (SELECT fingerprint_blake3 FROM tracks WHERE id = ?1) THEN '[]' ELSE mel_json END",
-            params![t.id, wave_json, item.fingerprint_blake3],
+               mel_json = CASE WHEN ?3 != '' AND ?3 != (SELECT fingerprint_blake3 FROM tracks WHERE id = ?1) AND (ABS(?4 - (SELECT duration FROM tracks WHERE id = ?1)) > 0.5 OR ?5 != (SELECT sample_rate FROM tracks WHERE id = ?1) OR ?6 != (SELECT bit_depth FROM tracks WHERE id = ?1)) THEN '[]' ELSE mel_json END",
+            params![t.id, wave_json, item.fingerprint_blake3, t.duration, t.sample_rate, t.bit_depth],
         )?;
         run(
             &tx,
@@ -92,10 +92,10 @@ pub(crate) fn exec_ingest_batch(conn: &mut Connection, items: &[IngestTrack], sh
                fingerprint_blake3 = CASE WHEN excluded.fingerprint_blake3 != '' THEN excluded.fingerprint_blake3 ELSE tracks.fingerprint_blake3 END, \
                audio_path = excluded.audio_path, \
                cover_path = COALESCE(excluded.cover_path, tracks.cover_path), \
-               lufs = CASE WHEN excluded.fingerprint_blake3 != '' AND excluded.fingerprint_blake3 != tracks.fingerprint_blake3 THEN NULL ELSE tracks.lufs END, \
-               true_peak_dbtp = CASE WHEN excluded.fingerprint_blake3 != '' AND excluded.fingerprint_blake3 != tracks.fingerprint_blake3 THEN NULL ELSE tracks.true_peak_dbtp END, \
-               lra = CASE WHEN excluded.fingerprint_blake3 != '' AND excluded.fingerprint_blake3 != tracks.fingerprint_blake3 THEN NULL ELSE tracks.lra END, \
-               dr_score = CASE WHEN excluded.fingerprint_blake3 != '' AND excluded.fingerprint_blake3 != tracks.fingerprint_blake3 THEN NULL ELSE tracks.dr_score END, \
+               lufs = CASE WHEN excluded.fingerprint_blake3 != '' AND excluded.fingerprint_blake3 != tracks.fingerprint_blake3 AND (ABS(excluded.duration - tracks.duration) > 0.5 OR excluded.sample_rate != tracks.sample_rate OR excluded.bit_depth != tracks.bit_depth) THEN NULL ELSE tracks.lufs END, \
+               true_peak_dbtp = CASE WHEN excluded.fingerprint_blake3 != '' AND excluded.fingerprint_blake3 != tracks.fingerprint_blake3 AND (ABS(excluded.duration - tracks.duration) > 0.5 OR excluded.sample_rate != tracks.sample_rate OR excluded.bit_depth != tracks.bit_depth) THEN NULL ELSE tracks.true_peak_dbtp END, \
+               lra = CASE WHEN excluded.fingerprint_blake3 != '' AND excluded.fingerprint_blake3 != tracks.fingerprint_blake3 AND (ABS(excluded.duration - tracks.duration) > 0.5 OR excluded.sample_rate != tracks.sample_rate OR excluded.bit_depth != tracks.bit_depth) THEN NULL ELSE tracks.lra END, \
+               dr_score = CASE WHEN excluded.fingerprint_blake3 != '' AND excluded.fingerprint_blake3 != tracks.fingerprint_blake3 AND (ABS(excluded.duration - tracks.duration) > 0.5 OR excluded.sample_rate != tracks.sample_rate OR excluded.bit_depth != tracks.bit_depth) THEN NULL ELSE tracks.dr_score END, \
                search_seq = excluded.search_seq, \
                year = COALESCE(excluded.year, tracks.year), \
                added_at = COALESCE(tracks.added_at, excluded.added_at)",
