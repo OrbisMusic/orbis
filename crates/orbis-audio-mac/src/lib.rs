@@ -99,7 +99,10 @@ impl MacAudioHal {
     /// hand its outcome to [`Self::finish_stream`]. Only an acquired hog may change the device's nominal rate:
     /// in shared mode that would retune every other app's output.
     pub fn begin_stream(&mut self, prev_rate: u32, next_rate: u32, prev_mode: StreamMode, next_mode: StreamMode) -> Option<RateLockJob> {
-        self.barrier.trigger_if_needed(prev_rate, next_rate, prev_mode, next_mode);
+        // Shared output keeps the device rate and wire format whatever the track does: nothing to resync, no silence.
+        if self.target.exclusive_hog {
+            self.barrier.trigger_if_needed(prev_rate, next_rate, prev_mode, next_mode);
+        }
         let dev_id = self.target.id.parse::<u32>().unwrap_or(0);
         (self.target.exclusive_hog && dev_id > 0).then(|| RateLockJob { dev_id, rate: next_rate, supported: self.target.supported_rates.clone() })
     }
