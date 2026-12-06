@@ -90,7 +90,8 @@ fn read_track_metadata(path: &Path, ext: &str) -> Option<Track> {
     let mut sample_rate = 44_100_u32;
     let mut bit_depth = 16_u8;
 
-    if let Ok(tagged) = Probe::open(path).and_then(Probe::read) {
+    // Embedded pictures are never used here (the cover is the folder file): skip reading their bytes, MBs per file at 1M tracks.
+    if let Ok(tagged) = Probe::open(path).and_then(|p| p.options(ParseOptions::new().read_cover_art(false)).read()) {
         let props = tagged.properties();
         let secs = props.duration().as_secs_f64();
         if secs.is_finite() && secs > 0.5 {

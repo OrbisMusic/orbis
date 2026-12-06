@@ -38,7 +38,9 @@ pub fn extract_file_tag_graph(track_id: &str, artist: &str, title: &str, path: &
             None => return out,
         }
     } else {
-        let Ok(Ok(tf)) = std::panic::catch_unwind(|| Probe::open(path).and_then(|p| p.options(ParseOptions::new().read_properties(false)).read())) else {
+        let Ok(Ok(tf)) =
+            std::panic::catch_unwind(|| Probe::open(path).and_then(|p| p.options(ParseOptions::new().read_properties(false).read_cover_art(false)).read()))
+        else {
             return out;
         };
         tagged_file = tf;

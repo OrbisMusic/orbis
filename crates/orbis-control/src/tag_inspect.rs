@@ -146,11 +146,16 @@ pub(crate) fn inspect_tags(store: Option<&OrbisStore>, req: &InspectTagsRequest)
     })
 }
 
+const MAX_FOLDER_COVER_BYTES: u64 = 32 * 1024 * 1024;
+
 fn find_folder_cover(audio_path: &std::path::Path) -> Option<(u32, u32, usize, String)> {
     let dir = audio_path.parent()?;
     for name in ["folder.jpg", "cover.jpg", "front.jpg", "folder.png", "cover.png", "front.png"] {
         let cand = dir.join(name);
-        if let Ok(bytes) = std::fs::read(&cand) {
+        // A regular file of sane size only: a huge file, FIFO or /dev/zero link in the folder must not hang or fill RAM.
+        if std::fs::metadata(&cand).is_ok_and(|m| m.is_file() && m.len() <= MAX_FOLDER_COVER_BYTES)
+            && let Ok(bytes) = std::fs::read(&cand)
+        {
             let (w, h) = orbis_library::probe_image_dimensions(&bytes);
             let mime = if name.ends_with(".png") { "image/png" } else { "image/jpeg" };
             return Some((w, h, bytes.len(), mime.into()));

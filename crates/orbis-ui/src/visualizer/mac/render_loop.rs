@@ -58,6 +58,8 @@ pub(super) fn render_loop(layer_addr: usize, sh: &Shared, rx: &Receiver<Cmd>, co
         std::thread::sleep(Duration::from_millis(16));
         let size = sh.size.load(Ordering::Relaxed);
         if size == 0 || sh.hidden.load(Ordering::Relaxed) {
+            // Covered or minimized: wake rarely instead of 62 times a second (the overlay reappears within this).
+            std::thread::sleep(Duration::from_millis(234));
             continue;
         }
         if size != configured {

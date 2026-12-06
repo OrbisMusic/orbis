@@ -28,6 +28,11 @@ pub(crate) fn open_rw_connection(db_path: &Path) -> Result<Connection> {
     Ok(conn)
 }
 
+/// `execute` with the statement kept in the connection's cache: ingest runs each of these once per track.
+fn run(conn: &Connection, sql: &str, params: impl rusqlite::Params) -> rusqlite::Result<usize> {
+    conn.prepare_cached(sql)?.execute(params)
+}
+
 pub(crate) fn exec_ingest_batch(conn: &mut Connection, items: &[IngestTrack], shown: &mut Refreshed) -> Result<u64> {
     let tx = conn.transaction()?;
     let mut last_seq = 0_u64;
@@ -48,12 +53,14 @@ pub(crate) fn exec_ingest_batch(conn: &mut Connection, items: &[IngestTrack], sh
         let ck = t.cluster_key();
         let ed = edition_label_for(t);
         let wave_json = serde_json::to_string(&t.wave)?;
-        tx.execute(
+        run(
+            &tx,
             "INSERT INTO search_outbox (entity_kind, entity_id, title, subtitle, body) VALUES ('track', ?1, ?2, ?3, ?4)",
             params![t.id, t.title, format!("{} · {}", t.artist, t.album), format!("{} {} {} {} {}", t.title, t.artist, t.album, t.genre, item.label)],
         )?;
         let seq = tx.last_insert_rowid().max(0) as u64;
-        tx.execute(
+        run(
+            &tx,
             "INSERT INTO tracks (id, title, album, artist, genre, label, duration, sample_rate, bit_depth, format, is_lossy, is_dsd, cluster_key, edition_label, curation_state, is_online, fingerprint_blake3, audio_path, cover_path, waveform_json, search_seq, year, added_at) \
              VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,1,?16,?17,?18,?19,?20,?21,?22) \
              ON CONFLICT(id) DO UPDATE SET \
@@ -85,13 +92,32 @@ pub(crate) fn exec_ingest_batch(conn: &mut Connection, items: &[IngestTrack], sh
                year = COALESCE(excluded.year, tracks.year), \
                added_at = COALESCE(tracks.added_at, excluded.added_at)",
             params![
-                t.id, t.title, t.album, t.artist, t.genre, item.label, t.duration, t.sample_rate, t.bit_depth,
-                t.format.to_uppercase(), i64::from(t.is_lossy), i64::from(t.is_dsd), ck, ed, item.curation.as_str(),
-                item.fingerprint_blake3, t.audio_path.to_string_lossy(),
-                t.cover_path.as_ref().map(|p| p.to_string_lossy().into_owned()), wave_json, seq as i64, item.year, now_unix_secs()
+                t.id,
+                t.title,
+                t.album,
+                t.artist,
+                t.genre,
+                item.label,
+                t.duration,
+                t.sample_rate,
+                t.bit_depth,
+                t.format.to_uppercase(),
+                i64::from(t.is_lossy),
+                i64::from(t.is_dsd),
+                ck,
+                ed,
+                item.curation.as_str(),
+                item.fingerprint_blake3,
+                t.audio_path.to_string_lossy(),
+                t.cover_path.as_ref().map(|p| p.to_string_lossy().into_owned()),
+                wave_json,
+                seq as i64,
+                item.year,
+                now_unix_secs()
             ],
         )?;
-        tx.execute(
+        run(
+            &tx,
             "INSERT OR IGNORE INTO album_clusters (cluster_key, title, artist, preferred_edition) VALUES (?1, ?2, ?3, ?4)",
             params![ck, t.album, t.artist, ed],
         )?;
@@ -100,16 +126,32 @@ pub(crate) fn exec_ingest_batch(conn: &mut Connection, items: &[IngestTrack], sh
         // keep from_tags = 0), then re-index every credit the track still has.
         // No credit rows now means no credit documents in the search index: its clear (one delete query each) is skipped.
         let had_credits: bool = tx.prepare_cached("SELECT EXISTS(SELECT 1 FROM credits WHERE track_id = ?1)")?.query_row(params![t.id], |r| r.get(0))?;
-        tx.execute("DELETE FROM credits WHERE track_id = ?1 AND from_tags = 1", params![t.id])?;
-        tx.execute("DELETE FROM movements WHERE track_id = ?1", params![t.id])?;
+        run(&tx, "DELETE FROM credits WHERE track_id = ?1 AND from_tags = 1", params![t.id])?;
+        run(&tx, "DELETE FROM movements WHERE track_id = ?1", params![t.id])?;
         let f = &item.facts;
-        tx.execute(
+        run(
+            &tx,
             "INSERT OR REPLACE INTO track_tag_facts (track_id, mb_release, mb_recording, mb_work, isrc, barcode, label, catalog_number, total_tracks, total_discs, track_number, disc_number, album_artist) \
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
-            params![t.id, f.mb_release, f.mb_recording, f.mb_work, f.isrc, f.barcode, f.label, f.catalog_number, f.total_tracks, f.total_discs, f.track_number, f.disc_number, f.album_artist],
+            params![
+                t.id,
+                f.mb_release,
+                f.mb_recording,
+                f.mb_work,
+                f.isrc,
+                f.barcode,
+                f.label,
+                f.catalog_number,
+                f.total_tracks,
+                f.total_discs,
+                f.track_number,
+                f.disc_number,
+                f.album_artist
+            ],
         )?;
         for c in &item.credits {
-            tx.execute(
+            run(
+                &tx,
                 "INSERT INTO credits (track_id, person, role, from_tags) VALUES (?1, ?2, ?3, 1) ON CONFLICT DO NOTHING",
                 params![c.track_id, c.person, c.role.as_str()],
             )?;
@@ -118,10 +160,11 @@ pub(crate) fn exec_ingest_batch(conn: &mut Connection, items: &[IngestTrack], sh
         // The newest outbox row of this track is what the caller waits for; other inserts moved `last_insert_rowid`.
         last_seq = seq;
         if had_credits {
-            tx.execute("INSERT INTO search_outbox (entity_kind, entity_id, title, subtitle, body) VALUES ('credit_clear', ?1, '', '', '')", params![t.id])?;
+            run(&tx, "INSERT INTO search_outbox (entity_kind, entity_id, title, subtitle, body) VALUES ('credit_clear', ?1, '', '', '')", params![t.id])?;
             last_seq = tx.last_insert_rowid().max(0) as u64;
         }
-        let added = tx.execute(
+        let added = run(
+            &tx,
             "INSERT INTO search_outbox (entity_kind, entity_id, title, subtitle, body) \
              SELECT 'credit', track_id, person, role, person || ' ' || role || ' ' || ?2 FROM credits WHERE track_id = ?1",
             params![t.id, t.title],

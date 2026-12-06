@@ -35,6 +35,7 @@ pub async fn fetch_preview_with_client(client: &Client, url: reqwest::Url, ext: 
     let key = blake3::hash(url.as_str().as_bytes()).to_hex();
     let dest = cache_dir.join(format!("{key}.{final_ext}"));
     if dest.is_file() && fs::metadata(&dest).is_ok_and(|m| m.len() > 0) {
+        touch(&dest);
         return Ok(dest);
     }
 
@@ -83,12 +84,18 @@ pub async fn fetch_online_thumb(url_raw: &str, cache_dir: &Path) -> Result<PathB
     fetch_thumb_with_client(shared_client()?, url, cache_dir, THUMB_MAX_BYTES, THUMB_CACHE_CAP_BYTES).await
 }
 
+/// A hit counts as use: the prune evicts the oldest mtime, so a file in use must not look old.
+fn touch(path: &Path) {
+    let _ = File::options().append(true).open(path).and_then(|f| f.set_modified(SystemTime::now()));
+}
+
 /// Internal thumbnail fetcher allowing custom client/caps for deterministic offline tests.
 pub async fn fetch_thumb_with_client(client: &Client, url: reqwest::Url, cache_dir: &Path, max_bytes: usize, cap_bytes: u64) -> Result<PathBuf> {
     fs::create_dir_all(cache_dir)?;
     let key = blake3::hash(url.as_str().as_bytes()).to_hex();
     let dest = cache_dir.join(format!("{key}.img"));
     if dest.is_file() && fs::metadata(&dest).is_ok_and(|m| m.len() > 0) {
+        touch(&dest);
         return Ok(dest);
     }
 
