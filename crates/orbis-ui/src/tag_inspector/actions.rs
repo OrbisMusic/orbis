@@ -47,7 +47,8 @@ impl OrbisApp {
             }
             _ => {}
         }
-        if self.active_table_scope().is_some() {
+        if let Some(scope) = self.active_table_scope() {
+            self.drop_stale_select_all(scope);
             if let Some(existing) = self.engine_ui.tag_inspector.selection.to_target() {
                 let lbl = self.engine_ui.tag_inspector.target_label.clone();
                 self.open_tag_inspector(Some(existing), lbl, cx);

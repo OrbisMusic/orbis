@@ -61,21 +61,35 @@ impl SelectionState {
 }
 
 impl OrbisApp {
+    /// A "select all" belongs to the query it was made in: once the table shows another one (filter, sort, search, other page), it is dropped.
+    pub(crate) fn drop_stale_select_all(&mut self, scope: TableScope) {
+        let stale = self.engine_ui.tag_inspector.selection.select_all_query.as_ref().is_some_and(|q| self.table_query_for(scope).as_ref() != Some(q));
+        if stale {
+            self.engine_ui.tag_inspector.selection.clear();
+        }
+    }
+
     pub fn toggle_tag_row_selection(&mut self, scope: TableScope, row_idx: usize, track_id: String, mods: Modifiers, cx: &mut Context<'_, Self>) {
+        self.drop_stale_select_all(scope);
         if mods.shift
             && let Some(anchor) = self.engine_ui.tag_inspector.selection.last_anchor_row
         {
             let (lo, hi) = (anchor.min(row_idx), anchor.max(row_idx));
-            for i in lo..=hi {
-                if let Some(id) = self.table_row_id_at(scope, i) {
-                    if self.engine_ui.tag_inspector.selection.select_all_query.is_some() {
-                        self.engine_ui.tag_inspector.selection.excluded_ids.remove(&id);
-                    } else {
-                        self.engine_ui.tag_inspector.selection.selected_ids.insert(id);
-                    }
+            // A range is selected whole or not at all: never a part of it, and never past what an explicit selection holds.
+            let ids: Option<Vec<String>> = (hi - lo < MAX_EXPLICIT_TAG_IDS).then(|| (lo..=hi).map(|i| self.table_row_id_at(scope, i)).collect()).flatten();
+            let Some(ids) = ids else {
+                self.toast_error("Select a shorter range, or scroll so every row in it has loaded".to_string());
+                return;
+            };
+            let sel = &mut self.engine_ui.tag_inspector.selection;
+            for id in ids {
+                if sel.select_all_query.is_some() {
+                    sel.excluded_ids.remove(&id);
+                } else if sel.selected_ids.len() < MAX_EXPLICIT_TAG_IDS {
+                    sel.selected_ids.insert(id);
                 }
             }
-            self.engine_ui.tag_inspector.selection.last_anchor_row = Some(row_idx);
+            sel.last_anchor_row = Some(row_idx);
         } else {
             self.engine_ui.tag_inspector.selection.toggle_one(&track_id, Some(row_idx));
         }

@@ -16,8 +16,10 @@ pub fn render_album_detail_body(app: &OrbisApp, id: &str, p: Palette, cx: &mut C
             pages.modal_album.want(0..n, cx);
         });
     }
-    let album_tracks: Vec<&Track> = if seed_key.is_some() { (0..n).filter_map(|i| src.row(i)).collect() } else { Vec::new() };
-    let Some(&lead) = album_tracks.first() else {
+    // Every row read, and of this album: the previous album's rows stay until the new ones land, and Remove must never act on them or on a part.
+    let album_tracks: Vec<&Track> = (0..n).map_while(|i| src.row(i)).collect();
+    let loaded = album_tracks.len() as u64 == n && album_tracks.first().is_some_and(|l| Some(l.cluster_key()) == seed_key);
+    let Some(&lead) = album_tracks.first().filter(|_| loaded) else {
         return (t(loc, "modal.album_details").into(), div().into_any_element());
     };
     let album_ids: Vec<String> = album_tracks.iter().map(|t| t.id.clone()).collect();
