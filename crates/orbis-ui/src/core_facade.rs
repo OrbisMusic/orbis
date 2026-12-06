@@ -65,6 +65,7 @@ impl CoreAudioFacade {
     /// Quitting only: waits at most `limit` for the answer, so a stuck core cannot hang Cmd-Q.
     pub fn wait_at_quit(&self, cmd: OrbisCommand, limit: Duration) -> Option<OrbisResponse> {
         let rx = self.core.post(cmd);
+        let start = Instant::now();
         loop {
             match rx.try_recv() {
                 Ok(resp) => return Some(resp),
