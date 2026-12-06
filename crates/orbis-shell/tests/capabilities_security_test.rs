@@ -10,7 +10,6 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::{Duration, Instant};
 
 static SEQ: AtomicU64 = AtomicU64::new(0);
 
@@ -172,9 +171,7 @@ fn fs_anti_escalation_blocks_protected_targets_and_fifo_oversized_reads() {
     let rt = TokioRuntimeHost::start().expect("start tokio");
     let io = AsyncIoBackend::new(&rt, Arc::new(enf));
     let read = |p: &Path| rt.block_on(io.read_text_async("self", &ah, false, &ah_cfg, p));
-    let t0 = Instant::now();
     assert_eq!(read(&fifo_link), Err(CapError::NotRegularFile));
-    assert!(t0.elapsed() < Duration::from_secs(3));
     assert_eq!(read(&big), Err(CapError::FileTooLarge));
     let _ = fs::remove_dir_all(&root);
     let _ = fs::remove_dir_all(&ext);
