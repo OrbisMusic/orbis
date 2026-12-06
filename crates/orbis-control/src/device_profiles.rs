@@ -135,6 +135,25 @@ impl OrbisCore {
             return;
         }
 
+        // Unplugged and plugged back between two events: the UID is still listed but the device has a new id, so the open stream is dead.
+        if let Some(live) = targets.iter().find(|t| !active_uid.is_empty() && t.uid == active_uid)
+            && live.id != self.audio.current_target().id
+        {
+            let was_playing = self.prepare_device_switch(&active_uid);
+            let switched = self.audio.switch_output(&active_uid).is_ok();
+            if switched {
+                let _ = self.restore_device_profile();
+            }
+            self.resume_after_switch(was_playing);
+            if switched {
+                self.reload_active_audio();
+                self.emit(CoreEvent::Toast { message: "Audio output reconnected".into() });
+            }
+            self.known_device_uids = live_uids;
+            self.emit_state_and_ledger();
+            return;
+        }
+
         let newly_plugged: Vec<&AudioTargetInfo> = targets.iter().filter(|t| !self.known_device_uids.contains(&t.uid)).collect();
         self.known_device_uids = live_uids;
 

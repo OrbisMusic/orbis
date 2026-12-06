@@ -95,6 +95,9 @@ fn run_worker(rx: Receiver<AudioCmd>, mut producer: Producer<RingFrame>, tel: &A
         {
             st.preloaded = next;
             st.pending_preload = None;
+            if let Some(active) = st.active.as_mut() {
+                active.hold_tail(st.preloaded.is_some());
+            }
         }
         if let Some(rx) = &st.pending_ir
             && let Ok((path, rate, ir)) = rx.try_recv()

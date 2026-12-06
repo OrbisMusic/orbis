@@ -160,6 +160,10 @@ impl WorkerState {
         ) {
             return false;
         }
+        let mut prev = self.active.take();
+        if let (Some(next), Some(prev)) = (self.preloaded.as_mut(), prev.as_mut()) {
+            next.continue_from(prev);
+        }
         (self.active, self.active_duration, self.preloaded_duration) = (self.preloaded.take(), self.preloaded_duration, 0.0);
         self.crossfade.reset();
         self.dsp.set_loudness_gain_db(self.preloaded_loudness_db);

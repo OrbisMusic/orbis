@@ -114,6 +114,23 @@ impl AudioSource {
         }
     }
 
+    /// Marks that a gapless successor will continue this source's resampler (see [`Self::continue_from`]): its end
+    /// then pushes no zero tail, which would dip the signal at the join. PCM sources only.
+    pub fn hold_tail(&mut self, on: bool) {
+        if let SourceKind::Symphonia(s) = &mut self.kind {
+            s.hold_tail = on;
+        }
+    }
+
+    /// Continues `prev`'s signal through its resampler (same rates, nothing read yet), so a resampled gapless join
+    /// has no ramp-out/ramp-in dip. `false` when the sources cannot share one.
+    pub fn continue_from(&mut self, prev: &mut Self) -> bool {
+        match (&mut self.kind, &mut prev.kind) {
+            (SourceKind::Symphonia(next), SourceKind::Symphonia(prev)) => next.continue_from(prev),
+            _ => false,
+        }
+    }
+
     /// Retargets a DSD source's PCM output rate in place (e.g. DoP dropped back to the shared PCM stream).
     /// Returns `false` for PCM sources, whose decoders fix their output rate at open.
     pub fn set_out_rate(&mut self, out_rate: u32) -> bool {

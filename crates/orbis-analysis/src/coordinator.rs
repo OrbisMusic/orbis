@@ -150,7 +150,13 @@ impl AnalysisCoordinator {
 /// A panic in any analysis library (stratum-dsp, ebur128, chromaprint...) only fails this file, and a
 /// failure is recorded so the next boot doesn't put the same file first in line again.
 fn analyze_and_store(db: &OrbisDb, id: &str, path: &Path) {
+    let stamp = || std::fs::metadata(path).and_then(|m| m.modified().map(|t| (t, m.len()))).ok();
+    let before = stamp();
     let res = std::panic::catch_unwind(|| analyze_track_file(id, path)).unwrap_or(Err(crate::Error::Panicked));
+    // The file was replaced mid-analysis: the ingest already reset the row, and this result describes the old audio.
+    if res.is_ok() && stamp() != before {
+        return;
+    }
     let saved = match res {
         Ok(analysis) => db.save_analysis(analysis),
         // An unplugged volume is not a broken file: leave it for a later run.

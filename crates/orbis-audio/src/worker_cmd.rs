@@ -97,6 +97,9 @@ impl WorkerState {
             }
             AudioCmd::PreloadNext { path, duration_secs, same_album, loudness_db } => {
                 self.preloaded = None;
+                if let Some(active) = self.active.as_mut() {
+                    active.hold_tail(false);
+                }
                 self.preloaded_loudness_db = if loudness_db.is_finite() { loudness_db } else { 0.0 };
                 // A fade in flight loses its partner here: leaving it active would snap the old track back to full gain.
                 self.crossfade.reset();
@@ -111,6 +114,9 @@ impl WorkerState {
             }
             AudioCmd::ClearPreload => {
                 self.preloaded = None;
+                if let Some(active) = self.active.as_mut() {
+                    active.hold_tail(false);
+                }
                 self.pending_preload = None;
                 self.preloaded_duration = 0.0;
                 self.preloaded_same_album = false;

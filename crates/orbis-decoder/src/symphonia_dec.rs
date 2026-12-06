@@ -30,6 +30,8 @@ pub(crate) struct SymphoniaInner {
     out_idx: usize,
     /// The resampler tail has been pushed for this end of stream.
     flushed: bool,
+    /// A gapless successor will take over this resampler's history, so the end of the stream pushes no zero tail.
+    pub(crate) hold_tail: bool,
     /// The first read failure, which ended the stream.
     pub(crate) read_error: Option<String>,
 }
@@ -79,10 +81,21 @@ impl SymphoniaInner {
                 out_frames: Vec::new(),
                 out_idx: 0,
                 flushed: false,
+                hold_tail: false,
                 read_error: None,
             },
             src_rate,
         ))
+    }
+
+    /// Takes over `prev`'s resampler (its last input frames and phase), so this track continues the signal instead of
+    /// starting from a zero ramp. Only before the first frame was produced.
+    pub(crate) fn continue_from(&mut self, prev: &mut Self) -> bool {
+        if self.out_idx != 0 || !self.out_frames.is_empty() || self.resampler.is_passthrough() || prev.src_rate != self.src_rate || prev.out_rate != self.out_rate {
+            return false;
+        }
+        std::mem::swap(&mut self.resampler, &mut prev.resampler);
+        true
     }
 
     pub(crate) fn seek(&mut self, safe: f64) -> bool {
@@ -136,7 +149,9 @@ impl SymphoniaInner {
                     return None;
                 }
                 self.flushed = true;
-                self.resampler.flush(&mut self.out_frames);
+                if !self.hold_tail {
+                    self.resampler.flush(&mut self.out_frames);
+                }
                 continue;
             };
             let (decoder, sample_buf, sample_spec, raw) = (&mut self.decoder, &mut self.sample_buf, &mut self.sample_spec, &mut self.raw_frames);

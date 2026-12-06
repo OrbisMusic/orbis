@@ -28,6 +28,7 @@ pub(crate) struct Refreshed {
 struct Prev {
     scan_order: i64,
     missing: bool,
+    online: bool,
     album_key: Option<String>,
     sig: Option<i64>,
     lib_order: Option<i64>,
@@ -37,7 +38,7 @@ struct Prev {
 /// Catalog rows of the ids in `?1` (a JSON array) and every row sharing a file with one of them (a relinked file can
 /// sit under two ids: only the newest shows, so both are recomputed). Rows outside the user catalog are left alone.
 const ROWS_SQL: &str = "SELECT id, title, album, artist, genre, duration, sample_rate, bit_depth, format, is_lossy, is_dsd, cover_path, \
-       audio_path, scan_order, missing, album_key, disp_sig, lib_order, visible FROM tracks \
+       audio_path, scan_order, missing, album_key, disp_sig, lib_order, visible, is_online FROM tracks \
      WHERE scan_order IS NOT NULL AND id IN (SELECT value FROM json_each(?1) UNION \
        SELECT o.id FROM tracks t JOIN tracks o ON o.audio_path = t.audio_path WHERE t.id IN (SELECT value FROM json_each(?1)))";
 
@@ -135,7 +136,7 @@ fn refresh_rows(conn: &Connection, ids: &[String], renames: &mut Renames) -> Res
             cover_path: r.get::<_, Option<String>>(11)?.map(PathBuf::from),
             audio_path: PathBuf::from(r.get::<_, String>(12)?),
         };
-        let prev = Prev { scan_order: r.get(13)?, missing: r.get(14)?, album_key: r.get(15)?, sig: r.get(16)?, lib_order: r.get(17)?, visible: r.get(18)? };
+        let prev = Prev { scan_order: r.get(13)?, missing: r.get(14)?, album_key: r.get(15)?, sig: r.get(16)?, lib_order: r.get(17)?, visible: r.get(18)?, online: r.get(19)? };
         Ok((track, prev))
     })?;
     for row in rows {
@@ -185,14 +186,11 @@ fn write_rows(conn: &Connection, tracks: &[Track], prevs: &[Prev], release_pos: 
         conn.prepare_cached("INSERT INTO tracks_fts (rowid, disp_title, disp_artist, disp_album) SELECT rowid, ?2, ?3, ?4 FROM tracks WHERE id = ?1")?;
     // The newest row of a file shows; an older one (a relinked id) stays hidden.
     let mut newer = conn.prepare_cached("SELECT EXISTS (SELECT 1 FROM tracks WHERE audio_path = ?1 AND id != ?2 AND missing = 0 AND scan_order > ?3)")?;
-    // One check per `/Volumes/<name>` root, not per file: a dead NAS must not stall the writer per track.
-    let mut volumes: HashMap<PathBuf, bool> = HashMap::new();
     let mut albums = HashSet::new();
     for (t, prev) in tracks.iter().zip(prevs) {
-        let up =
-            crate::reconcile::volume_root(&t.audio_path).is_none_or(|root| *volumes.entry(root).or_insert_with_key(|r| crate::reconcile::volume_online(r)));
         let twin_newer: bool = newer.query_row(params![t.audio_path.to_string_lossy(), t.id, prev.scan_order], |r| r.get(0))?;
-        let visible = !prev.missing && up && !twin_newer;
+        // `is_online` is kept by the volume watcher; reading `/Volumes` here would let a hung mount stall the writer.
+        let visible = !prev.missing && prev.online && !twin_newer;
         let pos = release_pos.get(&t.id).copied();
         let sig = display_sig(t, prev.scan_order, pos);
         let has_album = t.has_album();
