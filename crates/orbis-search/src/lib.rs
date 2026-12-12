@@ -145,6 +145,18 @@ impl SearchIndex {
     pub fn sync_from_db(&self, db: &OrbisDb) -> Result<u64> {
         // A caller that finds a sync running leaves it the work (it replays everything in the outbox) instead of waiting.
         let Ok(_running) = self.syncing.try_lock() else { return Ok(self.synced_seq()) };
+        self.sync_locked(db)
+    }
+
+    /// Like [`Self::sync_from_db`] for a read that must see the latest writes (a search): waits for a running sync
+    /// (one bounded call of the catch-up thread), then replays what is left.
+    pub fn sync_for_read(&self, db: &OrbisDb) -> Result<u64> {
+        let _running = self.syncing.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        self.sync_locked(db)
+    }
+
+    /// The sync itself; the caller holds `syncing`.
+    fn sync_locked(&self, db: &OrbisDb) -> Result<u64> {
         if self.recreated.load(Ordering::Relaxed) {
             db.reenqueue_all_search()?;
             self.recreated.store(false, Ordering::Relaxed);

@@ -135,7 +135,7 @@ impl OrbisCore {
             OrbisCommand::ListUserTags => self.handle_list_user_tags(),
             OrbisCommand::GetTracks { track_ids } => OrbisResponse::Tracks(self.db.tracks(&track_ids).unwrap_or_default()),
             OrbisCommand::Search { query, limit } => {
-                let _ = self.search.sync_from_db(&self.db);
+                let _ = self.search.sync_for_read(&self.db);
                 let cap = if limit == 0 { 25 } else { limit.min(100) };
                 match self.search.unified_search(&query, cap) {
                     Ok(hits) => OrbisResponse::Search(hits),
@@ -200,7 +200,7 @@ impl OrbisCore {
     /// Lens text query goes through the tantivy index; falls back to the SQL `LIKE` scan if the index fails.
     fn lens_with_index(&self, criteria: &orbis_types::LensCriteria) -> crate::Result<orbis_types::LensResult> {
         if let Some(q) = criteria.query.as_deref().filter(|q| !q.trim().is_empty()) {
-            let _ = self.search.sync_from_db(&self.db);
+            let _ = self.search.sync_for_read(&self.db);
             match self.search.track_ids_matching(q) {
                 Ok(Some(ids)) => return Ok(self.db.query_lens_in(criteria, &ids)?),
                 Ok(None) => {}
