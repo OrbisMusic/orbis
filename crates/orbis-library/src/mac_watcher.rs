@@ -14,6 +14,8 @@ pub struct MacLibraryWatcher {
     disk_arb: DiskVolumeWatcher,
     rx: Receiver<PathBuf>,
     pending: HashSet<PathBuf>,
+    /// More changes arrived than `MAX_PENDING`: the paths were dropped and a full check must replace them.
+    overflowed: bool,
     mounted: Option<Vec<OsString>>,
     last_emit: Option<Instant>,
     debounce: Duration,
@@ -21,6 +23,8 @@ pub struct MacLibraryWatcher {
 
 /// Most paths one poll hands to the core.
 const MAX_PATHS_PER_POLL: usize = 4_096;
+/// Changed paths kept between polls; an rsync of a million files would otherwise hold millions of paths.
+const MAX_PENDING: usize = 50_000;
 
 impl MacLibraryWatcher {
     /// Watches every root that exists; missing roots (e.g. an unplugged drive) are skipped.
@@ -44,6 +48,7 @@ impl MacLibraryWatcher {
             disk_arb: DiskVolumeWatcher::start(),
             rx,
             pending: HashSet::new(),
+            overflowed: false,
             mounted: None,
             last_emit: None,
             debounce: Duration::from_millis(debounce_ms.max(50)),
@@ -58,7 +63,14 @@ impl MacLibraryWatcher {
     /// Drains debounced filesystem change paths without blocking the caller.
     pub fn poll_changed_paths(&mut self) -> Vec<PathBuf> {
         while let Ok(p) = self.rx.try_recv() {
+            if self.overflowed {
+                continue;
+            }
             self.pending.insert(p);
+            if self.pending.len() > MAX_PENDING {
+                self.pending = HashSet::new();
+                self.overflowed = true;
+            }
         }
         if self.pending.is_empty() || self.last_emit.is_some_and(|t| t.elapsed() < self.debounce) {
             return Vec::new();
@@ -70,6 +82,11 @@ impl MacLibraryWatcher {
             self.pending.remove(p);
         }
         batch
+    }
+
+    /// True once after changes overflowed `MAX_PENDING` and were dropped: the caller checks the whole library instead.
+    pub fn take_overflow(&mut self) -> bool {
+        std::mem::take(&mut self.overflowed)
     }
 
     /// Puts paths back for the next poll (work a poll chose to leave for later).

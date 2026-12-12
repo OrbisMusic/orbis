@@ -61,6 +61,8 @@ pub struct ShellHostState {
     pub(crate) sent_rev: Option<u64>,
     pub listeners: Vec<WindowListener>,
     pub tree_anims: bool,
+    /// The longest transition in the mounted trees: frames run until `started` plus this.
+    pub tree_transition_ms: u32,
     pub tree_meters: bool,
     pub input: Option<FocusedInput>,
     pub focused_mod: Option<String>,
@@ -96,6 +98,7 @@ impl ShellHostState {
             sent_rev: None,
             listeners: Vec::new(),
             tree_anims: false,
+            tree_transition_ms: 0,
             tree_meters: false,
             input: None,
             focused_mod: None,

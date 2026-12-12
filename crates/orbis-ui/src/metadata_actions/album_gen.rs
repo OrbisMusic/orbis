@@ -9,6 +9,7 @@ use futures_util::StreamExt;
 use gpui::Context;
 use orbis_mcp::metadata_gen::{AlbumIdentity, generate_album_bundle, generate_album_tracks};
 use orbis_types::{AlbumMetadata, Credit, OrbisCommand, OrbisResponse, QueryRequest, Track, TrackMetadata};
+use std::collections::HashMap;
 use std::sync::{
     Arc,
     atomic::{AtomicBool, Ordering},
@@ -42,12 +43,15 @@ impl OrbisApp {
         let queries = self.queries.clone();
         cx.spawn(async move |this, cx| {
             let tracks = read_query_tracks(&queries, album_tracks_query(&cluster_key), MAX_ALBUM_TRACKS).await.unwrap_or_default();
+            // What the catalog holds now: which tracks have a profile, and what a rerun merges into (lyrics kept).
+            let ids: Vec<String> = tracks.iter().map(|t| t.id.clone()).collect();
+            let existing = queries.ask(|r| QueryRequest::TrackMeta(ids, r)).await.unwrap_or_default();
             let _ = this.update(cx, |app, cx| {
                 if app.engine_ui.meta.busy_albums.contains(&cluster_key) {
                     if tracks.is_empty() {
                         app.engine_ui.meta.busy_albums.remove(&cluster_key);
                     } else {
-                        app.start_album_generation(cluster_key, every_track, tracks, cx);
+                        app.start_album_generation(cluster_key, every_track, tracks, existing, cx);
                     }
                 }
             });
@@ -55,14 +59,21 @@ impl OrbisApp {
         .detach();
     }
 
-    fn start_album_generation(&mut self, cluster_key: String, every_track: bool, album_tracks: Vec<Track>, cx: &mut Context<'_, Self>) {
+    fn start_album_generation(
+        &mut self,
+        cluster_key: String,
+        every_track: bool,
+        album_tracks: Vec<Track>,
+        existing: HashMap<String, TrackMetadata>,
+        cx: &mut Context<'_, Self>,
+    ) {
         // Tracks per LLM call (more overflows the output budget) and tracks-only calls in flight at once.
         const BATCH: usize = 8;
         const PARALLEL: usize = 3;
         // Tracks already being generated on their own are left to that run.
         let tracks_needing_meta: Vec<Track> = album_tracks
             .iter()
-            .filter(|t| (every_track || !self.engine_ui.meta.track_meta.contains_key(&t.id)) && !self.engine_ui.meta.busy_tracks.contains(&t.id))
+            .filter(|t| (every_track || !existing.contains_key(&t.id)) && !self.engine_ui.meta.busy_tracks.contains(&t.id))
             // The dossier buttons stay one LLM call; only "AI All Tracks" runs every batch.
             .take(if every_track { usize::MAX } else { BATCH })
             .cloned()
@@ -190,7 +201,7 @@ impl OrbisApp {
                         AlbumGenEvent::Album(Err(e)) => album_err = Some(e),
                         AlbumGenEvent::BatchFailed(e) => batch_errs.push(e),
                         AlbumGenEvent::Track(tm) => {
-                            let old = app.engine_ui.meta.track_meta.get(&tm.track_id).cloned();
+                            let old = existing.get(&tm.track_id).cloned();
                             let mut tm = merge_track_rerun(tm, old.as_ref());
                             keep_known_lyrics(&mut tm, old.as_ref());
                             if tm.has_lyrics() {

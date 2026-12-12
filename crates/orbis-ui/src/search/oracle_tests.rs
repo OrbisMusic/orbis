@@ -2,7 +2,7 @@
 
 use super::cache::OfflineMatches;
 use super::offline_section::local_query;
-use crate::tracks::query_equivalence_tests::{Library, library_of, query_ids};
+use crate::tracks::query_equivalence_tests::{Library, digest_strs, library_of, query_ids};
 use orbis_types::{PersistedSession, SearchHitKind};
 
 const ANH_TITLES: [&str; 5] = ["Anh Còn Nợ Em", "Thành phố buồn", "Bức Tranh", "Thanh Xuân", "Ánh Trăng"];
@@ -15,15 +15,6 @@ fn oracle_library() -> Library {
         }
     }
     library_of("search-oracle", tracks, PersistedSession::default())
-}
-
-fn digest_strs<'a>(items: impl IntoIterator<Item = &'a str>) -> String {
-    let mut h = blake3::Hasher::new();
-    for s in items {
-        h.update(s.as_bytes());
-        h.update(b"\n");
-    }
-    h.finalize().to_hex()[..16].to_string()
 }
 
 /// The section as the page builds it: the section read (hits, albums, artists), then the text listing without the hits.

@@ -39,7 +39,7 @@ fn sqlite_session_roundtrips_and_sanitizes_partial_json() {
     session.liked.push("solaris".into());
     db.store(StoreWrite::Session(Box::new(session))).expect("save session");
 
-    let loaded = store.load_session(&ids);
+    let loaded = store.load_session(&ids).expect("load session");
     assert_eq!(loaded.volume, 88);
     assert_eq!(loaded.theme, DeckThemeId::WarmAnalogAmber);
     assert!(!loaded.slots.sidebar_blur);
@@ -152,7 +152,7 @@ fn corrupt_session_json_is_backed_up_before_defaults() {
     let (db, store) = open_pair(&db_path, &dir);
     let raw = rusqlite::Connection::open(&db_path).unwrap();
     raw.execute("INSERT OR REPLACE INTO kv_state (key, val) VALUES ('session_v1', '{\"volume\": oops')", []).unwrap();
-    let loaded = store.load_session(&[]);
+    let loaded = store.load_session(&[]).expect("load session");
     assert_eq!(loaded.volume, PersistedSession::default().volume);
     // The writer keeps the unreadable blob before its first save replaces it.
     db.store(StoreWrite::Session(Box::new(loaded))).unwrap();

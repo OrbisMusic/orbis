@@ -174,7 +174,7 @@ impl OrbisCore {
                 orbis_db::separators::set_extra_separators(&separators);
                 OrbisResponse::Ok { message: "separators set".into() }
             }
-            OrbisCommand::ReindexSearch => match self.search.reset_for_restore().and_then(|()| self.search.sync_from_db(&self.db)) {
+            OrbisCommand::ReindexSearch => match self.search.reset_for_restore() {
                 Ok(_) => {
                     self.search.catch_up(&self.db);
                     // Posted after a catalog restore: the restored database holds the queue now, and the saver must not write the old one over it.

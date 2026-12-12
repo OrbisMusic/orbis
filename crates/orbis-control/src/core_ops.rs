@@ -43,7 +43,7 @@ impl OrbisCore {
     /// `initial`: the start's library, ingested only into an empty catalog.
     pub(crate) fn bootstrap_graph_and_analysis(&mut self, initial: &[Track]) {
         ingest_pending(&self.db, initial);
-        let _ = self.search.sync_from_db(&self.db);
+        self.search.catch_up(&self.db);
         self.analyzer.start_backfill();
     }
 
@@ -82,7 +82,7 @@ impl OrbisCore {
                 if let Err(e) = ingest_into_db(&self.db, &all) {
                     return OrbisResponse::Error { code: "ingest_failed".into(), message: e.to_string() };
                 }
-                let _ = self.search.sync_from_db(&self.db);
+                self.search.catch_up(&self.db);
             }
             self.forget_cached_tracks();
             for tr in &fresh {
@@ -107,13 +107,14 @@ impl OrbisCore {
             Ok(found) => found.into_iter().map(|(_, row, _)| row).collect(),
             Err(e) => return crate::queue_ops::queue_read_failed(&e),
         };
+        self.skip_in_scan(&ids);
         let removed = match self.db.forget_tracks(ids.clone()) {
             Ok(n) => n,
             Err(e) => return OrbisResponse::Error { code: "remove_failed".into(), message: e.to_string() },
         };
         self.library_len = self.library_len.saturating_sub(usize::try_from(removed).unwrap_or(usize::MAX));
         self.forget_cached_tracks();
-        let _ = self.search.sync_from_db(&self.db);
+        self.search.catch_up(&self.db);
         let len = self.queue.len();
         let positions = self.queue.remove_ids(&rows);
         if !positions.is_empty() {

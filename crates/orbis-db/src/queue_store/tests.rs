@@ -102,6 +102,17 @@ fn undo_restores_one_level() {
 }
 
 #[test]
+fn undo_after_a_library_removal_keeps_the_playing_track() {
+    let mut qm = QueueModel::default();
+    qm.replace(entries(&ids(&["a", "b", "c", "d", "e"])), None);
+    qm.save_undo(2); // playing "c"
+    qm.truncate_after(2);
+    qm.remove_ids(&HashSet::from([row("a")]));
+    let slot = qm.undo().unwrap();
+    assert_eq!(name(qm.queue[slot as usize].row), "c");
+}
+
+#[test]
 fn remove_ids_reports_positions() {
     let mut qm = QueueModel::default();
     qm.replace(entries(&ids(&["a", "b", "c", "d"])), Some((1, 5)));

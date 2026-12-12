@@ -7,13 +7,18 @@ pub struct StreamingR128Waveform {
     meter: EbuR128,
     sample_rate: u32,
     blocks: Vec<(f32, f32, usize)>,
+    /// Frames per block: doubles each time `blocks` reaches `MAX_BLOCKS`, so a long file keeps a fixed size.
+    block_frames: usize,
 }
+
+/// About 1 MB of blocks. shortcut: past ~54 hours at 44.1 kHz a block outgrows the 3 s DR window; cap longer files then.
+const MAX_BLOCKS: usize = 65_536;
 
 impl StreamingR128Waveform {
     pub fn new(sample_rate: u32) -> Result<Self> {
         let sr = sample_rate.max(8_000);
         let meter = EbuR128::new(2, sr, Mode::I | Mode::TRUE_PEAK | Mode::LRA)?;
-        Ok(Self { meter, sample_rate: sr, blocks: Vec::new() })
+        Ok(Self { meter, sample_rate: sr, blocks: Vec::new(), block_frames: 256 })
     }
 
     pub fn push_interleaved(&mut self, interleaved: &[f32]) -> Result<()> {
@@ -29,7 +34,7 @@ impl StreamingR128Waveform {
     /// Feeds only the waveform/DR micro-blocks (no loudness metering), e.g. past the loudness analysis cap.
     pub fn push_waveform_only(&mut self, interleaved: &[f32]) {
         let frames = interleaved.len() / 2;
-        // Store compact 256-frame micro-blocks (~16 bytes/5.8ms -> < 1 MB even for 1-hour tracks).
+        // Measured over 256-frame micro-blocks, folded into blocks of `block_frames`.
         const BLOCK_FRAMES: usize = 256;
         let mut pos = 0_usize;
         while pos < frames {
@@ -43,7 +48,19 @@ impl StreamingR128Waveform {
                 sum_sq += m * m;
                 peak = peak.max(l.max(r));
             }
-            self.blocks.push((sum_sq, peak, end - pos));
+            match self.blocks.last_mut() {
+                Some(last) if last.2 < self.block_frames => {
+                    last.0 += sum_sq;
+                    last.1 = last.1.max(peak);
+                    last.2 += end - pos;
+                }
+                _ => self.blocks.push((sum_sq, peak, end - pos)),
+            }
+            if self.blocks.len() >= MAX_BLOCKS {
+                // Sums and counts add, peaks take the max: DR and the waveform read the same file, coarser.
+                self.blocks = self.blocks.chunks(2).map(|p| p.iter().fold((0.0, 0.0_f32, 0), |a, b| (a.0 + b.0, a.1.max(b.1), a.2 + b.2))).collect();
+                self.block_frames *= 2;
+            }
             pos = end;
         }
     }
@@ -134,7 +151,7 @@ fn fold_blocks_to_256(blocks: &[(f32, f32, usize)]) -> Vec<u8> {
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
-    use super::{StreamingR128Waveform, compute_dr_score};
+    use super::{MAX_BLOCKS, StreamingR128Waveform, compute_dr_score};
     use std::f32::consts::PI;
 
     #[test]
@@ -161,5 +178,18 @@ mod tests {
         assert!(dr_loud < 3.0, "square-like brickwall should have low DR, got {dr_loud}");
         assert!(dr_dyn > 10.0, "dynamic transient audio should score DR10+, got {dr_dyn}");
         assert!(compute_dr_score(&[], sr).is_none());
+    }
+
+    #[test]
+    fn a_long_file_keeps_a_bounded_block_list() {
+        let mut w = StreamingR128Waveform::new(44_100).unwrap();
+        let chunk = vec![0.25_f32; 1 << 21]; // 2^20 frames
+        // Four times the frames the cap holds at 256 frames a block.
+        for _ in 0..(MAX_BLOCKS * 256 * 4 / (1 << 20)) {
+            w.push_waveform_only(&chunk);
+        }
+        assert!(w.blocks.len() < MAX_BLOCKS);
+        assert_eq!(w.blocks.iter().map(|b| b.2).sum::<usize>(), MAX_BLOCKS * 256 * 4, "no frame is lost");
+        assert!(w.finish_with_dr().4.iter().all(|&b| b == 255), "a flat signal stays flat");
     }
 }

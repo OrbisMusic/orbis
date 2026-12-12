@@ -4,7 +4,7 @@ use crate::editions::edition_label_for;
 use crate::writer::IngestTrack;
 use orbis_types::{Movement, TrackAnalysis, Work};
 use rusqlite::{Connection, OptionalExtension, params};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 fn now_unix_secs() -> i64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64)
@@ -238,7 +238,7 @@ pub(crate) fn exec_relink_path(conn: &mut Connection, fp: &str, path: &Path, sho
         let mut stmt = tx.prepare("SELECT id, audio_path FROM tracks WHERE fingerprint_blake3 = ?1 AND audio_path != ?2")?;
         stmt.query_map(params![fp, new_path], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?
             .flatten()
-            .filter(|(_, old)| !PathBuf::from(old).exists())
+            .filter(|(_, old)| definitely_missing(Path::new(old)))
             .map(|(id, _)| id)
             .collect()
     };

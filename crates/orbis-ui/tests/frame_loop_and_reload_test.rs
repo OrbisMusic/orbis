@@ -52,13 +52,19 @@ fn frame_loop_is_0hz_idle_and_120hz_only_with_live_motion() {
     }
 
     let mut tree = UiNodeSpec::new(UiNodeKind::Div);
-    assert_eq!(tree_motion(&tree), (false, false));
+    assert_eq!(tree_motion(&tree), (false, false, 0));
     tree.children.push(UiNodeSpec::new(UiNodeKind::VuMeter { label: None, style: None }));
-    assert_eq!(tree_motion(&tree), (false, true));
+    assert_eq!(tree_motion(&tree), (false, true, 0));
+    // A still loop and a transition do not keep frames coming by themselves.
+    let mut still = UiNodeSpec::new(UiNodeKind::Div);
+    still.anims.push(AnimSpec::Spin { period_ms: 0 });
+    still.anims.push(AnimSpec::Transition { prop: orbis_shell::AnimProp::Opacity, duration_ms: 300 });
+    tree.children.push(still);
+    assert_eq!(tree_motion(&tree), (false, true, 300));
     let mut spinner = UiNodeSpec::new(UiNodeKind::Div);
     spinner.anims.push(AnimSpec::Spin { period_ms: 900 });
     tree.children.push(spinner);
-    assert_eq!(tree_motion(&tree), (true, true));
+    assert_eq!(tree_motion(&tree), (true, true, 300));
 }
 
 #[test]

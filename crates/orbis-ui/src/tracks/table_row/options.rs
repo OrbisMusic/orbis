@@ -24,7 +24,7 @@ pub(super) fn render_options_cell(
 ) -> gpui::Div {
     let in_later = app.is_in_listen_later(ListenLaterKind::Track, &tr.id);
     let (tid_ai, tid_spectro, tid_later, tid_opt) = (tr.id.clone(), tr.id.clone(), tr.id.clone(), tr.id.clone());
-    let has_ai = app.engine_ui.meta.track_meta.contains_key(&tr.id);
+    let has_ai = app.track_meta(&tr.id).is_some();
     let open_row_menu = move |this: &mut OrbisApp, s: usize| {
         this.table_view_mut(scope).close_popovers();
         this.playlist_view.header_menu_open = false;

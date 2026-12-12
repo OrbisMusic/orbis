@@ -14,7 +14,8 @@ use std::time::{Duration, Instant, SystemTime};
 
 const INDEX_SYNC_EVERY: Duration = Duration::from_secs(5);
 const PROGRESS_INTERVAL: Duration = Duration::from_millis(100);
-const RECENT_WRITE_TTL: Duration = Duration::from_secs(10);
+/// Longer than the watcher poll (15 s) plus its backlog, or the job's own writes come back as outside retags.
+const RECENT_WRITE_TTL: Duration = Duration::from_secs(45);
 const RECENT_WRITE_CAP: usize = 2048;
 
 #[derive(Default)]
@@ -216,7 +217,7 @@ impl OrbisCore {
             self.emit(CoreEvent::TagJobProgress { job_id, done, total, failed });
         }
         if need_index_sync {
-            let _ = self.search.sync_from_db(&self.db);
+            self.search.catch_up(&self.db);
         }
         if finished {
             self.background.tag_job = None;

@@ -5,11 +5,12 @@ use orbis_types::{COUNTED_PLAY_PCT, PersistedSession};
 use rusqlite::{Connection, OptionalExtension, params};
 
 impl OrbisStore {
-    pub fn load_session(&self, track_ids: &[String]) -> PersistedSession {
-        let raw: Option<String> = self.conn.query_row("SELECT val FROM kv_state WHERE key = 'session_v1'", [], |r| r.get(0)).ok();
+    /// A read error is returned, not taken for "no session": the first save would then wipe likes and playlists.
+    pub fn load_session(&self, track_ids: &[String]) -> Result<PersistedSession> {
+        let raw: Option<String> = self.conn.query_row("SELECT val FROM kv_state WHERE key = 'session_v1'", [], |r| r.get(0)).optional()?;
         // An unreadable blob is kept by the first save of the run (`exec_save_session`).
         let Some(mut s) = raw.and_then(|json| serde_json::from_str::<PersistedSession>(&json).ok()) else {
-            return PersistedSession::default_for(track_ids);
+            return Ok(PersistedSession::default_for(track_ids));
         };
         if s.play_counts.is_empty() {
             for h in s.play_history.iter().filter(|h| h.played_pct >= COUNTED_PLAY_PCT) {
@@ -21,7 +22,7 @@ impl OrbisStore {
         if !s.elapsed.is_finite() || s.elapsed < 0.0 {
             s.elapsed = 0.0;
         }
-        s
+        Ok(s)
     }
 }
 
@@ -73,10 +74,10 @@ mod tests {
         let entry = |pct: u8| PlayHistoryEntry { id: 0, track_id: "t".into(), played_at_unix: 1, played_pct: pct, duration: 1.0 };
         let mut s = PersistedSession { play_history: vec![entry(100), entry(31), entry(10)], ..Default::default() };
         save(&s);
-        assert_eq!(st.load_session(&[]).play_counts.get("t"), Some(&2), "only listens past the threshold count");
+        assert_eq!(st.load_session(&[]).unwrap().play_counts.get("t"), Some(&2), "only listens past the threshold count");
         s.play_counts.insert("t".into(), 40);
         save(&s);
-        assert_eq!(st.load_session(&[]).play_counts.get("t"), Some(&40), "existing counts are not re-seeded");
+        assert_eq!(st.load_session(&[]).unwrap().play_counts.get("t"), Some(&40), "existing counts are not re-seeded");
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

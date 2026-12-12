@@ -31,21 +31,19 @@ fn buffer_evicts_oldest_album_past_cap() {
 }
 
 #[test]
-fn build_album_job_skips_completed_album_and_uses_lyrics_only_when_needed() {
+fn a_known_album_gets_a_lyrics_job_and_tracks_with_saved_lyrics_are_dropped() {
     let mut meta = MetadataUiState::default();
     let mut seen = HashSet::new();
     let t1 = track("1", "Alb");
     let t2 = track("2", "Alb");
     let ck = t1.cluster_key();
     meta.album_meta.insert(ck.clone(), AlbumMetadata { cluster_key: ck.clone(), online_source: Some("iTunes".into()), ..Default::default() });
-    meta.track_meta.insert("1".into(), TrackMetadata { track_id: "1".into(), lyrics_lrc: Some("[00:01.00] hi".into()), ..Default::default() });
-
-    match build_album_job(&meta, &mut seen, ck.clone(), vec![t1.clone(), t2.clone()]) {
-        Some(EnrichJob::AlbumLyrics { tracks_needing_meta, .. }) => assert_eq!(tracks_needing_meta.len(), 1),
-        _ => panic!("expected AlbumLyrics job for newly added track"),
-    }
-    meta.track_meta.insert("2".into(), TrackMetadata { track_id: "2".into(), lyrics_lrc: Some("[00:02.00] yo".into()), ..Default::default() });
-    assert!(build_album_job(&meta, &mut seen, ck, vec![t1]).is_none());
+    let Some(EnrichJob::AlbumLyrics { tracks_needing_meta, .. }) = build_album_job(&meta, &mut seen, ck, vec![t1, t2]) else {
+        panic!("expected AlbumLyrics job for an album already looked up");
+    };
+    let saved = HashMap::from([("1".to_string(), TrackMetadata { track_id: "1".into(), lyrics_lrc: Some("[00:01.00] hi".into()), ..Default::default() })]);
+    let left: Vec<String> = needing_lyrics(tracks_needing_meta, &saved).into_iter().map(|t| t.id).collect();
+    assert_eq!(left, vec!["2".to_string()]);
 }
 
 #[test]

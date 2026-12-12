@@ -7,6 +7,7 @@ use super::query_equivalence_tests::{Library, fixture, library_of, query_ids};
 use super::state::{TrackSortColumn, TracksViewState};
 use crate::genre_catalog::resolve_track_genre;
 use crate::rating::track_key;
+use crate::tracks::query_equivalence_tests::digest_ids;
 use orbis_types::library_query::{LibraryQuery, QuerySort};
 use orbis_types::{LibraryFacets, PersistedSession};
 use std::collections::BTreeMap;
@@ -57,15 +58,6 @@ fn make_view(filter: &str, sort: TrackSortColumn, asc: bool) -> TracksViewState 
         "rate3" => TracksViewState { min_rating: 3, sort_col: sort, sort_asc: asc, ..Default::default() },
         other => panic!("unknown filter {other}"),
     }
-}
-
-fn digest_ids(ids: &[String]) -> String {
-    let mut h = blake3::Hasher::new();
-    for id in ids {
-        h.update(id.as_bytes());
-        h.update(b"\n");
-    }
-    h.finalize().to_hex()[..16].to_string()
 }
 
 fn sort_by_name(name: &str) -> TrackSortColumn {

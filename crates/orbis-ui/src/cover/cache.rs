@@ -3,7 +3,7 @@ use gpui::{App, Bounds, Canvas, Corners, Pixels, RenderImage, Window, WindowId, 
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 
 #[derive(Clone, PartialEq, Eq, Hash)]
 pub(super) enum CoverSrc {
@@ -31,9 +31,14 @@ const MAX_SOURCE_SIDE: u32 = 1024;
 struct CropCache {
     tick: u64,
     sources: HashMap<CoverSrc, (Option<Arc<image::RgbaImage>>, u64)>,
+    /// Files being decoded off the UI thread.
+    pending: std::collections::HashSet<CoverSrc>,
     /// Per window: each window's atlas releases only its own sprites.
     crops: HashMap<WindowId, Thumbs<(CoverSrc, u32)>>,
 }
+
+/// Files decoded by the background executor, waiting for the UI thread's next paint to adopt them.
+static DECODED: Mutex<Vec<(CoverSrc, Option<Arc<image::RgbaImage>>)>> = Mutex::new(Vec::new());
 
 thread_local! {
     static CROPS: RefCell<CropCache> = RefCell::new(CropCache::default());
@@ -47,15 +52,25 @@ fn evict_oldest<K: Clone + Eq + std::hash::Hash, V>(map: &mut HashMap<K, (V, u64
     map.remove(&oldest).map(|(v, _)| v)
 }
 
+/// Assets and patterns, made on the UI thread (in memory, no disk); files go through `decode_file` off it.
 fn load_source(src: &CoverSrc, cx: &App) -> Option<Arc<image::RgbaImage>> {
     let bytes = match src {
-        CoverSrc::File(path) => crate::thumb_cache::read_regular_bounded(path, crate::thumb_cache::MAX_COVER_SRC_BYTES)?,
+        CoverSrc::File(path) => return decode_file(path),
         CoverSrc::Asset(path) => cx.asset_source().load(path).ok()??.into_owned(),
         &CoverSrc::Pattern { idx, accent, canvas, side } => {
             return crate::cover_pattern::rasterize(idx, accent, canvas, side, cx).map(Arc::new);
         }
     };
-    let decoded = crate::thumb_cache::decode_bounded(&bytes)?;
+    decode_bytes(&bytes)
+}
+
+/// Reads and decodes a cover file; it may sit on a slow network volume, so never during paint.
+fn decode_file(path: &std::path::Path) -> Option<Arc<image::RgbaImage>> {
+    decode_bytes(&crate::thumb_cache::read_regular_bounded(path, crate::thumb_cache::MAX_COVER_SRC_BYTES)?)
+}
+
+fn decode_bytes(bytes: &[u8]) -> Option<Arc<image::RgbaImage>> {
+    let decoded = crate::thumb_cache::decode_bounded(bytes)?;
     let decoded = if decoded.width().max(decoded.height()) > MAX_SOURCE_SIDE { decoded.thumbnail(MAX_SOURCE_SIDE, MAX_SOURCE_SIDE) } else { decoded };
     Some(Arc::new(decoded.to_rgba8()))
 }
@@ -84,6 +99,12 @@ impl CropCache {
         let bucket = (aspect * ASPECT_STEPS).round().max(1.0) as u32;
         let key = (src.clone(), bucket);
         let win = window.window_handle().window_id();
+        for (s, img) in std::mem::take(&mut *DECODED.lock().unwrap_or_else(PoisonError::into_inner)) {
+            if self.pending.remove(&s) {
+                evict_oldest(&mut self.sources, MAX_SOURCES);
+                self.sources.insert(s, (img, tick));
+            }
+        }
         if let Some(img) = self.crops.entry(win).or_default().get(&key) {
             return Some(img);
         }
@@ -93,6 +114,20 @@ impl CropCache {
                 s.clone()
             }
             None => {
+                if let CoverSrc::File(path) = src {
+                    // Painted on a later frame: `mark_ready` repaints the covers once the decode lands.
+                    if self.pending.insert(src.clone()) {
+                        let (src, path) = (src.clone(), path.clone());
+                        cx.background_executor()
+                            .spawn(async move {
+                                let img = decode_file(&path);
+                                DECODED.lock().unwrap_or_else(PoisonError::into_inner).push((src, img));
+                                crate::thumb_cache::mark_ready();
+                            })
+                            .detach();
+                    }
+                    return None;
+                }
                 evict_oldest(&mut self.sources, MAX_SOURCES);
                 // Failed decodes are cached too, so a broken file isn't re-read every frame.
                 let s = load_source(src, cx);
@@ -141,6 +176,8 @@ pub(super) fn invalidate_sources(paths: &[PathBuf]) {
         let mut cache = c.borrow_mut();
         for p in paths {
             cache.sources.remove(&CoverSrc::File(p.clone()));
+            // A decode of the old file still in flight is dropped when it lands.
+            cache.pending.remove(&CoverSrc::File(p.clone()));
         }
     });
 }

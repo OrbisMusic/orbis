@@ -79,6 +79,7 @@ fn next_word(ctx: &mut IoProcContext, want_gen: u32, playing: bool) -> [i32; 2] 
         if !reading {
             return [0, 0];
         }
+        ctx.declick.fed(pair.is_some());
         let [l, r] = ctx.declick.apply([f64::from(raw[0]), f64::from(raw[1])]);
         return [l.round() as i32, r.round() as i32];
     }

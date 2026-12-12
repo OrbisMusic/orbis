@@ -215,9 +215,9 @@ fn a_catalog_change_closes_older_listings() {
     assert!(after.generation > before.generation);
     assert_eq!(l.store.track_page(after.id, 0).unwrap()[0], reversed[0].id);
     // Writes that change no listing (the queue, a re-save of the same session) keep it open.
-    l.db.save_queue_slot(3).unwrap();
+    l.db.save_queue_slot(3, l.db.restore_epoch()).unwrap();
     l.db.sync_display(std::sync::Arc::new(reversed)).unwrap();
-    let session = l.store.load_session(&[]);
+    let session = l.store.load_session(&[]).expect("load session");
     l.db.store(StoreWrite::Session(Box::new(session))).unwrap();
     assert_eq!(l.store.open_listing(&Listing::Tracks(q)).unwrap().generation, after.generation);
     assert!(l.store.track_page(after.id, 1).is_ok());

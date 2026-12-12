@@ -1,4 +1,3 @@
-pub mod artwork_vimage;
 pub mod cover_ops;
 pub mod dsf_tags;
 mod error;
@@ -17,7 +16,6 @@ mod tag_fields_id3;
 mod tag_fields_vorbis_mp4;
 pub mod tag_plan;
 
-pub use artwork_vimage::{ARTWORK_LRU_CAP_BYTES, ArtworkStore};
 pub use cover_ops::{apply_cover_edit_one, probe_image_dimensions, read_embedded_cover};
 pub use dsf_tags::read_dsf_id3v2;
 pub use error::{Error, Result};

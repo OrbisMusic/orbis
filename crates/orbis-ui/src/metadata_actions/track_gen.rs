@@ -35,10 +35,41 @@ impl OrbisApp {
         .detach();
     }
 
+    /// A track's profile for a render: one never read is read by the event loop (`ask_track_meta`), and its landing
+    /// repaints.
+    pub fn track_meta(&self, track_id: &str) -> Option<&orbis_types::TrackMetadata> {
+        let (meta, wake) = self.engine_ui.meta.lookup_track_meta(track_id);
+        if wake {
+            let _ = self.wake_tx.try_send(());
+        }
+        meta
+    }
+
+    /// Reads the profiles renders looked up and missed.
+    pub(crate) fn ask_track_meta(&mut self, cx: &mut Context<'_, Self>) {
+        let ids = self.engine_ui.meta.take_track_meta_missed();
+        if ids.is_empty() {
+            return;
+        }
+        let queries = self.queries.clone();
+        cx.spawn(async move |this, cx| {
+            let found = queries.ask(|r| orbis_types::QueryRequest::TrackMeta(ids.clone(), r)).await.unwrap_or_default();
+            let _ = this.update(cx, |app, cx| {
+                app.engine_ui.meta.track_meta_landed(&ids, found);
+                use crate::region_views::Dirty;
+                app.invalidate_each([Dirty::Library, Dirty::Layer(crate::render_counters::LayerKind::Karaoke)], cx);
+            });
+        })
+        .detach();
+    }
+
     pub fn track_parsed_lyrics(&self, track_id: &str) -> Option<(&str, &ParsedLyrics)> {
+        // Lyrics come with the profile: a profile not read yet is read now.
+        let _ = self.track_meta(track_id);
         self.engine_ui.meta.parsed_lyrics.get(track_id).map(|(src, p)| (src.as_str(), p.as_ref()))
     }
     pub fn track_has_lyrics(&self, track_id: &str) -> bool {
+        let _ = self.track_meta(track_id);
         self.engine_ui.meta.parsed_lyrics.contains_key(track_id)
     }
     pub fn current_track_has_lyrics(&self) -> bool {
@@ -138,7 +169,7 @@ impl OrbisApp {
     }
 
     pub fn apply_track_metadata_tags(&mut self, track_id: &str) {
-        let Some(meta) = self.engine_ui.meta.track_meta.get(track_id).cloned() else { return };
+        let Some(meta) = self.engine_ui.meta.track_meta(track_id).cloned() else { return };
         let Some(orig) = self.track_by_id(track_id).cloned() else { return };
         let Some(genre) = meta.genre.as_deref().map(str::trim).filter(|g| !g.is_empty() && *g != orig.genre) else {
             self.notify_toast(t(self.session.locale, "toast.meta_tags_up_to_date"));

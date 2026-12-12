@@ -6,7 +6,7 @@ use crate::{CoreHandle, OrbisCore, Result};
 use async_channel::Receiver;
 use orbis_db::{OrbisDb, OrbisStore};
 use orbis_types::catalog_keys::Renames;
-use orbis_types::{AlbumMetadata, ArtistMetadata, ClassicalGraphIndex, Mix, PersistedSession, QueryHandle, Track, TrackMetadata, UserProfile, UserTag};
+use orbis_types::{AlbumMetadata, ArtistMetadata, ClassicalGraphIndex, Mix, PersistedSession, QueryHandle, Track, UserProfile, UserTag};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
@@ -22,8 +22,6 @@ pub struct LocalCatalog {
 pub struct CatalogReads {
     pub album_meta: HashMap<String, AlbumMetadata>,
     pub artist_meta: HashMap<String, ArtistMetadata>,
-    /// With the analyzer's measurements laid over them.
-    pub track_meta: HashMap<String, TrackMetadata>,
     pub classical_graph: ClassicalGraphIndex,
     pub user_tags: Vec<UserTag>,
 }
@@ -57,10 +55,10 @@ impl LocalCatalog {
     }
 
     /// The saved session for these seed ids; this process's scanner and writer split tags on its extra separators.
-    pub fn session(&self, seed_ids: &[String]) -> PersistedSession {
-        let session = self.store.load_session(seed_ids);
+    pub fn session(&self, seed_ids: &[String]) -> Result<PersistedSession> {
+        let session = self.store.load_session(seed_ids)?;
         orbis_db::separators::set_extra_separators(&session.extra_separators);
-        session
+        Ok(session)
     }
 
     pub fn user_profile(&self) -> UserProfile {
@@ -91,7 +89,6 @@ impl LocalCatalog {
         CatalogReads {
             album_meta: self.store.load_all_album_metadata(),
             artist_meta: self.store.load_all_artist_metadata(),
-            track_meta: self.store.load_all_track_metadata(),
             classical_graph: self.store.load_classical_graph(),
             user_tags: self.store.load_user_tags(),
         }

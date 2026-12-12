@@ -150,7 +150,11 @@ async fn run_transfer(
     }
 
     let dest_clone = dest.clone();
-    let track = tokio::task::spawn_blocking(move || read_track_from_path(&dest_clone)).await?.ok_or(Error::NotAudio)?;
+    let Some(track) = tokio::task::spawn_blocking(move || read_track_from_path(&dest_clone)).await? else {
+        // An HTML error page served as 200 must not stay in the library, nor pass for the finished file on a retry.
+        let _ = fs::remove_file(&dest);
+        return Err(Error::NotAudio);
+    };
 
     Ok(Some(track))
 }

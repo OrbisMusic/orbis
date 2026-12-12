@@ -109,7 +109,7 @@ pub fn render_tracks_tab(app: &OrbisApp, selected: &Track, cur_id: &str, is_live
                     el.child(div().flex_shrink_0().child(crate::rating::render_rating(app, crate::rating::track_key(&tr.id), 12.0, p, cx)))
                 })
                 .child(div().w(p.px(44.0)).flex_shrink_0().text_size(p.text(12.2)).text_color(p.muted).child(format_clock(tr.duration)))
-                .when(!app.engine_ui.meta.track_meta.contains_key(&tr.id) && (app.is_ai_configured() || ai_busy), |el| {
+                .when(app.track_meta(&tr.id).is_none() && (app.is_ai_configured() || ai_busy), |el| {
                     el.child(
                         div()
                             .id(SharedString::from(format!("trd-sib-ai-{i}")))
@@ -187,7 +187,7 @@ pub fn render_credits_tab(app: &OrbisApp, tr: &Track, p: Palette, cx: &mut Conte
     let loc = app.session.locale;
     let busy = app.engine_ui.meta.busy_tracks.contains(&tr.id);
     let anim_secs = app.engine_ui.anim_epoch.elapsed().as_secs_f32();
-    let meta = app.engine_ui.meta.track_meta.get(&tr.id);
+    let meta = app.track_meta(&tr.id);
     let parsed_lyrics = app.track_parsed_lyrics(&tr.id);
     // Empty until the core answers (a failed query stays empty).
     let graph = app.tracks_view.cached_track_graph(&tr.id, || {

@@ -1,22 +1,9 @@
 #![allow(clippy::unwrap_used)]
 use orbis_db::{IngestTrack, OrbisDb};
-use orbis_library::{ArtworkStore, apply_tag_patches, fingerprint_file, reconcile_online_volumes};
+use orbis_library::{apply_tag_patches, fingerprint_file, reconcile_online_volumes};
 use orbis_types::{CurationState, TagPatch, Track};
 use std::fs;
 use std::path::PathBuf;
-
-#[test]
-fn artwork_store_enforces_lru_cap() {
-    let dir = std::env::temp_dir().join(format!("orbis-lib-art-{}", std::process::id()));
-    let _ = fs::remove_dir_all(&dir);
-    let mut store = ArtworkStore::with_cap(&dir, 4096).expect("create artwork store");
-    store.insert_lru("a".into(), vec![1_u8; 3000]);
-    store.insert_lru("b".into(), vec![2_u8; 3000]);
-    assert!(store.used_bytes() <= 4096);
-    assert!(store.get_lru("a").is_none());
-    assert!(store.get_lru("b").is_some());
-    let _ = fs::remove_dir_all(&dir);
-}
 
 #[test]
 fn fingerprint_relinks_moved_track_preserves_offline_and_stages_dry_run_tags() {

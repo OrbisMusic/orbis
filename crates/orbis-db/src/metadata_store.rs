@@ -67,19 +67,18 @@ impl OrbisStore {
         self.load_meta(ALBUM_PREFIX, |m: &AlbumMetadata| m.cluster_key.clone())
     }
 
-    /// Every track profile, with the analyzer's measurements laid over it ([`Self::apply_measured`]).
-    pub fn load_all_track_metadata(&self) -> HashMap<String, TrackMetadata> {
+    /// The profiles of these tracks, with the analyzer's measurements laid over them ([`Self::apply_measured`]);
+    /// tracks without one are absent. Read by id: a library may hold a profile for every one of a million tracks.
+    pub fn load_track_metadata(&self, ids: &[String]) -> HashMap<String, TrackMetadata> {
         let mut out = HashMap::new();
-        let end = format!("{TRACK_PREFIX}\u{10FFFF}");
-        let Ok(mut stmt) = self.conn.prepare(
-            "SELECT k.val, t.bpm, t.musical_key FROM kv_state k LEFT JOIN tracks t ON t.id = substr(k.key, ?3) \
-             WHERE k.key >= ?1 AND k.key < ?2",
+        let Ok(ids) = serde_json::to_string(ids) else { return out };
+        let Ok(mut stmt) = self.conn.prepare_cached(
+            "SELECT k.val, t.bpm, t.musical_key FROM json_each(?1) j JOIN kv_state k ON k.key = ?2 || j.value \
+             LEFT JOIN tracks t ON t.id = j.value",
         ) else {
             return out;
         };
-        let rows = stmt.query_map(params![TRACK_PREFIX, end, (TRACK_PREFIX.len() + 1) as i64], |r| {
-            Ok((r.get::<_, String>(0)?, r.get::<_, Option<f32>>(1)?, r.get::<_, Option<String>>(2)?))
-        });
+        let rows = stmt.query_map(params![ids, TRACK_PREFIX], |r| Ok((r.get::<_, String>(0)?, r.get::<_, Option<f32>>(1)?, r.get::<_, Option<String>>(2)?)));
         if let Ok(rows) = rows {
             for (json, bpm, key) in rows.flatten() {
                 if let Ok(mut m) = serde_json::from_str::<TrackMetadata>(&json) {

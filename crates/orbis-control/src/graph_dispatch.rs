@@ -58,7 +58,7 @@ impl OrbisCore {
         if let Err(e) = self.db.save_credits_batch(credits) {
             return OrbisResponse::Error { code: "db_error".into(), message: e.to_string() };
         }
-        let _ = self.search.sync_from_db(&self.db);
+        self.search.catch_up(&self.db);
         OrbisResponse::Ok { message: format!("saved {count} credits") }
     }
 }

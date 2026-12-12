@@ -123,7 +123,7 @@ fn core_status() -> Value {
         Ok(store) => {
             let (seed, mixes) = store.load_seed();
             let ids: Vec<String> = seed.iter().map(|t| t.id.clone()).collect();
-            let s = store.load_session(&ids);
+            let s = store.load_session(&ids).unwrap_or_else(|_| orbis_types::PersistedSession::default_for(&ids));
             json!({
                 "version": orbis_types::APP_VERSION,
                 "tracks": store.library_facets().map_or(0, |f| f.total),

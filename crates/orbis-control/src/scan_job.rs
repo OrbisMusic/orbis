@@ -9,8 +9,8 @@ use orbis_search::SearchIndex;
 use orbis_types::{CoreEvent, OrbisResponse, StoreWrite, Track};
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
-use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver, TryRecvError};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant, UNIX_EPOCH};
 
 /// During a scan the search index commits at most this often; the end of the scan always commits.
@@ -37,6 +37,8 @@ pub(crate) struct ScanJob {
     found: Vec<Track>,
     done: bool,
     saved: bool,
+    /// Ids the scan must not import; tracks the user removes while it runs join it.
+    skip: Arc<Mutex<HashSet<String>>>,
 }
 
 /// The core's background library work; each kind runs once at a time.
@@ -69,6 +71,13 @@ impl OrbisCore {
             self.background.scan = None;
         }
         OrbisResponse::Scanned { tracks, done, saved }
+    }
+
+    /// Tracks removed while a scan runs must not come back when it reaches their folder.
+    pub(crate) fn skip_in_scan(&self, ids: &[String]) {
+        if let Some(job) = &self.background.scan {
+            job.skip.lock().unwrap_or_else(PoisonError::into_inner).extend(ids.iter().cloned());
+        }
     }
 
     /// Starts a missing-file check unless one runs (after startup, and on folder or volume events).
@@ -154,6 +163,8 @@ impl OrbisCore {
 fn start_scan(db: OrbisDb, search: Arc<SearchIndex>, roots: Vec<PathBuf>, unchanged_since: u64, skip: HashSet<String>) -> std::io::Result<ScanJob> {
     let (tx, rx) = mpsc::channel();
     let since = UNIX_EPOCH + Duration::from_secs(unchanged_since);
+    let skip = Arc::new(Mutex::new(skip));
+    let scan_skip = Arc::clone(&skip);
     std::thread::Builder::new().name("orbis-scan".into()).spawn(move || {
         orbis_analysis::set_utility_qos();
         let (mut saved, mut total) = (true, 0_usize);
@@ -166,7 +177,10 @@ fn start_scan(db: OrbisDb, search: Arc<SearchIndex>, roots: Vec<PathBuf>, unchan
                 break;
             }
             total += scan_music_folder(root, left, &known, since, &mut |mut batch: Vec<Track>| {
-                batch.retain(|t| !skip.contains(&t.id));
+                {
+                    let skip = scan_skip.lock().unwrap_or_else(PoisonError::into_inner);
+                    batch.retain(|t| !skip.contains(&t.id));
+                }
                 if batch.is_empty() {
                     return;
                 }
@@ -189,7 +203,7 @@ fn start_scan(db: OrbisDb, search: Arc<SearchIndex>, roots: Vec<PathBuf>, unchan
         let _ = search.sync_from_db(&db);
         let _ = tx.send(ScanMsg::Done { saved });
     })?;
-    Ok(ScanJob { rx, found: Vec::new(), done: false, saved: true })
+    Ok(ScanJob { rx, found: Vec::new(), done: false, saved: true, skip })
 }
 
 /// The folders without repeats and without those inside another one, so no file is imported twice.

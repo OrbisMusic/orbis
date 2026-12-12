@@ -37,7 +37,8 @@ fn persists_and_reloads_rich_album_and_track_metadata() {
     db.store(StoreWrite::TrackMetadata(track.clone())).expect("save track meta");
 
     let albums = store.load_all_album_metadata();
-    let tracks = store.load_all_track_metadata();
+    let tracks = store.load_track_metadata(&["tr-sol-1".into(), "absent".into()]);
+    assert_eq!(tracks.len(), 1);
     assert_eq!(albums.get("astervale::solaris"), Some(&album));
     assert_eq!(tracks.get("tr-sol-1"), Some(&track));
 

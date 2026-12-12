@@ -171,7 +171,7 @@ impl Drop for SharedStore {
     }
 }
 
-fn backup_corrupt_file(path: &Path) {
+pub(crate) fn backup_corrupt_file(path: &Path) {
     let Some(parent) = path.parent() else {
         return;
     };

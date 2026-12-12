@@ -33,7 +33,7 @@ impl OrbisApp {
         // The writer computes what the library shows with each write; the launch pass catches up on volumes and old rows.
         let mirrored = catalog.watch_display(!db_fallback);
         let ids: Vec<String> = seed.iter().map(|t| t.id.clone()).collect();
-        let session = catalog.session(&ids);
+        let session = catalog.session(&ids).context("the saved session could not be read")?;
         let user_profile = catalog.user_profile();
         if db_fallback {
             toasts.push(ToastKind::Error, t(session.locale, "toast.db_fallback"));

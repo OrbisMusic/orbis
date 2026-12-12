@@ -96,6 +96,10 @@ fn settings_file_preserves_prev_writes_error_clamps_zoom_and_migrates_legacy_the
         assert_eq!(load_settings_or_last_good(&home, &good_prev), good_prev);
         assert!(root.join("settings.error").is_file());
     }
+    // A save while the file is unreadable keeps the user's file beside the new one.
+    save_settings_atomic(&home, &good_prev).expect("save over a bad file");
+    let kept = fs::read_dir(&root).unwrap().flatten().filter(|e| e.file_name().to_string_lossy().starts_with("settings.json.corrupt-")).count();
+    assert_eq!(kept, 1);
 
     fs::write(&home.paths().settings, r#"{"zoom":9.5,"theme":"retro-98","appearance":"light"}"#).unwrap();
     let updated = load_settings_or_last_good(&home, &good_prev);

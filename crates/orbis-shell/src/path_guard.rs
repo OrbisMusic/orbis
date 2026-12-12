@@ -3,7 +3,7 @@ mod policy;
 
 use crate::capabilities::CapError;
 use orbis_deck::{OrbisHome, valid_slug};
-pub(crate) use policy::{is_protected_write_target, is_sensitive_user_path};
+pub(crate) use policy::{is_other_mod_data, is_protected_write_target, is_sensitive_user_path};
 use std::collections::{BTreeMap, VecDeque};
 use std::ffi::OsString;
 use std::fs;

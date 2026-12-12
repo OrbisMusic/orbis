@@ -74,8 +74,8 @@ impl OrbisApp {
             OrbisApp::poll_au_status(cx);
         }
 
-        let orbis_control::CatalogReads { album_meta, artist_meta, track_meta, classical_graph, user_tags } = reads;
-        let mut engine_ui = EngineUiState::init(crate::metadata_actions::MetadataUiState::from_reads(album_meta, artist_meta, track_meta), &decks_dir);
+        let orbis_control::CatalogReads { album_meta, artist_meta, classical_graph, user_tags } = reads;
+        let mut engine_ui = EngineUiState::init(crate::metadata_actions::MetadataUiState::from_reads(album_meta, artist_meta), &decks_dir);
         let (home, rescued) = if cfg!(test) { (None, Vec::new()) } else { crate::workspace_sync::startup_sync(&format!("{:?}", session.theme)) };
         if !rescued.is_empty() {
             let files = rescued.join(", ");

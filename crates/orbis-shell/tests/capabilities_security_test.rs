@@ -215,5 +215,9 @@ fn fs_grants_deny_user_dotfiles_library_and_credentials_and_host_state() {
     for p in [root.join("data/self.json"), root.join("data/self/kv.json"), root.join("data/notes.txt")] {
         assert!(chk(&p, true).is_ok(), "{}", p.display());
     }
+    // Another mod's storage (its tokens) cannot be read either.
+    for p in [root.join("data/other.json"), root.join("data/other/kv.json")] {
+        assert_eq!(chk(&p, false), Err(CapError::ProtectedPath), "read {}", p.display());
+    }
     let _ = fs::remove_dir_all(&root);
 }

@@ -121,12 +121,12 @@ pub(crate) fn restore_queue(db: &OrbisDb, tracks: &[Track]) -> (QueueModel, u64,
     }
     let slot = slot.min(queue.len().saturating_sub(1));
     let (tx, rx) = mpsc::channel::<SaveJob>();
-    let db = db.clone();
+    let (db, epoch) = (db.clone(), db.restore_epoch());
     let spawned = thread::Builder::new().name("orbis-queue-save".into()).spawn(move || {
         let mut retry = None;
         while let Ok(first) = rx.recv() {
             let jobs = std::iter::once(first).chain(rx.try_iter()).collect::<Vec<_>>();
-            run_save_jobs(jobs, &mut retry, |m, at| db.save_queue(Arc::clone(m), at), |at| db.save_queue_slot(at));
+            run_save_jobs(jobs, &mut retry, |m, at| db.save_queue(Arc::clone(m), at, epoch), |at| db.save_queue_slot(at, epoch));
         }
     });
     // What is on disk already counts as saved; a fresh fill or a pruned queue is written by the first poll.

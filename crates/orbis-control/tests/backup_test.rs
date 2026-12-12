@@ -66,7 +66,7 @@ fn backup_and_selective_restore_preserve_unselected_scopes() {
     assert!(out.auto_snapshot.is_some());
     assert_eq!(db.track_count().unwrap(), 1);
     let reloaded = LocalCatalog::open(&paths.db_file, root.clone()).unwrap();
-    assert_eq!(reloaded.session(&[]).liked, vec!["t1".to_string(), "t2".to_string()]);
+    assert_eq!(reloaded.session(&[]).expect("load session").liked, vec!["t1".to_string(), "t2".to_string()]);
 
     // Retention keeps at most 2 archives (pre-restore + v1 = 2; adding one more trims oldest).
     backup::create_backup(&core, &cfg, &sess, &packs_dir, "v2").unwrap();

@@ -12,7 +12,7 @@ pub fn render_track_detail(app: &OrbisApp, tr: &Track, p: Palette, cx: &mut Cont
     let cur_id = app.current_track().map(|c| c.id.as_str()).unwrap_or("");
     let is_live = app.is_playing();
     let active_tab = app.tracks_view.detail_tab;
-    let meta = app.engine_ui.meta.track_meta.get(&tr.id);
+    let meta = app.track_meta(&tr.id);
 
     let (fmt_tag, fmt_detail) = format_spec_label(tr);
     let spec_line = format!("{fmt_tag} · {fmt_detail}");

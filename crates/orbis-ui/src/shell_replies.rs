@@ -51,13 +51,14 @@ impl ShellHostState {
     /// Recomputes the window listeners and motion flags of the mounted trees.
     pub(crate) fn refresh_tree_facts(&mut self) {
         self.listeners.clear();
-        (self.tree_anims, self.tree_meters) = (false, false);
+        (self.tree_anims, self.tree_meters, self.tree_transition_ms) = (false, false, 0);
         for m in &self.mounts {
             let Some(tree) = self.trees.get(&m.mount_key) else {
                 continue;
             };
-            let (anims, meters) = tree_motion(tree);
+            let (anims, meters, transition_ms) = tree_motion(tree);
             self.tree_anims |= anims;
+            self.tree_transition_ms = self.tree_transition_ms.max(transition_ms);
             self.tree_meters |= meters;
             collect_listeners(&m.mount_key, tree, &mut self.listeners);
         }

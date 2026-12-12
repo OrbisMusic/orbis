@@ -12,6 +12,8 @@ pub struct Declick {
     gen_seen: u32,
     last: [f64; 2],
     held: [f64; 2],
+    /// The ring ran dry (stream start, seek, underrun): the next real frame ramps in from the last output.
+    starved: bool,
 }
 
 impl Default for Declick {
@@ -22,7 +24,7 @@ impl Default for Declick {
 
 impl Declick {
     pub const fn new() -> Self {
-        Self { gain: 1.0, blend: 1.0, gen_seen: 0, last: [0.0; 2], held: [0.0; 2] }
+        Self { gain: 1.0, blend: 1.0, gen_seen: 0, last: [0.0; 2], held: [0.0; 2], starved: false }
     }
 
     /// Call once per callback with the current stream generation: a new one starts from the last output frame, not from a jump.
@@ -30,6 +32,19 @@ impl Declick {
     pub fn set_generation(&mut self, gen_now: u32) {
         if gen_now != self.gen_seen {
             self.gen_seen = gen_now;
+            self.blend = 0.0;
+            self.held = self.last;
+        }
+    }
+
+    /// Call once per frame with whether the ring had one: the frames read while it was empty would otherwise use up
+    /// the ramp on silence, and the music would then come in at full level.
+    #[inline]
+    pub fn fed(&mut self, has_frame: bool) {
+        if !has_frame {
+            self.starved = true;
+        } else if self.starved {
+            self.starved = false;
             self.blend = 0.0;
             self.held = self.last;
         }
@@ -63,5 +78,32 @@ impl Declick {
         self.last = mixed;
         let g = f64::from(self.gain);
         [mixed[0] * g, mixed[1] * g]
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn music_after_an_empty_ring_ramps_in() {
+        let mut d = Declick::new();
+        d.set_generation(1);
+        for _ in 0..512 {
+            d.fed(false);
+            d.apply([0.0; 2]);
+        }
+        d.fed(true);
+        let first = d.apply([1000.0; 2]);
+        assert!(first[0] < 10.0, "no jump to full level: {first:?}");
+    }
+
+    #[test]
+    fn steady_playback_is_bit_exact() {
+        let mut d = Declick::new();
+        for v in [1.0, -8_388_608.0, 8_388_607.0] {
+            d.fed(true);
+            assert_eq!(d.apply([v, -v]), [v, -v]);
+        }
     }
 }

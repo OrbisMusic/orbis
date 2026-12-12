@@ -131,11 +131,12 @@ pub async fn call_api_stream(
             .unwrap_or_else(|| "request rejected".into());
         return Err(Error::ApiStatus { provider: provider.label(), status: status.as_u16(), detail });
     }
-    let (mut buf, mut acc, mut raw_all, mut total_bytes) = (Vec::new(), String::new(), Vec::new(), 0_usize);
+    let (mut buf, mut acc, mut raw_all) = (Vec::new(), String::new(), Vec::new());
     while let Some(chunk) = resp.chunk().await.map_err(Error::Stream)? {
-        total_bytes = total_bytes.saturating_add(chunk.len());
-        if total_bytes > MAX_STREAM_BYTES {
-            break;
+        // The cap is on what is kept (the text, one pending line, a non-streamed body), not the SSE framing: framing
+        // costs ~200 bytes a token, so a total cap cut long answers, and their `orbis-actions` block, without a word.
+        if acc.len() > MAX_STREAM_BYTES || buf.len() > MAX_STREAM_BYTES || raw_all.len() > MAX_STREAM_BYTES {
+            return Err(Error::AnswerTooLong(provider.label()));
         }
         if acc.is_empty() {
             raw_all.extend_from_slice(&chunk);

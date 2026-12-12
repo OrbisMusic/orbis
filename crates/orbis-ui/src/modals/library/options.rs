@@ -72,7 +72,7 @@ pub fn render_track_options_body(app: &OrbisApp, id: &str, p: Palette, cx: &mut 
                 .child(div().flex().items_center().gap(p.px(8.0)).child(icon_svg("users", 15.0 * p.m.zoom, p.accent)).child(tr.artist.clone()))
                 .child(div().flex().items_center().gap(p.px(8.0)).child(icon_svg("disc-3", 15.0 * p.m.zoom, p.accent)).child(tr.album.clone())),
         )
-        .when(!app.engine_ui.meta.track_meta.contains_key(&tr.id) && app.is_ai_configured(), |el| {
+        .when(app.track_meta(&tr.id).is_none() && app.is_ai_configured(), |el| {
             el.child(choice_btn(
                 "opt-ai-meta",
                 "sparkles",

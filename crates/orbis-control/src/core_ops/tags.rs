@@ -7,6 +7,8 @@ use orbis_types::{CoreEvent, OrbisResponse, TagPatch, Track};
 use std::collections::{HashMap, HashSet};
 
 impl OrbisCore {
+    // shortcut: the write runs on the core thread (a copy-on-write of each file); single-track edits only, a bulk edit
+    // goes through the tag job. Move it off once the core can answer a command later.
     pub(crate) fn handle_stage_tag_edits(&mut self, patches: &[TagPatch], dry_run: bool) -> OrbisResponse {
         let (mut diffs, mut failures) = (Vec::new(), Vec::new());
         for batch in patches.chunks(READ_BATCH) {
@@ -17,6 +19,12 @@ impl OrbisCore {
                 // Sync DB/memory only for files that were actually rewritten on disk.
                 let written: HashSet<&str> = d.iter().map(|d| d.track_id.as_str()).collect();
                 let applied: Vec<&TagPatch> = batch.iter().filter(|p| written.contains(p.track_id.as_str())).collect();
+                // Our own writes, so the watcher does not read them back as an outside retag.
+                let mut recent = self.background.recent_tag_writes.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+                for tr in tracks.iter().filter(|t| written.contains(t.id.as_str())) {
+                    recent.record(tr.audio_path.clone(), orbis_library::file_stamp(&tr.audio_path).ok());
+                }
+                drop(recent);
                 if let Err(e) = save_patched(&self.db, tracks, &applied) {
                     failures.push(format!("db sync: {e}"));
                 }
@@ -26,7 +34,7 @@ impl OrbisCore {
         }
         if !dry_run && !diffs.is_empty() {
             self.forget_cached_tracks();
-            let _ = self.search.sync_from_db(&self.db);
+            self.search.catch_up(&self.db);
             self.emit_state_and_ledger();
         }
         if diffs.is_empty() && !failures.is_empty() {

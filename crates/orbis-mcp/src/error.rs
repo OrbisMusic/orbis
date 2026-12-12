@@ -48,6 +48,8 @@ pub enum Error {
     InvalidApiJson(#[source] serde_json::Error),
     #[error("{0} returned empty text")]
     EmptyText(&'static str),
+    #[error("{0} answer is too long (over 512 KiB)")]
+    AnswerTooLong(&'static str),
     #[error("No installed CLI or API key configured")]
     NoBackend,
     #[error("{0} binary not found")]

@@ -2,6 +2,7 @@
 
 use crate::album_logic::AlbumDates;
 use crate::mix_engine::{MixInputs, MixSection, build_mixes, mix_section};
+use crate::tracks::query_equivalence_tests::digest_ids;
 use orbis_types::{LocaleId, PlayHistoryEntry, Track};
 use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
@@ -34,15 +35,6 @@ fn oracle_tracks() -> Vec<Track> {
             audio_path: PathBuf::from(format!("/x/{i}.flac")),
         })
         .collect()
-}
-
-fn digest_ids(ids: &[String]) -> String {
-    let mut h = blake3::Hasher::new();
-    for id in ids {
-        h.update(id.as_bytes());
-        h.update(b"\n");
-    }
-    h.finalize().to_hex()[..16].to_string()
 }
 
 fn section_tag(s: MixSection) -> &'static str {

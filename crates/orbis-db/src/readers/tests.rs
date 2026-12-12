@@ -17,7 +17,7 @@ fn store_write_session_round_trips() {
     let (db, store, _) = testing::open(&dir, "db.sqlite");
     let session = PersistedSession { volume: 33, liked: vec!["a".into()], ..PersistedSession::default_for(&[]) };
     assert!(db.store(StoreWrite::Session(Box::new(session.clone()))).unwrap());
-    assert_eq!(store.load_session(&[]), session);
+    assert_eq!(store.load_session(&[]).expect("load session"), session);
     let _ = std::fs::remove_dir_all(&dir);
 }
 

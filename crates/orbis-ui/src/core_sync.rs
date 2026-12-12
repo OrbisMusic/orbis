@@ -252,6 +252,7 @@ impl OrbisApp {
         self.refresh_current_waveform();
         // Rows by id that renders looked up and missed (`track_by_id`): read them; their landing repaints.
         self.pages.cache.ask_looked_up(cx);
+        self.ask_track_meta(cx);
         self.fetch_queue_window();
         if self.queue.take_landed() {
             self.invalidate(Dirty::Queue, cx);

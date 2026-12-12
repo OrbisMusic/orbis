@@ -1,6 +1,6 @@
 //! Capability enforcement, grant digest validation, and filesystem anti-escalation guards.
 
-use crate::path_guard::{is_protected_write_target, is_sensitive_user_path, resolve_path, verify_shipped_mod};
+use crate::path_guard::{is_other_mod_data, is_protected_write_target, is_sensitive_user_path, resolve_path, verify_shipped_mod};
 use orbis_deck::{FsAccess, ModManifest, OrbisHome, UserSettings, valid_slug};
 use std::path::{Path, PathBuf};
 
@@ -106,6 +106,9 @@ impl CapabilityEnforcer {
             return Err(CapError::ProtectedPath);
         }
         if write && is_protected_write_target(&resolved, &canon_root, paths, mod_name)? {
+            return Err(CapError::ProtectedPath);
+        }
+        if is_other_mod_data(&resolved, &canon_root, paths, mod_name) {
             return Err(CapError::ProtectedPath);
         }
         Ok(resolved)

@@ -219,3 +219,17 @@ fn groups_match_ui_grouping() {
     let albums = album_index_groups(t).into_iter().map(|(k, ix)| (k, t[ix[0]].album.clone(), ix.len() as u64, 1, t[lead(&ix)].id.clone(), ix[0])).collect();
     assert_eq!(sql(GroupKind::Album), sorted(albums));
 }
+
+/// The oracle digest of a list: the first 16 hex of the blake3 of its lines.
+pub(crate) fn digest_strs<'a>(items: impl IntoIterator<Item = &'a str>) -> String {
+    let mut h = blake3::Hasher::new();
+    for s in items {
+        h.update(s.as_bytes());
+        h.update(b"\n");
+    }
+    h.finalize().to_hex()[..16].to_string()
+}
+
+pub(crate) fn digest_ids(ids: &[String]) -> String {
+    digest_strs(ids.iter().map(String::as_str))
+}

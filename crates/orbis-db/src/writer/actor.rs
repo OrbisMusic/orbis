@@ -54,8 +54,8 @@ pub(crate) enum WriteOp {
     /// One step of the launch pass over the display columns: the rows after this `track_row`; the next one, or `None` at the end.
     RefreshDisplay(i64, Sender<Result<Option<i64>>>),
     WatchDisplay(Watch),
-    SaveQueue(Arc<QueueModel>, u64, Sender<Result<()>>),
-    SaveQueueSlot(u64, Sender<Result<()>>),
+    SaveQueue(Arc<QueueModel>, u64, u64, Sender<Result<()>>),
+    SaveQueueSlot(u64, u64, Sender<Result<()>>),
     Backup(crate::backup::BackupOp, Sender<Result<()>>),
     TagOp(crate::tag_undo::TagDbOp, Sender<Result<()>>),
     PopTagUndo(Sender<Result<Option<(orbis_types::TagUndoSummary, crate::tag_undo::TagUndoPayload)>>>),
@@ -65,7 +65,7 @@ pub(crate) enum WriteOp {
 type QueueJob = (QueueSave<Arc<QueueModel>>, Sender<Result<()>>);
 
 /// Serves ops until every sender is gone; a queue save in progress is finished first.
-pub(super) fn run(mut conn: Connection, rx: &Receiver<WriteOp>, generation: &AtomicU64) {
+pub(super) fn run(mut conn: Connection, rx: &Receiver<WriteOp>, generation: &AtomicU64, restores: &AtomicU64) {
     // What the session's table mirror holds after the last save (see `user_state`).
     let mut synced = None;
     let mut job: Option<QueueJob> = None;
@@ -92,7 +92,7 @@ pub(super) fn run(mut conn: Connection, rx: &Receiver<WriteOp>, generation: &Ato
             }
         };
         // A panicking op drops its reply (the caller gets an error); the actor keeps serving.
-        if catch_unwind(AssertUnwindSafe(|| exec(&mut conn, &mut synced, generation, &mut job, &mut watch, op))).is_err() {
+        if catch_unwind(AssertUnwindSafe(|| exec(&mut conn, &mut synced, generation, restores, &mut job, &mut watch, op))).is_err() {
             eprintln!("orbis: db writer op panicked; continuing");
         }
     }
@@ -143,7 +143,16 @@ fn with_display<T>(
     let _ = r.send(done);
 }
 
-fn exec(conn: &mut Connection, synced: &mut Option<SyncedState>, generation: &AtomicU64, job: &mut Option<QueueJob>, watch: &mut Option<Watch>, op: WriteOp) {
+#[allow(clippy::too_many_arguments)] // the actor's state, passed apart so each op borrows only what it needs
+fn exec(
+    conn: &mut Connection,
+    synced: &mut Option<SyncedState>,
+    generation: &AtomicU64,
+    restores: &AtomicU64,
+    job: &mut Option<QueueJob>,
+    watch: &mut Option<Watch>,
+    op: WriteOp,
+) {
     let before = conn.total_changes();
     match op {
         WriteOp::IngestBatch(items, r) => with_display(conn, before, generation, watch, r, |c, out| exec_ingest_batch(c, &items, out)),
@@ -204,7 +213,15 @@ fn exec(conn: &mut Connection, synced: &mut Option<SyncedState>, generation: &At
             let capped = max_seq.min(i64::MAX as u64) as i64;
             let _ = r.send(conn.execute("DELETE FROM search_outbox WHERE seq <= ?1", params![capped]).map(|_| ()).map_err(Into::into));
         }
-        WriteOp::Backup(op, r) => crate::backup::exec_op(conn, op, synced, generation, r),
+        WriteOp::Backup(op, r) => {
+            if crate::backup::exec_op(conn, op, synced, generation, r) {
+                restores.fetch_add(1, Ordering::AcqRel);
+                // A save still in progress holds the old database's rows.
+                if let Some((_, older)) = job.take() {
+                    let _ = older.send(Ok(()));
+                }
+            }
+        }
         WriteOp::TagOp(op, r) => with_display(conn, before, generation, watch, r, |c, out| crate::tag_undo::exec_tag_op(c, generation, op, out)),
         WriteOp::PopTagUndo(r) => {
             let _ = r.send(crate::tag_undo::exec_pop_undo(conn));
@@ -228,14 +245,17 @@ fn exec(conn: &mut Connection, synced: &mut Option<SyncedState>, generation: &At
             let _ = r.send(done);
         }
         WriteOp::WatchDisplay(w) => *watch = Some(w),
-        WriteOp::SaveQueue(model, slot, r) => {
+        WriteOp::SaveQueue(_, _, epoch, r) | WriteOp::SaveQueueSlot(_, epoch, r) if epoch != restores.load(Ordering::Acquire) => {
+            let _ = r.send(Ok(()));
+        }
+        WriteOp::SaveQueue(model, slot, _, r) => {
             // A newer copy supersedes one still being written.
             if let Some((_, older)) = job.take() {
                 let _ = older.send(Ok(()));
             }
             *job = Some((QueueSave::new(model, slot, SAVE_BATCH), r));
         }
-        WriteOp::SaveQueueSlot(slot, r) => match job {
+        WriteOp::SaveQueueSlot(slot, _, r) => match job {
             // The swap writes the slot, so a slot saved now would be overwritten by the older one.
             Some((save, _)) => {
                 save.slot = slot;

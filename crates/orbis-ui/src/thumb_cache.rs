@@ -84,6 +84,11 @@ pub fn resolve_thumbnail(path: &Path, hero: bool) -> Option<PathBuf> {
     None
 }
 
+/// Asks the next core tick to repaint the covers (a thumbnail or a cover source landed).
+pub(crate) fn mark_ready() {
+    READY.store(true, Ordering::Release);
+}
+
 /// `true` once after the background thumbnail worker finishes scaling an artwork.
 pub(crate) fn take_ready() -> bool {
     READY.swap(false, Ordering::AcqRel)

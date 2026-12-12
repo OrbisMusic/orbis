@@ -152,5 +152,9 @@ fn e_generate_ui_deck_stays_backwards_compatible() {
     let path = install_generated_theme(&home, "ai-theme", theme).expect("theme installed");
     assert_eq!(path, home.paths().themes.join("ai-theme.json"));
     assert!(install_generated_theme(&home, "../evil", theme).is_none());
+    // A second theme with the same slug never replaces the first.
+    let again = install_generated_theme(&home, "ai-theme", theme).expect("second theme installed");
+    assert_ne!(again, path);
+    assert!(path.is_file() && again.ends_with("ai-theme-2.json"));
     let _ = fs::remove_dir_all(&root);
 }

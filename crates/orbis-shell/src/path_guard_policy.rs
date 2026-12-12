@@ -59,6 +59,16 @@ pub(crate) fn is_protected_write_target(resolved: &Path, canon_root: &Path, path
     let Ok(rel) = resolved.strip_prefix(canon_root) else {
         return Ok(false);
     };
+    Ok(data_owner(rel).is_none_or(|owner| is_other_mod(&owner, paths, mod_name)))
+}
+
+/// True when `resolved` is another installed mod's `data/` entry (its storage, tokens included): no mod reads or writes it.
+pub(crate) fn is_other_mod_data(resolved: &Path, canon_root: &Path, paths: &HomePaths, mod_name: &str) -> bool {
+    resolved.strip_prefix(canon_root).ok().and_then(data_owner).is_some_and(|owner| is_other_mod(&owner, paths, mod_name))
+}
+
+/// The owner slug of a `data/<owner>[.json]/...` path relative to the home, or `None` for any other path.
+fn data_owner(rel: &Path) -> Option<String> {
     let names: Vec<String> = rel
         .components()
         .filter_map(|c| match c {
@@ -66,15 +76,22 @@ pub(crate) fn is_protected_write_target(resolved: &Path, canon_root: &Path, path
             _ => None,
         })
         .collect();
-    let case_insensitive = cfg!(any(target_os = "macos", target_os = "windows"));
-    let eq = |a: &str, b: &str| if case_insensitive { a.eq_ignore_ascii_case(b) } else { a == b };
     match names.as_slice() {
-        [data, entry, rest @ ..] if eq(data, "data") => {
-            let owner = if rest.is_empty() { strip_json_suffix(entry, case_insensitive).unwrap_or(entry.as_str()) } else { entry.as_str() };
-            Ok(!eq(owner, mod_name) && valid_slug(owner) && paths.mods.join(owner).is_dir())
+        [data, entry, rest @ ..] if eq_name(data, "data") => {
+            Some(if rest.is_empty() { strip_json_suffix(entry, CASE_INSENSITIVE).unwrap_or(entry.as_str()) } else { entry.as_str() }.to_string())
         }
-        _ => Ok(true),
+        _ => None,
     }
+}
+
+fn is_other_mod(owner: &str, paths: &HomePaths, mod_name: &str) -> bool {
+    !eq_name(owner, mod_name) && valid_slug(owner) && paths.mods.join(owner).is_dir()
+}
+
+const CASE_INSENSITIVE: bool = cfg!(any(target_os = "macos", target_os = "windows"));
+
+fn eq_name(a: &str, b: &str) -> bool {
+    if CASE_INSENSITIVE { a.eq_ignore_ascii_case(b) } else { a == b }
 }
 
 fn rel_under_home(resolved: &Path, user_home: &Path) -> Option<PathBuf> {

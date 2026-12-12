@@ -80,15 +80,18 @@ pub async fn apply_generated_deck_safe(
 }
 
 /// Compatibility shim: also installs a valid `ThemePack` `theme_json` as
-/// `<home>/themes/<slug>.json`. Returns the written path, or `None` for legacy/invalid themes.
+/// `<home>/themes/<slug>.json`. Returns the written path, or `None` for legacy/invalid themes (a taken slug gets a `-N` suffix).
 pub fn install_generated_theme(home: &OrbisHome, slug: &str, theme_json: &str) -> Option<std::path::PathBuf> {
     if !valid_slug(slug) {
         return None;
     }
     let mut pack: ThemePack = serde_json::from_str(theme_json).ok()?;
-    pack.id = slug.to_string();
-    pack.validate(Some(slug)).ok()?;
-    let path = home.paths().themes.join(format!("{slug}.json"));
+    // Never over a theme the user has (the agent picks the slug): a taken one gets `-2`, `-3`, ... like decks.
+    let dir = &home.paths().themes;
+    let id = std::iter::once(slug.to_string()).chain((2..1000).map(|n| format!("{slug}-{n}"))).find(|id| !dir.join(format!("{id}.json")).exists())?;
+    pack.id.clone_from(&id);
+    pack.validate(Some(&id)).ok()?;
+    let path = dir.join(format!("{id}.json"));
     write_atomic(&path, &serde_json::to_vec_pretty(&pack).ok()?).ok()?;
     Some(path)
 }
@@ -103,8 +106,9 @@ pub async fn generate_ui_deck(core: &CoreHandle, slug: String, layout_json: Stri
     if let Some(theme) = theme {
         let _ = tokio::task::spawn_blocking(move || {
             let home = OrbisHome::open(resolve_home_dir()).ok()?;
-            install_generated_theme(&home, &slug, &theme)?;
-            ui_sock_request(&home.paths().ui_sock, "theme.switch", &json!({ "id": slug })).ok()
+            let path = install_generated_theme(&home, &slug, &theme)?;
+            let id = path.file_stem()?.to_str()?;
+            ui_sock_request(&home.paths().ui_sock, "theme.switch", &json!({ "id": id })).ok()
         })
         .await;
     }

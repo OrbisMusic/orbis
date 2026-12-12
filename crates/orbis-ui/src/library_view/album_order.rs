@@ -7,7 +7,7 @@ use crate::region_views::Dirty;
 use crate::state::OrbisApp;
 use gpui::Context;
 use orbis_types::{QueryHandle, Track};
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::rc::Rc;
 
 /// Albums kept; a lab shows a handful of editions.
@@ -17,6 +17,8 @@ const MAX_ALBUM_TRACKS: u64 = 2_048;
 
 pub struct AlbumOrders {
     albums: HashMap<String, Rc<Vec<Track>>>,
+    /// Landing order, oldest first: the oldest album is dropped, so the shown lab's own editions stay.
+    order: VecDeque<String>,
     /// The albums whose read was sent since the last catalog change.
     asked: HashSet<String>,
     queries: QueryHandle,
@@ -24,7 +26,7 @@ pub struct AlbumOrders {
 
 impl AlbumOrders {
     pub fn new(queries: QueryHandle) -> Self {
-        Self { albums: HashMap::new(), asked: HashSet::new(), queries }
+        Self { albums: HashMap::new(), order: VecDeque::new(), asked: HashSet::new(), queries }
     }
 
     /// The album's tracks in album-page order, once read.
@@ -56,8 +58,16 @@ impl AlbumOrders {
     }
 
     fn landed(&mut self, cluster_key: String, tracks: Vec<Track>) -> bool {
-        if self.albums.len() >= MAX_ALBUMS && !self.albums.contains_key(&cluster_key) {
-            self.albums.clear();
+        // shortcut: a lab with more than MAX_ALBUMS editions keeps re-reading; raise MAX_ALBUMS if one shows up.
+        if !self.albums.contains_key(&cluster_key) {
+            while self.albums.len() >= MAX_ALBUMS
+                && let Some(old) = self.order.pop_front()
+            {
+                // Forgotten as asked too, or `want` would never read it again.
+                self.asked.remove(&old);
+                self.albums.remove(&old);
+            }
+            self.order.push_back(cluster_key.clone());
         }
         let tracks = Rc::new(tracks);
         let same = self.albums.get(&cluster_key).is_some_and(|old| old.iter().map(|t| &t.id).eq(tracks.iter().map(|t| &t.id)));
@@ -68,4 +78,22 @@ impl AlbumOrders {
 
 fn pick(pages: &mut LibraryPages) -> &mut AlbumOrders {
     &mut pages.album_orders
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_full_cache_drops_the_oldest_album_and_lets_it_be_read_again() {
+        let mut o = AlbumOrders::new(QueryHandle(async_channel::unbounded().0));
+        for i in 0..=MAX_ALBUMS {
+            let key = format!("a{i}");
+            o.asked.insert(key.clone());
+            o.landed(key, Vec::new());
+        }
+        assert_eq!(o.albums.len(), MAX_ALBUMS);
+        assert!(o.get("a0").is_none() && !o.asked.contains("a0"), "the oldest is dropped and may be asked again");
+        assert!(o.get("a1").is_some() && o.get(&format!("a{MAX_ALBUMS}")).is_some(), "the newer albums stay");
+    }
 }

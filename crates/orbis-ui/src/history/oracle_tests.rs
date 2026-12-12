@@ -1,6 +1,7 @@
 #![allow(clippy::unwrap_used)]
 
 use super::state::{HistoryViewState, MAX_HISTORY_ENTRIES, calc_played_pct, filter_history, format_played_ago};
+use crate::tracks::query_equivalence_tests::digest_ids;
 use orbis_types::{LocaleId, PlayHistoryEntry, Track};
 use std::collections::{HashMap, HashSet};
 
@@ -17,15 +18,6 @@ fn oracle_inputs() -> (Vec<Track>, HashMap<String, usize>, Vec<PlayHistoryEntry>
         })
         .collect();
     (tracks, idx, entries)
-}
-
-fn digest_ids(ids: &[String]) -> String {
-    let mut h = blake3::Hasher::new();
-    for id in ids {
-        h.update(id.as_bytes());
-        h.update(b"\n");
-    }
-    h.finalize().to_hex()[..16].to_string()
 }
 
 fn summarize(label: &str, items: &[String]) -> String {

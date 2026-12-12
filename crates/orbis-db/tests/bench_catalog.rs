@@ -134,7 +134,7 @@ fn bench_queue_1m() {
     let dir = bench_dir("queue");
     let db = OrbisDb::open(&dir.join("db.sqlite")).expect("db");
     let saved = std::sync::Arc::new(q.persist_copy());
-    let save_ms = timed(1, || db.save_queue(saved.clone(), 0).expect("save"));
+    let save_ms = timed(1, || db.save_queue(saved.clone(), 0, db.restore_epoch()).expect("save"));
     println!(
         "replace {replace:.0} shuffle {shuffle:.0} move {move_ms:.1} insert {insert_ms:.1} remove {remove_ms:.1} \
               shuffled-remove {shuffled_edit:.1} dedupe {dedupe_ms:.1} window {window_ms:.2} remaining {remaining_ms:.1} save {save_ms:.0} (ms)"

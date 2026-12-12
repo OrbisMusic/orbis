@@ -25,9 +25,10 @@ enum EnrichJob {
     Artist { artist_key: String, name: String, genres: Vec<String> },
 }
 
+/// Track updates carry the profiles the catalog held (`saved_profiles`), which they merge into.
 enum EnrichEvent {
-    AlbumBundle(AlbumMetadataBundle),
-    Tracks(Vec<TrackMetadata>),
+    AlbumBundle(AlbumMetadataBundle, HashMap<String, TrackMetadata>),
+    Tracks(Vec<TrackMetadata>, HashMap<String, TrackMetadata>),
     Artist(ArtistMetadata),
 }
 
@@ -132,8 +133,8 @@ fn buffer_track(buffered: &mut Vec<(String, Vec<Track>)>, tr: &Track, cap: usize
 
 fn build_album_job(meta: &MetadataUiState, seen_albums: &mut HashSet<String>, cluster_key: String, tracks: Vec<Track>) -> Option<EnrichJob> {
     let lead = tracks.first()?;
-    let tracks_needing_meta: Vec<Track> =
-        tracks.iter().filter(|t| !meta.track_meta.get(&t.id).is_some_and(|m| m.has_lyrics()) && !meta.busy_tracks.contains(&t.id)).cloned().collect();
+    // Tracks that already have lyrics are dropped by the worker, which reads their saved profiles (`needing_lyrics`).
+    let tracks_needing_meta: Vec<Track> = tracks.iter().filter(|t| !meta.busy_tracks.contains(&t.id)).cloned().collect();
     if let Some(existing) = meta.album_meta.get(&cluster_key).filter(|a| a.online_source.is_some()) {
         return (!tracks_needing_meta.is_empty()).then(|| EnrichJob::AlbumLyrics { album: Box::new(existing.clone()), tracks_needing_meta });
     }
@@ -149,7 +150,7 @@ type PendingWrite = Pin<Box<dyn Future<Output = anyhow::Result<bool>> + 'static>
 
 fn apply_event(app: &mut OrbisApp, ev: EnrichEvent, cx: &mut Context<'_, OrbisApp>) -> (Vec<PendingWrite>, Vec<Credit>) {
     let out = match ev {
-        EnrichEvent::AlbumBundle(bundle) => {
+        EnrichEvent::AlbumBundle(bundle, saved) => {
             let mut pending: Vec<PendingWrite> = Vec::with_capacity(1 + bundle.tracks.len());
             let ck = bundle.album.cluster_key.clone();
             let old = app.engine_ui.meta.album_meta.get(&ck);
@@ -157,10 +158,10 @@ fn apply_event(app: &mut OrbisApp, ev: EnrichEvent, cx: &mut Context<'_, OrbisAp
             preserve_ai_album(&mut merged_album, old);
             pending.push(Box::pin(app.writes.write(StoreWrite::AlbumMetadata(merged_album.clone()))));
             app.engine_ui.meta.album_meta.insert(ck, merged_album);
-            pending.extend(apply_track_updates(app, bundle.tracks));
+            pending.extend(apply_track_updates(app, bundle.tracks, &saved));
             (pending, bundle.credits)
         }
-        EnrichEvent::Tracks(tracks) => (apply_track_updates(app, tracks), Vec::new()),
+        EnrichEvent::Tracks(tracks, saved) => (apply_track_updates(app, tracks, &saved), Vec::new()),
         EnrichEvent::Artist(meta) => {
             let w: PendingWrite = Box::pin(app.writes.write(StoreWrite::ArtistMetadata(meta.clone())));
             app.engine_ui.meta.artist_meta.insert(meta.artist_key.clone(), meta);
@@ -171,10 +172,10 @@ fn apply_event(app: &mut OrbisApp, ev: EnrichEvent, cx: &mut Context<'_, OrbisAp
     out
 }
 
-fn apply_track_updates(app: &mut OrbisApp, tracks: Vec<TrackMetadata>) -> Vec<PendingWrite> {
+fn apply_track_updates(app: &mut OrbisApp, tracks: Vec<TrackMetadata>, saved: &HashMap<String, TrackMetadata>) -> Vec<PendingWrite> {
     let mut pending: Vec<PendingWrite> = Vec::with_capacity(tracks.len());
     for tm in tracks {
-        let old = app.engine_ui.meta.track_meta.get(&tm.track_id).cloned();
+        let old = saved.get(&tm.track_id).cloned();
         let mut merged = merge_track_rerun(tm, old.as_ref());
         keep_known_lyrics(&mut merged, old.as_ref());
         preserve_ai_track(&mut merged, old.as_ref());
@@ -205,6 +206,17 @@ async fn run_worker_pool(
         .await;
 }
 
+/// The profiles the catalog holds for `tracks`: what an update merges into, and which ones already have lyrics.
+async fn saved_profiles(queries: &QueryHandle, tracks: &[Track]) -> HashMap<String, TrackMetadata> {
+    let ids: Vec<String> = tracks.iter().map(|t| t.id.clone()).collect();
+    queries.ask(|r| QueryRequest::TrackMeta(ids, r)).await.unwrap_or_default()
+}
+
+/// Tracks whose saved profile already has lyrics are not looked up again.
+fn needing_lyrics(tracks: Vec<Track>, saved: &HashMap<String, TrackMetadata>) -> Vec<Track> {
+    tracks.into_iter().filter(|t| !saved.get(&t.id).is_some_and(TrackMetadata::has_lyrics)).collect()
+}
+
 async fn local_lyrics_map(queries: &QueryHandle, tracks: &[Track]) -> HashMap<String, (String, String)> {
     join_all(tracks.iter().map(|t| async move { queries.ask(|r| QueryRequest::LocalLyrics(t.audio_path.clone(), r)).await.map(|l| (t.id.clone(), l)) }))
         .await
@@ -216,6 +228,8 @@ async fn local_lyrics_map(queries: &QueryHandle, tracks: &[Track]) -> HashMap<St
 async fn run_job(job: EnrichJob, queries: QueryHandle, acoustid_key: Arc<Option<String>>, media_dir: std::path::PathBuf) -> Option<EnrichEvent> {
     match job {
         EnrichJob::Album { cluster_key, tracks, tracks_needing_meta, pinned } => {
+            let saved = saved_profiles(&queries, &tracks_needing_meta).await;
+            let tracks_needing_meta = needing_lyrics(tracks_needing_meta, &saved);
             let ids: Vec<String> = tracks.iter().map(|t| t.id.clone()).collect();
             let facts = queries.ask(|r| QueryRequest::TagFacts(ids.clone(), r)).await.unwrap_or_default();
             let year = queries.ask(|r| QueryRequest::MostCommonYear(ids, r)).await;
@@ -223,16 +237,21 @@ async fn run_job(job: EnrichJob, queries: QueryHandle, acoustid_key: Arc<Option<
             let ident = AlbumIdentity { facts, pinned, acoustid_key: (*acoustid_key).clone(), year };
             let mut bundle = enrich_album_online(&cluster_key, &tracks, &tracks_needing_meta, &local_lyrics, &media_dir, &ident).await.ok()??;
             with_measured(&queries, &mut bundle.tracks).await;
-            Some(EnrichEvent::AlbumBundle(bundle))
+            Some(EnrichEvent::AlbumBundle(bundle, saved))
         }
         EnrichJob::AlbumLyrics { album, tracks_needing_meta } => {
+            let saved = saved_profiles(&queries, &tracks_needing_meta).await;
+            let tracks_needing_meta = needing_lyrics(tracks_needing_meta, &saved);
+            if tracks_needing_meta.is_empty() {
+                return None;
+            }
             let local_lyrics = local_lyrics_map(&queries, &tracks_needing_meta).await;
             let mut updated = enrich_missing_tracks_lyrics(&album, &tracks_needing_meta, &local_lyrics).await;
             if updated.is_empty() {
                 return None;
             }
             with_measured(&queries, &mut updated).await;
-            Some(EnrichEvent::Tracks(updated))
+            Some(EnrichEvent::Tracks(updated, saved))
         }
         EnrichJob::Artist { artist_key, name, genres } => enrich_artist_online(&artist_key, &name, &genres, &media_dir).await.map(EnrichEvent::Artist),
     }

@@ -21,7 +21,7 @@ pub(crate) enum MetaActionHost {
 
 pub(crate) fn render_track_meta_actions(app: &OrbisApp, tr: &Track, host: MetaActionHost, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let busy = app.engine_ui.meta.busy_tracks.contains(&tr.id);
-    let meta = app.engine_ui.meta.track_meta.get(&tr.id);
+    let meta = app.track_meta(&tr.id);
     let has_lyrics = app.track_parsed_lyrics(&tr.id).is_some();
     let can_apply_tag = meta.and_then(|m| m.genre.as_deref()).is_some_and(|g| !g.trim().is_empty() && g != tr.genre);
     let (tid_gen, tid_apply, tid_kar) = (tr.id.clone(), tr.id.clone(), tr.id.clone());
@@ -148,7 +148,7 @@ pub fn render_track_metadata_body(app: &OrbisApp, track_id: &str, p: Palette, cx
     };
     let busy = app.engine_ui.meta.busy_tracks.contains(track_id);
     let anim_secs = app.engine_ui.anim_epoch.elapsed().as_secs_f32();
-    let meta = app.engine_ui.meta.track_meta.get(track_id).cloned();
+    let meta = app.track_meta(track_id).cloned();
     let parsed_lyrics = app.track_parsed_lyrics(track_id);
     let spec = format!("{} · {}-bit / {:.1} kHz · {}", tr.format, tr.bit_depth, f64::from(tr.sample_rate) / 1000.0, format_clock(tr.duration));
 

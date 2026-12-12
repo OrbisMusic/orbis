@@ -135,7 +135,7 @@ pub fn render_track_row_with(
         })
         .when(app.layout.content_w >= 720.0, |el| el.child(div().flex_shrink_0().child(render_rating(app, track_key(&t.id), 11.0, p, cx))))
         .child(div().w(p.px(44.0)).text_size(p.text(11.5)).text_color(p.muted).child(format_clock(t.duration)))
-        .when(row_buttons && !app.engine_ui.meta.track_meta.contains_key(&t.id) && app.is_ai_configured(), |el| {
+        .when(row_buttons && app.track_meta(&t.id).is_none() && app.is_ai_configured(), |el| {
             el.child(
                 div()
                     .id(SharedString::from(format!("row-ai-meta-{row_key}")))

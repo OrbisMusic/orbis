@@ -143,6 +143,10 @@ pub fn load_settings_or_last_good(home: &OrbisHome, prev: &UserSettings) -> User
 /// Returns an error if settings contain invalid slugs or if serialization/atomic write fails.
 pub fn save_settings_atomic(home: &OrbisHome, s: &UserSettings) -> Result<()> {
     validate_settings(s)?;
+    // The file on disk failed to load, so `s` was built from defaults: keep the user's file instead of overwriting it.
+    if home.paths().root.join("settings.error").exists() && home.paths().settings.exists() {
+        crate::shared_state::backup_corrupt_file(&home.paths().settings);
+    }
     let clean = s.clone().normalized();
     let json = serde_json::to_vec_pretty(&clean).context("serialize settings.json")?;
     write_atomic_relaxed(&home.paths().settings, &json)?;

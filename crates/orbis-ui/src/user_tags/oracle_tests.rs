@@ -2,6 +2,7 @@
 
 use super::state::{TAG_SWATCHES, UserTagSort, filter_and_sort_tags};
 use crate::library_logic::track_matches_query;
+use crate::tracks::query_equivalence_tests::digest_ids;
 use orbis_types::{Track, UserTag};
 use std::collections::{HashMap, HashSet};
 
@@ -20,15 +21,6 @@ fn oracle_inputs() -> (Vec<Track>, HashMap<String, usize>, Vec<UserTag>) {
         })
         .collect();
     (tracks, idx, tags)
-}
-
-fn digest_ids(ids: &[String]) -> String {
-    let mut h = blake3::Hasher::new();
-    for id in ids {
-        h.update(id.as_bytes());
-        h.update(b"\n");
-    }
-    h.finalize().to_hex()[..16].to_string()
 }
 
 fn summarize(label: &str, items: &[String]) -> String {

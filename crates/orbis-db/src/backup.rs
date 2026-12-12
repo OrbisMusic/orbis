@@ -26,7 +26,9 @@ impl OrbisDb {
     }
 }
 
-pub(super) fn exec_op(conn: &mut Connection, op: BackupOp, synced: &mut Option<SyncedState>, generation: &AtomicU64, r: Sender<Result<()>>) {
+/// True when a restore replaced the database.
+pub(super) fn exec_op(conn: &mut Connection, op: BackupOp, synced: &mut Option<SyncedState>, generation: &AtomicU64, r: Sender<Result<()>>) -> bool {
+    let is_restore = matches!(op, BackupOp::Restore(_));
     let res = match op {
         BackupOp::Vacuum(dest) => exec_vacuum_into(conn, &dest),
         BackupOp::Restore(src) => {
@@ -38,7 +40,9 @@ pub(super) fn exec_op(conn: &mut Connection, op: BackupOp, synced: &mut Option<S
             res
         }
     };
+    let restored = is_restore && res.is_ok();
     let _ = r.send(res);
+    restored
 }
 
 pub(super) fn exec_vacuum_into(conn: &Connection, dest: &Path) -> Result<()> {
@@ -112,9 +116,14 @@ mod tests {
         db.store(StoreWrite::UserTracks(vec![track("t2", "Extra")])).unwrap();
         assert_eq!(store.library_facets().unwrap().total, 2);
 
+        let epoch = db.restore_epoch();
         db.restore_from(snap).unwrap();
         assert_eq!(store.library_facets().unwrap().total, 1);
         assert_eq!(db.tracks(&["t1".into()]).unwrap()[0].title, "Original");
+        // A saver started before the restore holds the old queue: its save is dropped.
+        db.save_queue_slot(7, epoch).unwrap();
+        assert_eq!(db.load_queue().unwrap().map(|(_, slot)| slot), None);
+        assert_eq!(db.restore_epoch(), epoch + 1);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

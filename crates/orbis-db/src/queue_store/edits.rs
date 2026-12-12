@@ -98,7 +98,10 @@ impl QueueModel {
         self.queue.retain(|e| !rows.contains(&e.row));
         self.base.retain(|r| !rows.contains(r));
         if !removed.is_empty() || self.base.len() != base_len {
-            if let Some((ref mut uq, ref mut ub, _, _)) = self.undo {
+            if let Some((ref mut uq, ref mut ub, _, ref mut uslot)) = self.undo {
+                // The saved slot points into the saved queue: it moves back by the rows removed before it.
+                let before = uq.iter().take(*uslot as usize).filter(|e| rows.contains(&e.row)).count() as u64;
+                *uslot -= before;
                 uq.retain(|e| !rows.contains(&e.row));
                 ub.retain(|r| !rows.contains(r));
             }

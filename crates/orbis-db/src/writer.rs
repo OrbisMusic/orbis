@@ -54,6 +54,9 @@ pub struct OrbisDb {
     /// ingested, removed or marked missing, the display mirror, likes, ratings and play counts); never by queue or
     /// metadata writes. Readers close listings opened at an older one.
     generation: Arc<AtomicU64>,
+    /// Catalog restores done by the writer: a queue saver started before the last one is ignored, so the old queue
+    /// never lands in the restored database.
+    restores: Arc<AtomicU64>,
 }
 
 /// `(track_id, curation, is_online, mel_vector)` rows for Orbit Radio.
@@ -75,9 +78,10 @@ impl OrbisDb {
         let ro_conn = crate::readers::open_read_only(db_path)?;
         let (tx, rx) = mpsc::sync_channel::<WriteOp>(256);
         let generation = Arc::new(AtomicU64::new(0));
-        let catalog = Arc::clone(&generation);
-        thread::Builder::new().name("orbis-db-writer".into()).spawn(move || actor::run(conn, &rx, &catalog))?;
-        Ok(Self { path: Arc::new(db_path.to_path_buf()), reader: Arc::new(Mutex::new(ro_conn)), writer_tx: tx, generation })
+        let restores = Arc::new(AtomicU64::new(0));
+        let (catalog, epoch) = (Arc::clone(&generation), Arc::clone(&restores));
+        thread::Builder::new().name("orbis-db-writer".into()).spawn(move || actor::run(conn, &rx, &catalog, &epoch))?;
+        Ok(Self { path: Arc::new(db_path.to_path_buf()), reader: Arc::new(Mutex::new(ro_conn)), writer_tx: tx, generation, restores })
     }
 
     /// The database file.
@@ -118,11 +122,16 @@ impl OrbisDb {
     pub fn sync_display(&self, tracks: Arc<Vec<Track>>) -> Result<()> {
         self.send_op(|tx| WriteOp::SyncDisplay(tracks, tx))
     }
-    pub fn save_queue(&self, model: Arc<QueueModel>, slot: u64) -> Result<()> {
-        self.send_op(|tx| WriteOp::SaveQueue(model, slot, tx))
+    /// The restore count now: a queue saver keeps the one it started with and passes it to every save.
+    pub fn restore_epoch(&self) -> u64 {
+        self.restores.load(std::sync::atomic::Ordering::Acquire)
     }
-    pub fn save_queue_slot(&self, slot: u64) -> Result<()> {
-        self.send_op(|tx| WriteOp::SaveQueueSlot(slot, tx))
+    /// Saves are dropped (and answered `Ok`) when a restore happened after `epoch` was read.
+    pub fn save_queue(&self, model: Arc<QueueModel>, slot: u64, epoch: u64) -> Result<()> {
+        self.send_op(|tx| WriteOp::SaveQueue(model, slot, epoch, tx))
+    }
+    pub fn save_queue_slot(&self, slot: u64, epoch: u64) -> Result<()> {
+        self.send_op(|tx| WriteOp::SaveQueueSlot(slot, epoch, tx))
     }
     /// The saved queue and slot, or `None` when none was saved.
     pub fn load_queue(&self) -> Result<Option<(QueueModel, u64)>> {
