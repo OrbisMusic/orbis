@@ -3,6 +3,21 @@
 All notable changes to Orbis Music are documented in this file.
 Update the top version heading here (`## [X.Y.Z] - YYYY-MM-DD`) to update the version across the app, CLI, macOS bundle, and update checker automatically.
 
+## [0.9.25] - 2026-12-12
+
+### Fixed
+- **User data (`orbis-deck`, `orbis-db`, `orbis-control`)**: a `settings.json` that fails to load is kept as `settings.json.corrupt-<time>` before the next save, instead of being overwritten with defaults; a session read error at launch stops the app instead of saving an empty session over likes, playlists, ratings and play counts; a queue save from before a catalog restore is dropped, so the restored queue stays; undo after removing tracks from the library resumes the track that was playing; a track removed while a scan runs is not imported again; a moved file no longer takes over a track whose volume is unmounted.
+- **Audio (`orbis-audio-mac`)**: in exclusive mode, the fade-in after a seek, a track load or an underrun waits for the first real frame, so the music no longer starts at full level with a click.
+- **Security (`orbis-shell`, `orbis-mcp`)**: a mod cannot read another mod's `data/` storage (its tokens included); an AI-generated theme with a taken slug gets a `-N` suffix instead of replacing the user's theme; an AI answer over 512 KiB of text fails with an error instead of being cut short silently (the SSE framing no longer counts).
+- **Downloads (`orbis-catalog`)**: a download that is not audio (an HTML error page) is deleted instead of staying in the library and passing for the finished file on a retry.
+- **Versions lab (`orbis-ui`)**: a full album cache drops the oldest album and lets it be read again, so a lab no longer stays empty.
+
+### Changed
+- **Performance at 1,000,000 tracks (`orbis-control`, `orbis-library`, `orbis-analysis`, `orbis-ui`, `orbis-db`)**: track AI profiles (and their lyrics) are read by id as rows show, into a bounded cache, instead of the whole library at launch; search index commits after removals, retags, tag edits, credits and a reindex run on the catch-up thread, not the core thread; the watcher's folder walks, offline flags and relinks run on one background thread at utility QoS and the scan's CPU share, and its pending paths are capped (an overflow runs the missing-file check); the tag job's own writes are recognised for 45 s, past the watcher's 15 s poll; waveform/DR blocks stay at about 1 MB whatever the file length; cover files decode off the UI thread; a mod's finished transitions and zero-period animations no longer keep frames coming while idle.
+
+### Removed
+- `orbis_library::ArtworkStore`, unused.
+
 ## [0.9.24] - 2026-12-06
 
 ### Fixed
