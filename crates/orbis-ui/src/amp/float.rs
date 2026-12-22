@@ -76,32 +76,73 @@ const DIM: u32 = 0x6a_829a;
 const SUB: u32 = 0x92_a6bd;
 const SILVER: u32 = 0xb9_c8d7;
 
+/// Colours of the parts that both picture skins draw alike; pairs are the ends of a gradient.
+pub(super) struct Tone {
+    /// Light edge around a dark panel, the line inside it, and the panel.
+    pub lip: (u32, u32),
+    pub sunk: u32,
+    pub dark: u32,
+    /// Column heads, the line under them and between them.
+    pub head: (u32, u32),
+    pub rule: (u32, u32),
+    /// Scroll groove; thumbs and buttons, at rest and pressed.
+    pub groove: u32,
+    pub thumb: (u32, u32),
+    pub button: (u32, u32),
+    pub lit: (u32, u32),
+    pub ridge: u32,
+    /// Pop-ups: the entry under the pointer, the panel and its edge.
+    pub pick: (u32, u32),
+    pub menu: (u32, u32),
+    pub menu_edge: u32,
+    pub light: u32,
+    pub ink: u32,
+}
+
+const TONE: Tone = Tone {
+    lip: (0x5c_6a79, 0xff_ffff),
+    sunk: 0x05_0d17,
+    dark: DARK,
+    head: (0x2c_4056, 0x16_263a),
+    rule: (0x4a_6078, 0x56_6d86),
+    groove: 0x24_384d,
+    thumb: (0xf5_faff, 0xa8_b5c3),
+    button: (0xff_ffff, 0xb8_c5d2),
+    lit: (0xda_faff, 0x1a_a8f6),
+    ridge: 0x4b_6278,
+    pick: (0x8a_e5ff, 0x1a_a8f6),
+    menu: (0x1b_2c3e, 0x10_1e2f),
+    menu_edge: 0x9e_b3c8,
+    light: LIGHT,
+    ink: INK_RGB,
+};
+
 #[derive(Default)]
 pub struct Float(pub Vec<Op>);
 
 impl Float {
-    fn sprite(&mut self, s: Sprite, x: f32, y: f32) {
+    pub(super) fn sprite(&mut self, s: Sprite, x: f32, y: f32) {
         let (w, h) = s.size();
         self.0.push(Op::Sprite(s, [x, y, w, h]));
     }
 
-    fn centred(&mut self, s: Sprite, x: f32, y: f32) {
+    pub(super) fn centred(&mut self, s: Sprite, x: f32, y: f32) {
         let (w, h) = s.size();
         self.sprite(s, x - w / 2.0, y - h / 2.0);
     }
 
-    fn fill(&mut self, area: Area, r: f32, top: u32, bottom: u32) {
+    pub(super) fn fill(&mut self, area: Area, r: f32, top: u32, bottom: u32) {
         self.framed(area, (r, r), top, bottom, None);
     }
 
-    fn framed(&mut self, area: Area, radii: (f32, f32), top: u32, bottom: u32, line: Option<(u32, f32)>) {
+    pub(super) fn framed(&mut self, area: Area, radii: (f32, f32), top: u32, bottom: u32, line: Option<(u32, f32)>) {
         if area[2] > 0.0 && area[3] > 0.0 {
             self.0.push(Op::Box { area, radii, top, bottom, line });
         }
     }
 
     /// A centred bold caption.
-    fn caption(&mut self, x: f32, y: f32, text: &str, size: f32, color: u32) -> &mut Text {
+    pub(super) fn caption(&mut self, x: f32, y: f32, text: &str, size: f32, color: u32) -> &mut Text {
         let t = Text { x, y, text: text.to_string(), size, weight: 700.0, color, align: Align::Center, spacing: Spacing::Font, clip: None };
         self.0.push(Op::Text(t));
         let Some(Op::Text(t)) = self.0.last_mut() else { unreachable!("pushed above") };
@@ -109,7 +150,7 @@ impl Float {
     }
 
     /// Letters in even cells from `x` on, like the pixel fonts of old players.
-    fn cells(&mut self, x: f32, y: f32, text: &str, cell: f32, color: u32) -> &mut Text {
+    pub(super) fn cells(&mut self, x: f32, y: f32, text: &str, cell: f32, color: u32) -> &mut Text {
         let t = self.caption(x, y, text, cell * 1.28, color);
         (t.weight, t.align, t.spacing) = (600.0, Align::Left, Spacing::Cell(cell));
         t
@@ -146,10 +187,10 @@ impl Float {
     }
 
     /// Sunken dark panel.
-    fn well(&mut self, [x, y, w, h]: Area, r: f32) {
-        self.fill([x - 1.0, y - 1.0, w + 2.0, h + 2.2], r + 1.0, 0x5c_6a79, 0xff_ffff);
-        self.fill([x - 0.4, y - 0.3, w + 0.8, h + 0.8], r + 0.4, 0x05_0d17, 0x05_0d17);
-        self.fill([x, y, w, h], r, DARK, DARK);
+    pub(super) fn well(&mut self, [x, y, w, h]: Area, r: f32, t: &Tone) {
+        self.fill([x - 1.0, y - 1.0, w + 2.0, h + 2.2], r + 1.0, t.lip.0, t.lip.1);
+        self.fill([x - 0.4, y - 0.3, w + 0.8, h + 0.8], r + 0.4, t.sunk, t.sunk);
+        self.fill([x, y, w, h], r, t.dark, t.dark);
     }
 
     /// The silver top edge with its slits, whose title is `text`.
@@ -164,7 +205,7 @@ impl Float {
     }
 }
 
-fn area([x, y, w, h]: Rect) -> Area {
+pub(super) fn area([x, y, w, h]: Rect) -> Area {
     [x as f32, y as f32, w as f32, h as f32]
 }
 
@@ -300,7 +341,7 @@ pub fn main(v: &main_win::View) -> Float {
 }
 
 pub fn eq(v: &eq_win::View) -> Float {
-    use eq_win::{Hit, RANGE_DB, TOP, slot_x, thumb_y};
+    use eq_win::{Hit, TOP, slot_x, thumb_y};
     let mut f = Float::default();
     let is = |h: Hit| v.down == Some(h);
     if v.shade {
@@ -324,13 +365,7 @@ pub fn eq(v: &eq_win::View) -> Float {
     }
     if v.on && !v.bands.is_empty() {
         let gains: Vec<f32> = v.bands.iter().map(|b| b.1 as f32).collect();
-        let [x, y, w, h] = area(eq_win::GRAPH);
-        let at = |i: i32| {
-            let t = i as f32 / (w - 5.0);
-            let db = (eq_win::curve(&gains, t) / RANGE_DB as f32).clamp(-1.0, 1.0);
-            (x + 2.5 + i as f32, y + h / 2.0 - db * (h / 2.0 - 2.0))
-        };
-        f.0.push(Op::Curve((0..=w as i32 - 5).map(at).collect(), 0x7d_e5ff, 1.0));
+        f.0.push(Op::Curve(eq_win::curve_line(&gains), 0x7d_e5ff, 1.0));
     }
     for (y, s) in [(48.0, "+12"), (68.5, "0 dB"), (89.0, "−12")] {
         f.caption(48.2, y, s, 5.9, LIGHT).weight = 600.0;
@@ -387,7 +422,7 @@ pub fn list(v: &list_win::View) -> Float {
     if g.max_top() > 0 {
         let [sx, sy, sw, sh] = area(g.scroll());
         let at = (g.top.min(g.max_top()) as f64 / g.max_top() as f64) as f32 * (sh - 18.0);
-        thumb(&mut f, [sx + 1.0, sy + at.round(), sw - 2.0, 18.0], is(Hit::Scroll));
+        thumb(&mut f, [sx + 1.0, sy + at.round(), sw - 2.0, 18.0], is(Hit::Scroll), &TONE);
     }
     for (m, i) in Menu::ALL.into_iter().zip(Icon::MENUS) {
         if is(Hit::Menu(m)) || g.menu == Some(m) {
@@ -409,29 +444,33 @@ pub fn list(v: &list_win::View) -> Float {
 }
 
 /// A scroll thumb with its three ridges.
-fn thumb(f: &mut Float, a: Area, down: bool) {
-    let (top, bottom) = if down { (0xda_faff, 0x1a_a8f6) } else { (0xf5_faff, 0xa8_b5c3) };
+pub(super) fn thumb(f: &mut Float, a: Area, down: bool, t: &Tone) {
+    let (top, bottom) = if down { t.lit } else { t.thumb };
     f.framed(a, (3.0, 3.0), top, bottom, Some((0x18_2f49, 0.5)));
     for i in [-1.5, 0.0, 1.5] {
-        f.fill([a[0] + 1.5, a[1] + a[3] / 2.0 + i - 0.35, a[2] - 3.0, 0.7], 0.3, 0x4b_6278, 0x4b_6278);
+        f.fill([a[0] + 1.5, a[1] + a[3] / 2.0 + i - 0.35, a[2] - 3.0, 0.7], 0.3, t.ridge, t.ridge);
     }
 }
 
 /// The open pop-up, drawn over the rows.
 pub fn list_menu(v: &list_win::View) -> Float {
+    menu(v, &TONE)
+}
+
+pub(super) fn menu(v: &list_win::View, t: &Tone) -> Float {
     let mut f = Float::default();
     let g = &v.geo;
     let Some(m) = g.menu else { return f };
     let entries = m.spec().1;
     let [x, y, w, h] = area(g.entry(m, 0));
-    f.framed([x + 0.5, y, w - 1.0, h * entries.len() as f32], (5.0, 5.0), 0x1b_2c3e, 0x10_1e2f, Some((0x9e_b3c8, 0.7)));
+    f.framed([x + 0.5, y, w - 1.0, h * entries.len() as f32], (5.0, 5.0), t.menu.0, t.menu.1, Some((t.menu_edge, 0.7)));
     for (i, (item, lines)) in entries.iter().enumerate() {
         let [x, y, w, h] = area(g.entry(m, i));
         let on = v.down == Some(list_win::Hit::Item(*item));
         if on {
-            f.fill([x + 1.5, y + 1.0, w - 3.0, h - 2.0], 4.0, 0x8a_e5ff, 0x1a_a8f6);
+            f.fill([x + 1.5, y + 1.0, w - 3.0, h - 2.0], 4.0, t.pick.0, t.pick.1);
         }
-        let color = if on { INK_RGB } else { LIGHT };
+        let color = if on { t.ink } else { t.light };
         let two = !lines[1].is_empty();
         f.caption(x + w / 2.0, y + if two { 5.4 } else { 9.0 }, lines[0], 6.2, color);
         if two {
@@ -458,39 +497,44 @@ fn library_case(w: i32, h: i32, title: &str, down: Option<lib_win::Hit>) -> Floa
 /// The window around Settings.
 pub fn page(w: i32, h: i32, down: Option<lib_win::Hit>) -> Float {
     let mut f = library_case(w, h, "SETTINGS", down);
-    f.well(area(lib_win::page_well(w, h)), 3.0);
+    f.well(area(lib_win::page_well(w, h)), 3.0, &TONE);
     f
 }
 
 pub fn library(g: &lib_win::Geometry, down: Option<lib_win::Hit>) -> Float {
-    use lib_win::{HEAD_H, Hit, KEYS, Pane};
     let mut f = library_case(g.w, g.h, "LIBRARY", down);
+    panes(&mut f, g, down, &TONE);
+    f
+}
+
+/// The library's panes, search box and buttons.
+pub(super) fn panes(f: &mut Float, g: &lib_win::Geometry, down: Option<lib_win::Hit>, t: &Tone) {
+    use lib_win::{HEAD_H, Hit, KEYS, Pane};
     for p in Pane::ALL.into_iter().filter(|p| g.pane(*p)[3] > 0) {
         let ([x, y, pw, ph], [bx, by, bw, bh]) = (area(g.pane(p)), area(g.bar(p)));
-        f.well([x, y, pw, ph], 3.0);
+        f.well([x, y, pw, ph], 3.0, t);
         if p != Pane::Tree {
             let head = HEAD_H as f32 - 1.0;
-            f.framed([x, y, pw, head], (3.0, 0.0), 0x2c_4056, 0x16_263a, None);
-            f.fill([x, y + head - 0.5, pw, 0.5], 0.0, 0x4a_6078, 0x4a_6078);
+            f.framed([x, y, pw, head], (3.0, 0.0), t.head.0, t.head.1, None);
+            f.fill([x, y + head - 0.5, pw, 0.5], 0.0, t.rule.0, t.rule.0);
         }
         if g.max_top(p) > 0 && bh > lib_win::THUMB as f32 {
-            let t = lib_win::THUMB as f32;
-            f.fill([bx + bw / 2.0 - 1.0, by + 2.0, 2.0, bh - 4.0], 1.0, 0x24_384d, 0x24_384d);
-            let at = (g.top[p as usize].min(g.max_top(p)) as f64 / g.max_top(p) as f64) as f32 * (bh - t);
-            thumb(&mut f, [bx + 3.0, by + at.round(), bw - 6.0, t], down == Some(Hit::Scroll(p)));
+            let long = lib_win::THUMB as f32;
+            f.fill([bx + bw / 2.0 - 1.0, by + 2.0, 2.0, bh - 4.0], 1.0, t.groove, t.groove);
+            let at = (g.top[p as usize].min(g.max_top(p)) as f64 / g.max_top(p) as f64) as f32 * (bh - long);
+            thumb(f, [bx + 3.0, by + at.round(), bw - 6.0, long], down == Some(Hit::Scroll(p)), t);
         }
     }
     let [x, y, ..] = area(g.pane(Pane::Tracks));
     for (cx, _) in g.columns().into_iter().skip(1) {
-        f.fill([x + cx as f32 - 0.5, y + 3.0, 0.5, HEAD_H as f32 - 7.0], 0.0, 0x56_6d86, 0x56_6d86);
+        f.fill([x + cx as f32 - 0.5, y + 3.0, 0.5, HEAD_H as f32 - 7.0], 0.0, t.rule.1, t.rule.1);
     }
-    f.well(area(g.search()), 8.0);
+    f.well(area(g.search()), 8.0, t);
     for (i, (hit, _, _, label)) in KEYS.into_iter().enumerate() {
         let ([x, y, w, h], on) = (area(g.key(i)), down == Some(hit));
         f.fill([x - 0.5, y - 0.3, w + 1.0, h + 1.2], 8.0, 0x51_606e, 0xff_ffff);
-        let (top, bottom) = if on { (0xda_faff, 0x1a_a8f6) } else { (0xff_ffff, 0xb8_c5d2) };
+        let (top, bottom) = if on { t.lit } else { t.button };
         f.framed([x, y, w, h], (h / 2.0, h / 2.0), top, bottom, Some((0x7d_8a97, 0.4)));
-        f.caption(x + w / 2.0, y + h / 2.0, label, 7.2, INK_RGB);
+        f.caption(x + w / 2.0, y + h / 2.0, label, 7.2, t.ink);
     }
-    f
 }

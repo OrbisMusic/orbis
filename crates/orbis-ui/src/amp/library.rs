@@ -2,7 +2,7 @@
 
 use super::art::Rect;
 use super::lib_win::{Geometry, Hit, Pane, ROW_H, draw, draw_page, page_well};
-use super::{Skin, Win, float, float_paint, paint};
+use super::{Skin, Win, cobalt, float, float_paint, paint};
 use crate::i18n::t;
 use crate::library_view::after_render;
 use crate::playlist::state::playlist_all;
@@ -302,7 +302,8 @@ pub fn render_page(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>) -
         .inset_0()
         .child(match app.amp.skin {
             Skin::Classic => paint(draw_page(g.w, g.h, down), p.m.zoom).into_any_element(),
-            Skin::Float => float_paint::paint(float::page(g.w, g.h, down), p.m.zoom, app.amp.sprites.clone()).into_any_element(),
+            Skin::Float => float_paint::paint(float::page(g.w, g.h, down), p.m.zoom, app.amp.pictures()).into_any_element(),
+            Skin::Cobalt => float_paint::paint(cobalt::page(g.w, g.h, down), p.m.zoom, app.amp.pictures()).into_any_element(),
         })
         // The library's keys are under the bottom edge.
         .child(div().occlude().absolute().left_0().right(at(20)).bottom_0().h(at(20)))
@@ -447,13 +448,14 @@ pub fn render_library(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>
         .relative()
         .size_full()
         .overflow_hidden()
-        .text_size(p.text(if skin == Skin::Float { 12.0 } else { 11.0 }))
+        .text_size(p.text(if skin == Skin::Classic { 11.0 } else { 12.0 }))
         .on_mouse_down(MouseButton::Left, cx.listener(|this, ev, _, cx| this.amp_mouse_down(ev, cx)))
         .on_mouse_down(MouseButton::Right, cx.listener(|this, ev, _, cx| this.amp_mouse_down(ev, cx)))
         .on_scroll_wheel(cx.listener(|this, ev, _, cx| this.amp_scroll(ev, cx)))
         .child(match skin {
             Skin::Classic => paint(draw(&g, true, lib.down), p.m.zoom).into_any_element(),
-            Skin::Float => float_paint::paint(float::library(&g, lib.down), p.m.zoom, app.amp.sprites.clone()).into_any_element(),
+            Skin::Float => float_paint::paint(float::library(&g, lib.down), p.m.zoom, app.amp.pictures()).into_any_element(),
+            Skin::Cobalt => float_paint::paint(cobalt::library(&g, lib.down), p.m.zoom, app.amp.pictures()).into_any_element(),
         })
         .children(rows)
         .children(labels)

@@ -446,6 +446,7 @@
   "mini.pin": "ピン留め",
   "mini.pinned": "固定中",
   "mini.muted": "ミュート中",
+  "mini.volume": "音量",
   "mini.nothing_playing": "再生停止中",
   "mini.return_full": "通常表示に戻る",
   "mini.toast_pinned": "最前面に固定しました",

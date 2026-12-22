@@ -133,6 +133,8 @@ pub struct View {
     pub countdown: bool,
     /// The scrolled title when the pixel font can write it.
     pub title: String,
+    /// The pixel font can write the whole title, not only the part in `title`.
+    pub pixel: bool,
     pub kbps: Option<u32>,
     pub khz: Option<u32>,
     pub bars: [u8; BARS],

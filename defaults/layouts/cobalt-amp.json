@@ -1,0 +1,7 @@
+{
+  "id": "cobalt-amp",
+  "name": "Cobalt Amp",
+  "titlebar": "none",
+  "window_blur": false,
+  "root": { "kind": "block", "id": "amp", "content": { "native": "cobalt_amp" } }
+}

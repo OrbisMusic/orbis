@@ -68,7 +68,7 @@ pub enum Hit {
     Stop,
     Next,
     Eject,
-    /// The Float skin's arrows: one row up or down.
+    /// The picture skins' arrows: one row up or down.
     Step(bool),
     Grip,
 }
@@ -84,7 +84,7 @@ pub struct Geometry {
     pub top: u64,
     pub len: u64,
     pub menu: Option<Menu>,
-    /// The Float skin: arrows under the scroll bar, and the foot's buttons a little lower.
+    /// A picture skin (Float, Cobalt): arrows under the scroll bar, and the foot's buttons a little lower.
     pub float: bool,
 }
 
@@ -128,7 +128,7 @@ impl Geometry {
         [x, y - (m.spec().1.len() - 1 - i) as i32 * h, w, h]
     }
 
-    fn mini(&self, i: usize) -> Rect {
+    pub fn mini(&self, i: usize) -> Rect {
         [self.w - 144 + i as i32 * 9, self.h - if self.float { 15 } else { 17 }, 9, 9]
     }
 

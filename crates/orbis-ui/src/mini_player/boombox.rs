@@ -1,8 +1,8 @@
 //! Boombox Amp and Pocket Amp: small players whose window has the outline of its picture (`assets/boombox`). The picture holds
 //! what stands still; the display, knobs, grips and speaker cones are drawn over it. Places are in picture units.
 
-use super::Look;
 use super::actions::{knob_turn, pointer_deg};
+use super::{Look, head};
 use crate::amp::art::{self, Art};
 use crate::amp::host::{MARQUEE_STEP, song_name};
 use crate::amp::{main_win, paint};
@@ -30,8 +30,8 @@ const LEVELS: u8 = 8;
 const TONE_DB: f64 = 12.0;
 
 /// x, y, width, height.
-type Area = [f32; 4];
-type Spot = (f32, f32);
+pub(super) type Area = [f32; 4];
+pub(super) type Spot = (f32, f32);
 
 const VOLUME_KNOB: Spot = (154.0, 171.0);
 const TREBLE_KNOB: Spot = (193.5, 165.0);
@@ -46,7 +46,7 @@ const SPEAKERS: [Spot; 2] = [(75.0, 128.5), (368.0, 128.5)];
 const GRIP: f32 = 5.0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Tone {
+pub(super) enum Tone {
     Bass,
     Treble,
 }
@@ -79,10 +79,10 @@ impl Tone {
 
 /// What the pointer holds, besides the volume knob and the seek bar, which work as in Steel Amp.
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub struct Grab(Held);
+pub struct Grab(pub(super) Held);
 
 #[derive(Debug, Clone, Copy, PartialEq)]
-enum Held {
+pub(super) enum Held {
     /// The case: the window moves.
     Case,
     /// Last pointer angle and the turn so far, 0..=100.
@@ -91,6 +91,7 @@ enum Held {
     Wedge,
     /// Fraction of the track pointed at last.
     Dial(f32),
+    Head(head::Part),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -151,14 +152,18 @@ fn at(look: Look, [x, y, w, h]: Area) -> Div {
     div().absolute().left(px((x - ox) * SCALE)).top(px((y - oy) * SCALE)).w(px(w * SCALE)).h(px(h * SCALE))
 }
 
-fn around((x, y): Spot, r: f32) -> Area {
+pub(super) fn around((x, y): Spot, r: f32) -> Area {
     [x - r, y - r, r * 2.0, r * 2.0]
 }
 
-/// The pointer in picture units; the picture fills the window.
-fn spot(look: Look, p: Point<Pixels>) -> Spot {
+/// The pointer in picture units; the picture fills the window. Head Amp's are the window's own points.
+pub(super) fn spot(look: Look, p: Point<Pixels>) -> Spot {
+    let (x, y) = (f32::from(p.x), f32::from(p.y));
+    if look == Look::Head {
+        return (x, y);
+    }
     let (ox, oy) = origin(look);
-    (f32::from(p.x) / SCALE + ox, f32::from(p.y) / SCALE + oy)
+    (x / SCALE + ox, y / SCALE + oy)
 }
 
 /// How far along a bar's groove `x` is, 0..=1.
@@ -395,12 +400,18 @@ fn at_center(r: f32) -> Div {
     div().absolute().left(px((10.0 - r) * SCALE)).top(px((10.0 - r) * SCALE)).size(d).rounded_full().bg(rgb(INK))
 }
 
+/// How far the cones are drawn out for a push of `push`: out at once, back over a few frames, like a cone on its spring; at rest
+/// as soon as the music stops.
+pub(super) fn settle_cones(app: &OrbisApp, push: [f32; 2]) -> [f32; 2] {
+    let last = app.mini_player.cones.get();
+    let push = std::array::from_fn(|i| if app.is_playing() { push[i].max(last[i] * 0.86) } else { 0.0 });
+    app.mini_player.cones.set(push);
+    push
+}
+
 /// Both speakers: the cone comes forward with the sound, its cap further, and a ring of light runs out over the grille.
 fn speakers(app: &OrbisApp, push: [f32; 2]) -> Vec<AnyElement> {
-    let last = app.mini_player.cones.get();
-    // Out at once, back over a few frames, like a cone on its spring; at rest as soon as the music stops.
-    let push: [f32; 2] = std::array::from_fn(|i| if app.is_playing() { push[i].max(last[i] * 0.86) } else { 0.0 });
-    app.mini_player.cones.set(push);
+    let push = settle_cones(app, push);
     let mut out = Vec::new();
     for (at_, k) in SPEAKERS.into_iter().zip(push) {
         let ring = (k * 90.0) as u32;
@@ -485,6 +496,7 @@ impl OrbisApp {
         let Some(Grab(held)) = self.mini_player.grab else { return };
         match held {
             Held::Case => self.amp_drag_move(cx),
+            Held::Head(part) => self.head_hold(part, (x, y), cx),
             Held::Knob(tone, last, turned) => {
                 let (cx0, cy0) = if tone == Tone::Bass { BASS_KNOB } else { TREBLE_KNOB };
                 if (x - cx0).hypot(y - cy0) < 3.0 {

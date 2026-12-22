@@ -1,0 +1,33 @@
+{
+  "id": "head-amp",
+  "name": "Head Amp",
+  "author": "Orbis",
+  "version": "1.0.0",
+  "mode": "dark",
+  "takeover": true,
+  "palette": {
+    "canvas": "#0e2204",
+    "rail": "#0a1a03",
+    "player": "#14300a",
+    "surface": "#11290a",
+    "raised": "#21480d",
+    "card": "#163409",
+    "modal": "#14300a",
+    "hover": "#21480d",
+    "active_bg": "#3a7a10",
+    "active_glass": "#3a7a1080",
+    "ink": "#effbdc",
+    "nav_ink": "#dcf3bd",
+    "subtle": "#b9dc92",
+    "muted": "#8fb866",
+    "edge": "#2f5f12",
+    "accent": "#a6ee3a",
+    "accent_ink": "#0e2204",
+    "primary_btn": "#a6ee3a",
+    "primary_ink": "#0e2204",
+    "badge_bg": "#a6ee3a22",
+    "badge_border": "#4c9d0a"
+  },
+  "chrome": { "corner_radius": 10, "border_width": 1, "vibrancy_opacity": 1.0, "window_blur": false },
+  "layout": "head-amp"
+}

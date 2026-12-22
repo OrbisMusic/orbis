@@ -7,13 +7,13 @@ use gpui::SharedString;
 use orbis_deck::NativeSlot;
 use std::ops::{BitOr, BitOrAssign};
 
-// Bits 0..29 are the native slots in `NativeSlot` order, then the root, the player bar and its four parts, the ten
+// Bits 0..31 are the native slots in `NativeSlot` order, then the root, the player bar and its four parts, the ten
 // layers, one bit for every mod block, and one for those of them that move.
-const ROOT: u32 = 29;
-const PLAYER_BAR: u32 = 30;
-const LAYER0: u32 = 35;
-const MODS: u32 = 45;
-const MODS_LIVE: u32 = 46;
+const ROOT: u32 = 31;
+const PLAYER_BAR: u32 = 32;
+const LAYER0: u32 = 37;
+const MODS: u32 = 47;
+const MODS_LIVE: u32 = 48;
 const _: () = assert!(NativeSlot::ALL.len() == ROOT as usize, "one region bit per native slot");
 
 /// A set of views ([`ViewKey`]s), one bit each.
@@ -61,7 +61,7 @@ impl Region {
     pub fn stage() -> Self {
         let page = |s: &&NativeSlot| {
             matches!(classify_slot(**s), SlotSurface::Stage | SlotSurface::Page(_) | SlotSurface::Playlist)
-                || matches!(s, NativeSlot::ClassicAmp | NativeSlot::FloatAmp)
+                || matches!(s, NativeSlot::ClassicAmp | NativeSlot::FloatAmp | NativeSlot::CobaltAmp)
         };
         NativeSlot::ALL.iter().filter(page).fold(Self::NONE, |r, s| r | Self::of(&ViewKey::Slot(*s)))
     }
@@ -75,7 +75,9 @@ impl Region {
         let mini = of(ViewKey::Layer(LayerKind::MiniPlayer));
         let r = mirror(self, of(ViewKey::Slot(NativeSlot::Sidebar)), of(ViewKey::Layer(LayerKind::Drawers)));
         let r = mirror(r, of(ViewKey::Slot(NativeSlot::Settings)), of(ViewKey::Layer(LayerKind::SettingsModal)));
-        [NativeSlot::MiniPlayer, NativeSlot::BoomboxAmp, NativeSlot::PocketAmp].into_iter().fold(r, |r, s| mirror(r, mini, of(ViewKey::Slot(s))))
+        [NativeSlot::MiniPlayer, NativeSlot::BoomboxAmp, NativeSlot::PocketAmp, NativeSlot::HeadAmp]
+            .into_iter()
+            .fold(r, |r, s| mirror(r, mini, of(ViewKey::Slot(s))))
     }
 }
 
@@ -223,7 +225,9 @@ impl OrbisApp {
             // Widgets and modals show catalog rows, mods get them in the host snapshot, the avatar menu counts albums.
             Dirty::Library => {
                 let avatar = if self.avatar_menu_open { layer(L::Menus) } else { Region::NONE };
-                Region::stage() | slot(S::Hero) | slot(S::Shelf) | slot(S::UpNext) | layer(L::Modal) | Region::MOD_ALL | avatar
+                // Head Amp's playlist drawer names the rows of the queue.
+                let drawer = if self.mini_player.head.open { layer(L::MiniPlayer) } else { Region::NONE };
+                Region::stage() | slot(S::Hero) | slot(S::Shelf) | slot(S::UpNext) | layer(L::Modal) | Region::MOD_ALL | avatar | drawer
             }
             // The player's queue button lights up on the queue page; opening a page closes the menus.
             Dirty::Nav => slot(S::Sidebar) | Region::stage() | key(ViewKey::PlayerRight) | layer(L::Titlebar) | layer(L::Menus),

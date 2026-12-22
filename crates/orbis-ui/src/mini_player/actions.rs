@@ -18,7 +18,7 @@ impl OrbisApp {
             }
             // The page came or went, or its zoom changed.
             if self.mini_player.active && self.mini_player.fitted != self.mini_player.window_size(self.shell.zoom) {
-                self.fit_mini_window();
+                self.fit_mini_window(false);
             }
             return;
         }
@@ -62,7 +62,7 @@ impl OrbisApp {
         self.mini_player.look = look;
         self.mini_player.grab = None;
         self.mini_player.knob_vis = if self.session.muted { 0.0 } else { f32::from(self.session.volume) };
-        let before = self.fit_mini_window();
+        let before = self.fit_mini_window(false);
         // From one small player to another, the window to go back to stays the full one.
         if !was_active {
             self.mini_player.saved_window = before;
@@ -70,10 +70,11 @@ impl OrbisApp {
     }
 
     /// Gives the window the size and frame of what the player shows now; answers what it was before.
-    fn fit_mini_window(&mut self) -> Option<SavedWindowState> {
+    /// It keeps its top left corner, or its middle when `centred`.
+    pub(super) fn fit_mini_window(&mut self, centred: bool) -> Option<SavedWindowState> {
         let (w, h) = self.mini_player.window_size(self.shell.zoom);
         self.mini_player.fitted = (w, h);
-        window_ctl::enter_mini_window(w, h, self.mini_player.sticky, self.mini_player.is_shaped())
+        window_ctl::enter_mini_window(w, h, self.mini_player.sticky, self.mini_player.is_shaped(), centred)
     }
 
     fn exit_mini_player(&mut self) {

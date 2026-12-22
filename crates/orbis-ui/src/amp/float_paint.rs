@@ -1,5 +1,6 @@
-//! Paints the Float Amp windows: the pictures are rasterised once, in the background, and everything else is quads and text.
+//! Paints the Float Amp and Cobalt Amp windows: the pictures are rasterised once, in the background, and everything else is quads and text.
 
+use super::Skin;
 use super::float::{Align, Area, Float, Op, Spacing, Text};
 use super::float_art::Sprite;
 use crate::theme_metrics::DEFAULT_UI_FONT;
@@ -15,10 +16,10 @@ const SCALE: f32 = 4.0;
 
 pub type Sprites = Arc<HashMap<Sprite, Arc<RenderImage>>>;
 
-/// Rasterises every picture (about 7 MB); `render` is gpui's SVG renderer. Slow, so not on the UI thread.
-pub fn rasterize(render: impl Fn(Image) -> anyhow::Result<Arc<RenderImage>>) -> Sprites {
+/// Rasterises every picture of `skin` (about 7 MB); `render` is gpui's SVG renderer. Slow, so not on the UI thread.
+pub fn rasterize(skin: Skin, render: impl Fn(Image) -> anyhow::Result<Arc<RenderImage>>) -> Sprites {
     let one = |s: Sprite| Some((s, render_svg(s.svg(SCALE), &render)?));
-    Arc::new(Sprite::all().into_iter().filter_map(one).collect())
+    Arc::new(Sprite::all(skin).into_iter().filter_map(one).collect())
 }
 
 /// One picture at the size it names.

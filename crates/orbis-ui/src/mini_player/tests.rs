@@ -72,7 +72,7 @@ fn every_small_player_opens_settings_under_itself(cx: &mut TestAppContext) {
     let (root, window, core) = at_home("page", cx);
     // Picked on the Settings page, which stays behind.
     window.update(cx, |app, _, _| app.open_settings()).unwrap();
-    for id in ["steel-amp", "boombox-amp", "pocket-amp", "js-boombox"] {
+    for id in ["steel-amp", "boombox-amp", "pocket-amp", "head-amp", "js-boombox"] {
         pick(window, id, &core, cx);
         let (before, small) = window
             .update(cx, |app, _, _| {

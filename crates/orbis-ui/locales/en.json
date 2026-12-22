@@ -446,6 +446,7 @@
   "mini.pin": "Pin",
   "mini.pinned": "Pinned",
   "mini.muted": "Muted",
+  "mini.volume": "Volume",
   "mini.nothing_playing": "Nothing Playing",
   "mini.return_full": "Open Full Player",
   "mini.toast_pinned": "Pinned on top",

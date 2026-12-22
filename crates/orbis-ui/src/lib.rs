@@ -416,7 +416,7 @@ impl Render for OrbisApp {
         };
         if self.mini_player.page {
             // The player keeps its size and place; Settings and what opens from it stay in the panel under it.
-            let (w, h) = self.mini_player.look.window_size();
+            let (w, h) = self.mini_player.player_size();
             let player =
                 if mini_active { self.layer_element(LayerKind::MiniPlayer, p, cx) } else { render_shell_window(self, p, &live_meter, cx).into_any_element() };
             let panel = div().relative().mt(p.px(mini_player::page::GAP)).w(p.px(mini_player::page::W)).h(p.px(mini_player::page::H)).flex_shrink_0();

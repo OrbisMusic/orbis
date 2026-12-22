@@ -1,11 +1,13 @@
-//! The Classic Amp and Float Amp skins: a Winamp-style main window, equalizer and playlist in windows of their own that snap together,
+//! The Classic Amp, Float Amp and Cobalt Amp skins: a Winamp-style main window, equalizer and playlist in windows of their own that snap together,
 //! and the library in the app's main window (a native slot per skin). Drawn natively; there are no skin files.
 //! shortcut: window positions and which windows are open last for the session; save them with the UI state if that is missed.
 
 pub(crate) mod appkit;
 pub(crate) mod art;
+mod cobalt;
+mod cobalt_art;
 mod dock;
-mod eq_win;
+pub(crate) mod eq_win;
 mod float;
 mod float_art;
 pub(crate) mod float_paint;
@@ -40,17 +42,22 @@ pub(crate) enum Skin {
     #[default]
     Classic,
     Float,
+    Cobalt,
 }
 
 impl Skin {
     /// The skin whose slot the layout holds.
     fn of(root: &LayoutNodeV2) -> Option<Self> {
-        [Self::Classic, Self::Float].into_iter().find(|s| tree_has_slot(root, s.slot()))
+        [Self::Classic, Self::Float, Self::Cobalt].into_iter().find(|s| tree_has_slot(root, s.slot()))
     }
 
     /// Where its library is drawn.
     fn slot(self) -> NativeSlot {
-        if self == Self::Classic { NativeSlot::ClassicAmp } else { NativeSlot::FloatAmp }
+        match self {
+            Self::Classic => NativeSlot::ClassicAmp,
+            Self::Float => NativeSlot::FloatAmp,
+            Self::Cobalt => NativeSlot::CobaltAmp,
+        }
     }
 
     fn backdrop(self) -> WindowBackgroundAppearance {
@@ -59,25 +66,45 @@ impl Skin {
 
     /// Rows of a list.
     fn ink(self) -> u32 {
-        if self == Self::Classic { art::GREEN } else { float::ROW }
+        match self {
+            Self::Classic => art::GREEN,
+            Self::Float => float::ROW,
+            Self::Cobalt => cobalt::ROW,
+        }
     }
 
     fn playing(self) -> u32 {
-        if self == Self::Classic { 0xff_ffff } else { float::CYAN }
+        match self {
+            Self::Classic => 0xff_ffff,
+            Self::Float => float::CYAN,
+            Self::Cobalt => cobalt::PLAYING,
+        }
     }
 
     fn select(self) -> u32 {
-        if self == Self::Classic { art::SELECT } else { float::SELECT }
+        match self {
+            Self::Classic => art::SELECT,
+            Self::Float => float::SELECT,
+            Self::Cobalt => cobalt::SELECT,
+        }
     }
 
     /// Column heads.
     fn head(self) -> u32 {
-        if self == Self::Classic { art::LABEL } else { float::LIGHT }
+        match self {
+            Self::Classic => art::LABEL,
+            Self::Float => float::LIGHT,
+            Self::Cobalt => cobalt::LIGHT,
+        }
     }
 
     /// Captions on the window's body.
     fn label(self) -> u32 {
-        if self == Self::Classic { art::LABEL } else { float::INK_RGB }
+        match self {
+            Self::Classic => art::LABEL,
+            Self::Float => float::INK_RGB,
+            Self::Cobalt => cobalt::INK_RGB,
+        }
     }
 }
 
@@ -104,9 +131,9 @@ pub struct AmpState {
     /// The skin's windows are open.
     on: bool,
     skin: Skin,
-    /// Pictures of the Float skin, once it was used; `loading` while they are made.
-    sprites: Option<float_paint::Sprites>,
-    loading: bool,
+    /// Pictures of each skin, once it was used; `loading` while they are made.
+    sprites: [Option<float_paint::Sprites>; 3],
+    loading: [bool; 3],
     views: Vec<(WindowHandle<AmpWindow>, EntityId)>,
     /// AppKit window numbers in `Win` order.
     numbers: [isize; 4],
@@ -132,8 +159,8 @@ impl Default for AmpState {
         Self {
             on: false,
             skin: Skin::Classic,
-            sprites: None,
-            loading: false,
+            sprites: [None, None, None],
+            loading: [false; 3],
             views: Vec::new(),
             numbers: [0; 4],
             shaded: [false; 4],
@@ -174,6 +201,11 @@ impl AmpState {
     /// What the app window needs behind the skin's library.
     pub(crate) fn backdrop(&self) -> Option<WindowBackgroundAppearance> {
         self.on.then(|| self.skin.backdrop())
+    }
+
+    /// The skin's pictures, when they are ready.
+    fn pictures(&self) -> Option<float_paint::Sprites> {
+        self.sprites[self.skin as usize].clone()
     }
 
     fn is_open(&self, win: Win) -> bool {
@@ -240,17 +272,18 @@ impl OrbisApp {
             let n = self.amp.numbers[Win::Library as usize];
             Self::amp_after(cx, move || appkit::shadow(n, skin == Skin::Classic));
         }
-        if skin == Skin::Classic || self.amp.sprites.is_some() || std::mem::replace(&mut self.amp.loading, true) {
+        let i = skin as usize;
+        if skin == Skin::Classic || self.amp.sprites[i].is_some() || std::mem::replace(&mut self.amp.loading[i], true) {
             return;
         }
         let svg = cx.svg_renderer();
-        let made = cx.background_executor().spawn(async move { float_paint::rasterize(|i| i.to_image_data(svg.clone())) });
+        let made = cx.background_executor().spawn(async move { float_paint::rasterize(skin, |i| i.to_image_data(svg.clone())) });
         cx.spawn(async move |this, cx| {
             let sprites = made.await;
             let _ = this.update(cx, |app, cx| {
-                app.amp.sprites = Some(sprites);
+                app.amp.sprites[i] = Some(sprites);
                 app.amp_repaint(cx);
-                app.invalidate(Dirty::Local(ViewKey::Slot(NativeSlot::FloatAmp)), cx);
+                app.invalidate(Dirty::Local(ViewKey::Slot(skin.slot())), cx);
             });
         })
         .detach();
@@ -482,6 +515,24 @@ impl OrbisApp {
         let on = !cfg.bands.iter().any(|b| b.enabled);
         cfg.bands.iter_mut().for_each(|b| b.enabled = on);
         self.apply_dsp_silent(cfg);
+    }
+
+    /// Changes the equalizer; a click that moves nothing does nothing, as every apply is also saved.
+    pub(crate) fn edit_eq(&mut self, edit: impl FnOnce(&mut orbis_types::DspConfig)) {
+        let mut cfg = self.session.dsp.clone();
+        edit(&mut cfg);
+        if cfg != self.session.dsp {
+            self.apply_dsp_silent(cfg);
+        }
+    }
+
+    /// Sets the gain of one equalizer band, which switches it on.
+    pub(crate) fn set_eq_band(&mut self, i: usize, db: f64) {
+        self.edit_eq(|cfg| {
+            if let Some(b) = cfg.bands.get_mut(i) {
+                (b.gain_db, b.enabled) = (db, true);
+            }
+        });
     }
 
     pub(crate) fn amp_drag_end(&mut self) {

@@ -1,6 +1,7 @@
 mod actions;
 mod boombox;
 mod faceplate;
+mod head;
 mod lcd;
 pub(crate) mod page;
 mod state;
@@ -29,8 +30,10 @@ use std::time::Instant;
 use widgets::{render_mini_titlebar, render_volume_knob};
 
 pub fn render_mini_player(app: &OrbisApp, p: Palette, now: Instant, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
-    if app.mini_player.look != Look::Steel {
-        return boombox::render(app, p, now, cx);
+    match app.mini_player.look {
+        Look::Steel => {}
+        Look::Head => return head::render(app, p, now, cx),
+        _ => return boombox::render(app, p, now, cx),
     }
     let cur = app.current_track().cloned();
     let hud_label = if app.wave_dragging {

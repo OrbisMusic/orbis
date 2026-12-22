@@ -1,4 +1,5 @@
 use super::boombox::Grab;
+use super::head;
 use super::window_ctl::SavedWindowState;
 use orbis_deck::{BlockContent, LayoutNodeV2, LayoutTree, NativeSlot};
 use std::time::{Duration, Instant};
@@ -10,6 +11,7 @@ pub enum Look {
     Steel,
     Boombox,
     Pocket,
+    Head,
     /// A layout with its own `window`, drawn by mods: the size of its window on screen.
     Own {
         w: f32,
@@ -26,8 +28,9 @@ impl Look {
             Some(NativeSlot::MiniPlayer) => Some(Self::Steel),
             Some(NativeSlot::BoomboxAmp) => Some(Self::Boombox),
             Some(NativeSlot::PocketAmp) => Some(Self::Pocket),
+            Some(NativeSlot::HeadAmp) => Some(Self::Head),
             // The amp skins have windows of their own.
-            Some(NativeSlot::ClassicAmp | NativeSlot::FloatAmp) => None,
+            Some(NativeSlot::ClassicAmp | NativeSlot::FloatAmp | NativeSlot::CobaltAmp) => None,
             _ => tree.window.map(|w| Self::Own { w: w.width * zoom, h: w.height * zoom, shaped: w.shaped }),
         }
     }
@@ -37,6 +40,7 @@ impl Look {
             Self::Steel => (MINI_WIDTH, MINI_HEIGHT),
             Self::Boombox => (654.0, 324.0),
             Self::Pocket => (255.0, 297.0),
+            Self::Head => (head::W, head::H),
             Self::Own { w, h, .. } => (w, h),
         }
     }
@@ -57,12 +61,13 @@ pub struct MiniPlayerState {
     pub page: bool,
     /// The size last given to the window.
     pub fitted: (f32, f32),
-    /// What the pointer holds on the Boombox and Pocket players.
+    /// What the pointer holds on the Boombox, Pocket and Head players.
     pub grab: Option<Grab>,
     /// Their clock shows the time played instead of the time left.
     pub count_up: bool,
     /// How far the two speaker cones are out, 0..=1.
     pub cones: std::cell::Cell<[f32; 2]>,
+    pub head: head::HeadState,
     /// The theme to go back to.
     pub back: Option<String>,
     pub sticky: bool,
@@ -101,8 +106,14 @@ impl MiniPlayerState {
         self.active && (self.page || !matches!(self.look, Look::Steel | Look::Own { shaped: false, .. }))
     }
 
-    pub fn window_size(&self, zoom: f32) -> (f32, f32) {
+    /// The player's own part of the window, with the drawers that are open.
+    pub fn player_size(&self) -> (f32, f32) {
         let (w, h) = self.look.window_size();
+        (if self.look == Look::Head && self.head.open { w + 2.0 * head::DRAWER } else { w }, h)
+    }
+
+    pub fn window_size(&self, zoom: f32) -> (f32, f32) {
+        let (w, h) = self.player_size();
         if self.page { (w.max(super::page::W * zoom), h + (super::page::GAP + super::page::H) * zoom) } else { (w, h) }
     }
 

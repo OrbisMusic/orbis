@@ -1,0 +1,7 @@
+{
+  "id": "head-amp",
+  "name": "Head Amp",
+  "titlebar": "none",
+  "window_blur": false,
+  "root": { "kind": "block", "id": "head", "content": { "native": "head_amp" } }
+}

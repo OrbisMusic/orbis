@@ -36,6 +36,9 @@ const FACE_DOWN: u32 = 0x7d_8d9c;
 pub const GLYPH: u32 = 0x2c_3550;
 const GOLD: u32 = 0xec_c574;
 
+/// Lit segments a..g of the digits 0 to 9, bit 0 = a.
+pub const SEGMENTS: [u8; 10] = [0x3f, 0x06, 0x5b, 0x4f, 0x66, 0x6d, 0x7d, 0x07, 0x7f, 0x6f];
+
 pub fn mix(a: u32, b: u32, t: f32) -> u32 {
     let ch = |s: u32| {
         let (a, b) = (((a >> s) & 255) as f32, ((b >> s) & 255) as f32);
@@ -245,10 +248,8 @@ impl Art {
 
     /// 9x13 seven-segment digit; unlit segments stay faintly visible in `off` as on the real LCD.
     pub fn digit(&mut self, x: i32, y: i32, n: u32, on: u32, off: Option<u32>) {
-        // Segments a..g, bit 0 = a.
-        const LIT: [u8; 10] = [0x3f, 0x06, 0x5b, 0x4f, 0x66, 0x6d, 0x7d, 0x07, 0x7f, 0x6f];
         const SEG: [Rect; 7] = [[1, 0, 7, 1], [8, 1, 1, 5], [8, 7, 1, 5], [1, 12, 7, 1], [0, 7, 1, 5], [0, 1, 1, 5], [1, 6, 7, 1]];
-        let lit = LIT[(n % 10) as usize];
+        let lit = SEGMENTS[(n % 10) as usize];
         for (i, [sx, sy, w, h]) in SEG.into_iter().enumerate() {
             if let Some(c) = if lit & (1 << i) != 0 { Some(on) } else { off } {
                 self.fill(x + sx, y + sy, w, h, c);

@@ -3,7 +3,7 @@
 
 use super::list_win::{Geometry, Item, ROW_H};
 use super::main_win::Transport;
-use super::{Skin, Win, appkit, art, eq_win, float, float_paint, list_win, main_win, paint};
+use super::{Skin, Win, appkit, art, cobalt, eq_win, float, float_paint, list_win, main_win, paint};
 use crate::region_views::Dirty;
 use crate::state::{OrbisApp, SettingsTab};
 use gpui::prelude::FluentBuilder;
@@ -90,7 +90,7 @@ impl AmpWindow {
 
     fn geometry(&self, app: &OrbisApp) -> Geometry {
         let (w, h) = app.amp.list_size;
-        Geometry { w, h, shade: app.amp.shaded[Win::List as usize], top: self.top, len: app.queue.len, menu: self.menu, float: app.amp.skin == Skin::Float }
+        Geometry { w, h, shade: app.amp.shaded[Win::List as usize], top: self.top, len: app.queue.len, menu: self.menu, float: app.amp.skin != Skin::Classic }
     }
 
     fn hit(&self, (x, y): (i32, i32), cx: &Context<'_, Self>) -> Option<Press> {
@@ -160,24 +160,8 @@ impl AmpWindow {
                     cx.notify();
                 }
             }
-            Some(Press::Eq(hit @ (eq_win::Hit::Preamp | eq_win::Hit::Band(_)))) => {
-                let db = eq_win::gain_at(y);
-                self.act([Dirty::Fidelity], cx, |app, _| {
-                    let mut cfg = app.session.dsp.clone();
-                    match hit {
-                        eq_win::Hit::Band(i) => {
-                            if let Some(b) = cfg.bands.get_mut(i) {
-                                (b.gain_db, b.enabled) = (db, true);
-                            }
-                        }
-                        _ => cfg.preamp_db = db,
-                    }
-                    // A click moves nothing twice: every apply is also saved.
-                    if cfg != app.session.dsp {
-                        app.apply_dsp_silent(cfg);
-                    }
-                });
-            }
+            Some(Press::Eq(eq_win::Hit::Band(i))) => self.act([Dirty::Fidelity], cx, |app, _| app.set_eq_band(i, eq_win::gain_at(y))),
+            Some(Press::Eq(eq_win::Hit::Preamp)) => self.act([Dirty::Fidelity], cx, |app, _| app.edit_eq(|cfg| cfg.preamp_db = eq_win::gain_at(y))),
             Some(Press::List(list_win::Hit::Scroll)) => {
                 self.top = self.geometry(self.app.read(cx)).top_at(y);
                 cx.notify();
@@ -489,16 +473,20 @@ impl AmpWindow {
             self.song = (title, Instant::now());
         }
         let shift = if moving { (self.song.1.elapsed().as_secs_f64() / MARQUEE_STEP) as usize } else { 0 };
-        let room = if app.amp.skin == Skin::Float { float::title_room(&self.song.0) } else { main_win::MARQUEE_CHARS };
+        // Titles the pixel font cannot write (Vietnamese, CJK…) use the system one.
+        v.pixel = art::has_glyphs(&self.song.0);
+        let room = match app.amp.skin {
+            Skin::Float => float::title_room(&self.song.0),
+            Skin::Cobalt if !v.pixel => float::title_room(&self.song.0),
+            _ => main_win::MARQUEE_CHARS,
+        };
         let title = main_win::marquee(&self.song.0, shift, room);
         for (peak, bar) in self.peaks.iter_mut().zip(v.bars) {
             *peak = (*peak - 0.35).max(f32::from(bar));
         }
         v.peaks = if playing { self.peaks.map(|p| p as u8) } else { [0; main_win::BARS] };
-        // Titles the pixel font cannot write (Vietnamese, CJK…) use the system one.
-        let (skin, sprites) = (app.amp.skin, app.amp.sprites.clone());
-        let pixel = art::has_glyphs(&self.song.0);
-        if pixel || skin == Skin::Float {
+        let (skin, sprites, pixel) = (app.amp.skin, app.amp.pictures(), v.pixel);
+        if pixel || skin != Skin::Classic {
             v.title.clone_from(&title);
         }
         if moving && !self.ticking {
@@ -512,8 +500,10 @@ impl AmpWindow {
             })
             .detach();
         }
-        if skin == Skin::Float {
-            return vec![float_paint::paint(float::main(&v), s, sprites).into_any_element()];
+        match skin {
+            Skin::Classic => {}
+            Skin::Float => return vec![float_paint::paint(float::main(&v), s, sprites).into_any_element()],
+            Skin::Cobalt => return vec![float_paint::paint(cobalt::main(&v), s, sprites).into_any_element()],
         }
         let shade = v.shade;
         let mut out = vec![paint(main_win::draw(&v), s).into_any_element()];
@@ -538,7 +528,8 @@ impl AmpWindow {
         let s = app.amp.scale(Win::Eq) as f32;
         match app.amp.skin {
             Skin::Classic => vec![paint(eq_win::draw(&v), s).into_any_element()],
-            Skin::Float => vec![float_paint::paint(float::eq(&v), s, app.amp.sprites.clone()).into_any_element()],
+            Skin::Float => vec![float_paint::paint(float::eq(&v), s, app.amp.pictures()).into_any_element()],
+            Skin::Cobalt => vec![float_paint::paint(cobalt::eq(&v), s, app.amp.pictures()).into_any_element()],
         }
     }
 
@@ -574,14 +565,15 @@ impl AmpWindow {
             down: self.down.and_then(|d| if let Press::List(h) = d { Some(h) } else { None }),
         };
         let skin = app.amp.skin;
-        let picture = |classic: fn(&list_win::View) -> art::Art, float: fn(&list_win::View) -> float::Float| match skin {
-            Skin::Classic => paint(classic(&v), 1.0).into_any_element(),
-            Skin::Float => float_paint::paint(float(&v), 1.0, app.amp.sprites.clone()).into_any_element(),
-        };
-        let mut out = vec![picture(list_win::draw, float::list)];
+        let pictures = |f: float::Float| float_paint::paint(f, 1.0, app.amp.pictures()).into_any_element();
+        let mut out = vec![match skin {
+            Skin::Classic => paint(list_win::draw(&v), 1.0).into_any_element(),
+            Skin::Float => pictures(float::list(&v)),
+            Skin::Cobalt => pictures(cobalt::list(&v)),
+        }];
         if !geo.shade {
             let [x, y, w, _] = geo.list();
-            let size = if skin == Skin::Float { 11.0 } else { 9.5 };
+            let size = if skin == Skin::Classic { 9.5 } else { 11.0 };
             for n in geo.top..(geo.top + geo.rows()).min(geo.len) {
                 let y = y + (n - geo.top) as i32 * ROW_H;
                 let color = if n == app.queue.slot { skin.playing() } else { skin.ink() };
@@ -591,7 +583,11 @@ impl AmpWindow {
                 out.push(text([x + 2, y, w - 46, ROW_H], 1.0, size, format!("{}. {name}", n + 1), color).into_any_element());
                 out.push(text([x + w - 42, y, 40, ROW_H], 1.0, size, len, color).text_right().into_any_element());
             }
-            out.push(picture(list_win::draw_menu, float::list_menu));
+            out.push(match skin {
+                Skin::Classic => paint(list_win::draw_menu(&v), 1.0).into_any_element(),
+                Skin::Float => pictures(float::list_menu(&v)),
+                Skin::Cobalt => pictures(cobalt::list_menu(&v)),
+            });
         }
         if app.queue.has_wanted() {
             let _ = app.wake_tx.try_send(());
@@ -612,7 +608,7 @@ impl Render for AmpWindow {
         let skin = self.app.read(cx).amp.skin;
         if self.skin != skin {
             self.skin = skin;
-            // Float shows the desktop through its slits and round corners; a shadow would fill them with a rectangle.
+            // The picture skins show the desktop through their slits and round corners; a shadow would fill them with a rectangle.
             window.set_background_appearance(skin.backdrop());
             appkit::shadow(appkit::number(window), skin == Skin::Classic);
         }

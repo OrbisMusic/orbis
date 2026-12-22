@@ -76,7 +76,7 @@ impl OrbisApp {
         }
         let vp = window.viewport_size();
         // The panel under a small player is not the player's.
-        let size = if self.mini_player.page { self.mini_player.look.window_size() } else { (f32::from(vp.width), f32::from(vp.height)) };
+        let size = if self.mini_player.page { self.mini_player.player_size() } else { (f32::from(vp.width), f32::from(vp.height)) };
         let resized = self.shell.viewport != size;
         self.shell.viewport = size;
         // `window()` already tells the new size when `size_change` comes.

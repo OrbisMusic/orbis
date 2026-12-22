@@ -24,6 +24,7 @@ pub fn render(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>) -> Any
     let (radius, rim, top, bottom, ink, edge) = match app.mini_player.look {
         Look::Steel => (0.0, 0.0, rgb(0xe4_e4e4), rgb(0x9d_9d9d), rgb(0x3d_3f43), rgb(0x1c_1c1c)),
         Look::Boombox | Look::Pocket => (14.0, 7.0, rgb(0xf4_f4f4), rgb(0xa9_a9a9), rgb(0x4e_4e4e), rgb(0x6b_6b6b)),
+        Look::Head => (14.0, 7.0, rgb(0xa6_ee3a), rgb(0x58_b00b), rgb(0x12_3202), rgb(0x1e_5203)),
         Look::Own { .. } => (10.0, 0.0, p.raised, p.raised, p.ink, p.edge),
     };
     let bar = div()

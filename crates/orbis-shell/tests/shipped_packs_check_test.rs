@@ -9,7 +9,7 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-const THEMES: [&str; 6] = ["studio-reference", "classic-amp", "float-amp", "steel-amp", "boombox-amp", "pocket-amp"];
+const THEMES: [&str; 8] = ["studio-reference", "classic-amp", "float-amp", "cobalt-amp", "steel-amp", "boombox-amp", "pocket-amp", "head-amp"];
 
 fn synced_home(tag: &str) -> (PathBuf, OrbisHome) {
     let root = std::env::temp_dir().join(format!("orbis-shipped-{tag}-{}", std::process::id()));
@@ -73,9 +73,11 @@ fn the_players_are_takeover_themes_on_their_native_slots() {
     for (id, slot) in [
         ("classic-amp", NativeSlot::ClassicAmp),
         ("float-amp", NativeSlot::FloatAmp),
+        ("cobalt-amp", NativeSlot::CobaltAmp),
         ("steel-amp", NativeSlot::MiniPlayer),
         ("boombox-amp", NativeSlot::BoomboxAmp),
         ("pocket-amp", NativeSlot::PocketAmp),
+        ("head-amp", NativeSlot::HeadAmp),
     ] {
         let settings = UserSettings { theme: id.into(), ..UserSettings::default() };
         let ws = resolve_workspace(&home, &settings, false, &BTreeMap::new(), None);

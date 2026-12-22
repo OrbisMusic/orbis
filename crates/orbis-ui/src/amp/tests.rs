@@ -4,7 +4,7 @@
 use super::art::Art;
 use super::float::{self, Float, Op};
 use super::float_art::Sprite;
-use super::{Skin, eq_win, float_paint, lib_win, list_win, main_win};
+use super::{Skin, cobalt, eq_win, float_paint, lib_win, list_win, main_win};
 use crate::region_views::Dirty;
 use crate::state::ActiveNav;
 use crate::state::test_boot::{headless, settle};
@@ -17,10 +17,10 @@ fn inside_window(a: &Art, w: i32, h: i32) {
     assert!(out.is_empty(), "drawn outside {w}x{h}: {out:?}");
 }
 
-/// The same for the Float skin; every picture it asks for must be one that is rasterised.
-fn floats_inside(f: &Float, w: i32, h: i32) {
+/// The same for a skin made of pictures; every one it asks for must be one that is rasterised.
+fn floats_inside(skin: Skin, f: &Float, w: i32, h: i32) {
     assert!(!f.0.is_empty());
-    let all = Sprite::all();
+    let all = Sprite::all(skin);
     for op in &f.0 {
         let ([x, y, aw, ah], sprite) = match op {
             Op::Sprite(s, a) | Op::Tile(s, a) => (*a, Some(s)),
@@ -57,24 +57,30 @@ fn every_window_draws_inside_its_frame() {
     let strip = main_win::View { shade: true, ..full.clone() };
     inside_window(&main_win::draw(&full), main_win::W, main_win::H);
     inside_window(&main_win::draw(&strip), main_win::W, main_win::SHADE_H);
-    floats_inside(&float::main(&full), main_win::W, main_win::H);
-    floats_inside(&float::main(&strip), main_win::W, main_win::SHADE_H);
+    for (skin, draw) in [(Skin::Float, float::main as fn(&main_win::View) -> Float), (Skin::Cobalt, cobalt::main)] {
+        floats_inside(skin, &draw(&full), main_win::W, main_win::H);
+        floats_inside(skin, &draw(&main_win::View { pixel: true, ..full.clone() }), main_win::W, main_win::H);
+        floats_inside(skin, &draw(&strip), main_win::W, main_win::SHADE_H);
+    }
     let bands = (0..10).map(|i| (f64::from(20 << i), if i % 2 == 0 { 15.0 } else { -15.0 })).collect();
     let eq = eq_win::View { on: true, preamp: -24.0, bands, ..Default::default() };
     inside_window(&eq_win::draw(&eq), main_win::W, main_win::H);
-    floats_inside(&float::eq(&eq), main_win::W, main_win::H);
+    floats_inside(Skin::Float, &float::eq(&eq), main_win::W, main_win::H);
+    floats_inside(Skin::Cobalt, &cobalt::eq(&eq), main_win::W, main_win::H);
     for menu in [list_win::Menu::Add, list_win::Menu::Rem, list_win::Menu::List] {
         let geo = list_win::Geometry { w: 275, h: 116, len: 1_000_000, top: 999_999, menu: Some(menu), ..Default::default() };
         let v = list_win::View { geo, ..Default::default() };
         inside_window(&list_win::draw(&v), 275, 116);
         inside_window(&list_win::draw_menu(&v), 275, 116);
-        floats_inside(&float::list(&v), 275, 116);
-        floats_inside(&float::list_menu(&v), 275, 116);
+        for (skin, f) in [(Skin::Float, [float::list(&v), float::list_menu(&v)]), (Skin::Cobalt, [cobalt::list(&v), cobalt::list_menu(&v)])] {
+            f.iter().for_each(|f| floats_inside(skin, f, 275, 116));
+        }
     }
     for (w, h) in [(lib_win::MIN_W, lib_win::MIN_H), (550, 348), (1165, 860)] {
         let g = lib_win::Geometry { w, h, len: [9, 1_000_000, 50, 1_000_000], top: [0; 4] };
         inside_window(&lib_win::draw(&g, true, None), w, h);
-        floats_inside(&float::library(&g, None), w, h);
+        floats_inside(Skin::Float, &float::library(&g, None), w, h);
+        floats_inside(Skin::Cobalt, &cobalt::library(&g, None), w, h);
     }
 }
 
@@ -158,8 +164,11 @@ fn the_skin_opens_its_windows_with_the_layout_and_closes_them_after(cx: &mut Tes
     assert_eq!(songs(cx).1, Some(0));
     // The other skin takes over the open windows.
     layout(cx, serde_json::from_slice(shipped_bytes("layouts/float-amp.json").unwrap()).unwrap());
-    let (skin, pictures, same) = window.update(cx, |app, _, _| (app.amp.skin, app.amp.sprites.as_ref().map(|s| s.len()), app.amp.numbers == numbers)).unwrap();
-    assert_eq!((skin, pictures, same, cx.windows().len()), (Skin::Float, Some(Sprite::all().len()), true, 4));
+    let (skin, pictures, same) = window.update(cx, |app, _, _| (app.amp.skin, app.amp.pictures().map(|s| s.len()), app.amp.numbers == numbers)).unwrap();
+    assert_eq!((skin, pictures, same, cx.windows().len()), (Skin::Float, Some(Sprite::all(Skin::Float).len()), true, 4));
+    layout(cx, serde_json::from_slice(shipped_bytes("layouts/cobalt-amp.json").unwrap()).unwrap());
+    let (skin, pictures) = window.update(cx, |app, _, _| (app.amp.skin, app.amp.pictures().map(|s| s.len()))).unwrap();
+    assert_eq!((skin, pictures, cx.windows().len()), (Skin::Cobalt, Some(Sprite::all(Skin::Cobalt).len()), 4));
     // The mini player takes the skin's place, and the skin comes back after it.
     let mini = |cx: &mut TestAppContext| (window.update(cx, |app, _, _| app.mini_player.active).unwrap(), cx.windows().len());
     layout(cx, serde_json::from_slice(shipped_bytes("layouts/steel-amp.json").unwrap()).unwrap());
@@ -173,7 +182,7 @@ fn the_skin_opens_its_windows_with_the_layout_and_closes_them_after(cx: &mut Tes
 #[gpui::test]
 fn the_float_pictures_keep_their_colours_and_cut_outs(cx: &mut TestAppContext) {
     let svg = cx.update(|cx| cx.svg_renderer());
-    let sprites = float_paint::rasterize(|i| i.to_image_data(svg.clone()));
+    let sprites = float_paint::rasterize(Skin::Float, |i| i.to_image_data(svg.clone()));
     let main = &sprites[&Sprite::Main];
     let (size, px) = (main.size(0), main.as_bytes(0).unwrap());
     assert_eq!((size.width.0, size.height.0), (1100, 464), "four pixels per skin pixel");

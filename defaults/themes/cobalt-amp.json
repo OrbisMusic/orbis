@@ -1,0 +1,33 @@
+{
+  "id": "cobalt-amp",
+  "name": "Cobalt Amp",
+  "author": "Orbis",
+  "version": "1.0.0",
+  "mode": "dark",
+  "takeover": true,
+  "palette": {
+    "canvas": "#1c3d7d",
+    "rail": "#16305f",
+    "player": "#1a3870",
+    "surface": "#1a3873",
+    "raised": "#2a4f93",
+    "card": "#21458a",
+    "modal": "#1a3870",
+    "hover": "#2a4f93",
+    "active_bg": "#3f67b0",
+    "active_glass": "#3f67b080",
+    "ink": "#ffffff",
+    "nav_ink": "#e8edf7",
+    "subtle": "#c9d8f3",
+    "muted": "#a4bade",
+    "edge": "#4a6fb0",
+    "accent": "#9fc8ff",
+    "accent_ink": "#0f2550",
+    "primary_btn": "#e8edf7",
+    "primary_ink": "#1b2434",
+    "badge_bg": "#9fc8ff22",
+    "badge_border": "#5f8bd0"
+  },
+  "chrome": { "corner_radius": 4, "border_width": 1, "vibrancy_opacity": 1.0, "window_blur": false },
+  "layout": "cobalt-amp"
+}

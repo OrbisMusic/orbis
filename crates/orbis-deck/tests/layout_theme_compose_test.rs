@@ -71,7 +71,7 @@ fn adaptive_palette_switches_and_user_color_overrides_win() {
     assert_eq!(over.theme.colors.danger, "#ef4444");
     assert_eq!(over.theme.typography.ui_font.as_deref(), Some("Inter"));
     assert_eq!(over.theme.chrome.corner_radius, 8.0);
-    assert_eq!((NativeSlot::ALL.len(), SemanticColors::TOKENS.len()), (29, 33));
+    assert_eq!((NativeSlot::ALL.len(), SemanticColors::TOKENS.len()), (31, 33));
     let _ = fs::remove_dir_all(&root);
 }
 

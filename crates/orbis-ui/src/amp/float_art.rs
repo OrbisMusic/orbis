@@ -1,7 +1,9 @@
 //! Pictures of the Float Amp skin as SVG, ported from MacAmp Float Orbit by AlexReL (MIT, see NOTICE). They hold no text:
 //! the windows write it with the system font. [`super::float_paint`] rasterises each of them once.
 
+use super::Skin;
 use super::art::TitleIcon;
+use super::cobalt_art::Piece;
 use std::fmt::Write;
 
 pub const INK: &str = "#202832";
@@ -101,6 +103,8 @@ pub enum Sprite {
     FootRight,
     MenuDown(Icon),
     Corner,
+    /// A picture of the Cobalt Amp skin.
+    Cobalt(Piece),
 }
 
 pub const ON_W: i32 = 26;
@@ -108,7 +112,8 @@ pub const AUTO_W: i32 = 32;
 pub const PRESETS_W: i32 = 44;
 
 /// Id, direction (`v`, `h`, `d`iagonal or `r`adial) and stops: percent, colour, opacity.
-const GRADIENTS: [(&str, char, &str); 21] = [
+pub(super) type Gradient = (&'static str, char, &'static str);
+const GRADIENTS: [Gradient; 21] = [
     ("plane", 'd', "0:ffffff 18:e8edf4 41:d2dbe4 69:b5c0ce 86:cbd4de 100:97a3b1"),
     ("rim", 'v', "0:ffffff 40:f0f6ff 71:a1adba 100:687789"),
     ("edge", 'h', "0:fdfefe 12:bccee0 16:788898 23:f5faff 48:a9b8c7 64:f7fbff 83:a5b7c7 95:8292a3 100:e8f3ff"),
@@ -132,9 +137,9 @@ const GRADIENTS: [(&str, char, &str); 21] = [
     ("slotTop", 'v', "0:65768b 36:889bae 100:ffffff"),
 ];
 
-fn defs() -> String {
+fn defs(gradients: &[Gradient]) -> String {
     let mut out = String::new();
-    for (id, dir, stops) in GRADIENTS {
+    for (id, dir, stops) in gradients {
         let (tag, at) = match dir {
             'r' => ("radialGradient", r#"cx="50%" cy="50%" r="50%""#),
             'h' => ("linearGradient", r#"x1="0%" x2="100%" y1="0%" y2="0%""#),
@@ -152,10 +157,10 @@ fn defs() -> String {
     out
 }
 
-type Box4 = [f32; 4];
+pub(super) type Box4 = [f32; 4];
 /// Colour (a `#hex` or a gradient's id) and width of an outline.
-type Line<'a> = (&'a str, f32);
-const NO_LINE: Line<'_> = ("none", 0.0);
+pub(super) type Line<'a> = (&'a str, f32);
+pub(super) const NO_LINE: Line<'_> = ("none", 0.0);
 
 fn paint(c: &str) -> String {
     if c.starts_with('#') || c == "none" { c.to_string() } else { format!("url(#{c})") }
@@ -167,7 +172,7 @@ fn round(x: f32, y: f32, w: f32, h: f32, r: f32) -> String {
 }
 
 #[derive(Default)]
-struct Svg(String);
+pub(super) struct Svg(pub(super) String);
 
 impl Svg {
     fn style(&mut self, fill: &str, (stroke, width): Line<'_>) {
@@ -178,12 +183,12 @@ impl Svg {
         self.0.push_str("/>");
     }
 
-    fn path(&mut self, d: &str, fill: &str, stroke: Line<'_>) {
+    pub(super) fn path(&mut self, d: &str, fill: &str, stroke: Line<'_>) {
         let _ = write!(self.0, r#"<path fill-rule="evenodd" d="{d}""#);
         self.style(fill, stroke);
     }
 
-    fn rect(&mut self, [x, y, w, h]: Box4, r: f32, fill: &str, stroke: Line<'_>) {
+    pub(super) fn rect(&mut self, [x, y, w, h]: Box4, r: f32, fill: &str, stroke: Line<'_>) {
         let _ = write!(self.0, r#"<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="{r}""#);
         self.style(fill, stroke);
     }
@@ -193,22 +198,22 @@ impl Svg {
         self.style(fill, stroke);
     }
 
-    fn dot(&mut self, x: f32, y: f32, r: f32, fill: &str, stroke: Line<'_>) {
+    pub(super) fn dot(&mut self, x: f32, y: f32, r: f32, fill: &str, stroke: Line<'_>) {
         self.oval([x, y, r, r], fill, stroke);
     }
 
-    fn line(&mut self, [x, y, a, b]: Box4, c: &str, w: f32) {
+    pub(super) fn line(&mut self, [x, y, a, b]: Box4, c: &str, w: f32) {
         self.path(&format!("M{x} {y}L{a} {b}"), "none", (c, w));
     }
 
     /// Draws `f` moved to `x`, `y` and scaled.
-    fn at(&mut self, x: f32, y: f32, (sx, sy): (f32, f32), opacity: f32, f: impl FnOnce(&mut Self)) {
+    pub(super) fn at(&mut self, x: f32, y: f32, (sx, sy): (f32, f32), opacity: f32, f: impl FnOnce(&mut Self)) {
         let _ = write!(self.0, r#"<g transform="translate({x} {y}) scale({sx} {sy})" opacity="{opacity}">"#);
         f(self);
         self.0.push_str("</g>");
     }
 
-    fn icon(&mut self, i: Icon, x: f32, y: f32, s: f32, c: &str) {
+    pub(super) fn icon(&mut self, i: Icon, x: f32, y: f32, s: f32, c: &str) {
         self.at(x, y, (s, s), 1.0, |g| g.path(i.path(), c, (c, 0.13)));
     }
 
@@ -495,8 +500,11 @@ pub const MINI_Y: f32 = 27.5;
 pub const MINI_X: [f32; 6] = [8.5, 17.5, 27.5, 37.5, 46.5, 55.5];
 
 impl Sprite {
-    /// Every picture the windows use.
-    pub fn all() -> Vec<Self> {
+    /// Every picture the windows of `skin` use.
+    pub fn all(skin: Skin) -> Vec<Self> {
+        if skin == Skin::Cobalt {
+            return Piece::all().into_iter().map(Self::Cobalt).collect();
+        }
         const BOTH: [bool; 2] = [false, true];
         let mut out = vec![Self::Main, Self::Lamp, Self::Logo, Self::Eq, Self::EqTrack, Self::Corner];
         out.extend([Self::TopLeft, Self::TopTitle, Self::TopTile, Self::TopRight, Self::FootLeft, Self::FootTile, Self::FootRight]);
@@ -539,6 +547,7 @@ impl Sprite {
             Self::FootTile => (25.0, 38.0),
             Self::FootRight => (150.0, 38.0),
             Self::MenuDown(_) => (20.0, 20.0),
+            Self::Cobalt(p) => p.size(),
         }
     }
 
@@ -636,6 +645,7 @@ impl Sprite {
                     g.line([x - 0.2, 11.0, x + 4.8, 6.0], "#4d647c", 0.77);
                 }
             }
+            Self::Cobalt(p) => p.draw(g),
         }
     }
 
@@ -643,11 +653,12 @@ impl Sprite {
     pub fn svg(self, scale: f32) -> String {
         let ((w, h), mut g) = (self.size(), Svg::default());
         self.draw(&mut g);
+        let gradients: &[Gradient] = if matches!(self, Self::Cobalt(_)) { &super::cobalt_art::GRADIENTS } else { &GRADIENTS };
         format!(
             r#"<svg xmlns="http://www.w3.org/2000/svg" width="{}" height="{}" viewBox="0 0 {w} {h}"><defs>{}</defs>{}</svg>"#,
             w * scale,
             h * scale,
-            defs(),
+            defs(gradients),
             g.0
         )
     }

@@ -10,6 +10,10 @@ Update the top version heading here (`## [X.Y.Z] - YYYY-MM-DD`) to update the ve
   - It opens as the main window with the playlist docked under it. The library and the equalizer start hidden: the lightning bolt, `EQ` and `PL` (or `Alt+L`, `Alt+G`, `Alt+E`) show and hide the windows.
   - The library docks beside the main window at the height of the windows there; the grip in its bottom right corner resizes it and snaps to their edges.
   - Known limits: window positions and sizes last until the app quits; the balance slider and `AUTO` are drawn but do nothing.
+- **Cobalt Amp (`orbis-ui`)**: a skin in silver and dark blue with a dotted blue display, with the same windows as Classic Amp and Float Amp.
+- **Head Amp (`orbis-ui`)**: a small player shaped like a green head, with a violet vortex on the screen in its forehead and speakers for ears that jump on the beat.
+  - The arrow on either ear (or the marks beside the seek bar) opens a drawer on each side: volume, preamp and ten equalizer bands on the left, the queue on the right.
+  - The sun opens Settings; the mark on the forehead goes to the next layout.
 
 ### Changed
 - **Home hero (`orbis-ui`)**: the hero runs edge to edge behind the page title and moves on by itself every 4 seconds; it rests while hovered, dragged, covered or scrolled away, while another app is in front, and under the macOS Reduce Motion setting. Light pages get their own light artwork.

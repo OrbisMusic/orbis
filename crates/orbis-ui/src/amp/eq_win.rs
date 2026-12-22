@@ -139,6 +139,16 @@ pub fn draw(v: &View) -> Art {
     a
 }
 
+/// The response curve of the band gains `g` across the graph, for the skins that draw it as a line.
+pub fn curve_line(g: &[f32]) -> Vec<(f32, f32)> {
+    let [x, y, w, h] = GRAPH.map(|v| v as f32);
+    let at = |i: i32| {
+        let db = (curve(g, i as f32 / (w - 5.0)) / RANGE_DB as f32).clamp(-1.0, 1.0);
+        (x + 2.5 + i as f32, y + h / 2.0 - db * (h / 2.0 - 2.0))
+    };
+    (0..=GRAPH[2] - 5).map(at).collect()
+}
+
 /// Catmull-Rom through `g` at `t` (0..1 across all of them).
 pub fn curve(g: &[f32], t: f32) -> f32 {
     let at = |i: isize| g[i.clamp(0, g.len() as isize - 1) as usize];

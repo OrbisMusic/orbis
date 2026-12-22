@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-/// All 29 native Orbis UI slots mountable inside a Layout v2 block.
+/// All 31 native Orbis UI slots mountable inside a Layout v2 block.
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Hash, PartialOrd, Ord)]
 #[serde(rename_all = "snake_case")]
 pub enum NativeSlot {
@@ -31,13 +31,15 @@ pub enum NativeSlot {
     MiniPlayer,
     ClassicAmp,
     FloatAmp,
+    CobaltAmp,
     BoomboxAmp,
     PocketAmp,
+    HeadAmp,
     Empty,
 }
 
 impl NativeSlot {
-    /// Complete ordered slice of all 29 native slot identifiers.
+    /// Complete ordered slice of all 31 native slot identifiers.
     pub const ALL: &'static [NativeSlot] = &[
         Self::Titlebar,
         Self::Sidebar,
@@ -65,8 +67,10 @@ impl NativeSlot {
         Self::MiniPlayer,
         Self::ClassicAmp,
         Self::FloatAmp,
+        Self::CobaltAmp,
         Self::BoomboxAmp,
         Self::PocketAmp,
+        Self::HeadAmp,
         Self::Empty,
     ];
 
@@ -99,8 +103,10 @@ impl NativeSlot {
             Self::MiniPlayer => "mini_player",
             Self::ClassicAmp => "classic_amp",
             Self::FloatAmp => "float_amp",
+            Self::CobaltAmp => "cobalt_amp",
             Self::BoomboxAmp => "boombox_amp",
             Self::PocketAmp => "pocket_amp",
+            Self::HeadAmp => "head_amp",
             Self::Empty => "empty",
         }
     }
