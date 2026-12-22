@@ -21,7 +21,7 @@ const MAX_ALBUM_TRACKS: u64 = 2_048;
 enum AlbumGenEvent {
     /// The new dossier and the saved one it replaces.
     Album(Result<Box<(AlbumMetadata, Option<AlbumMetadata>)>, String>),
-    Track(TrackMetadata),
+    Track(Box<TrackMetadata>),
     Credits(Vec<Credit>),
     BatchFailed(String),
 }
@@ -125,7 +125,7 @@ impl OrbisApp {
                     let mut profiles = bundle.tracks;
                     with_measured(&queries, &mut profiles).await;
                     for tm in profiles {
-                        let _ = tx.send(AlbumGenEvent::Track(tm)).await;
+                        let _ = tx.send(AlbumGenEvent::Track(Box::new(tm))).await;
                     }
                     bundle.album
                 }
@@ -150,7 +150,7 @@ impl OrbisApp {
                     Ok(mut tms) => {
                         with_measured(&queries, &mut tms).await;
                         for tm in tms {
-                            let _ = tx.send(AlbumGenEvent::Track(tm)).await;
+                            let _ = tx.send(AlbumGenEvent::Track(Box::new(tm))).await;
                         }
                     }
                     Err(err) => {
@@ -209,7 +209,7 @@ impl OrbisApp {
                         AlbumGenEvent::BatchFailed(e) => batch_errs.push(e),
                         AlbumGenEvent::Track(tm) => {
                             let old = existing.get(&tm.track_id).cloned();
-                            let mut tm = merge_track_rerun(tm, old.as_ref());
+                            let mut tm = merge_track_rerun(*tm, old.as_ref());
                             keep_known_lyrics(&mut tm, old.as_ref());
                             if tm.has_lyrics() {
                                 lyric_hits += 1;

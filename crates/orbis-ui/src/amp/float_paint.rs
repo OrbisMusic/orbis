@@ -27,7 +27,7 @@ pub(crate) fn render_svg(svg: String, render: impl Fn(Image) -> anyhow::Result<A
     let img = render(Image::from_bytes(ImageFormat::Svg, svg.into_bytes())).ok()?;
     let (size, mut px) = (img.size(0), img.as_bytes(0)?.to_vec());
     // The renderer answers premultiplied RGBA; gpui paints straight BGRA.
-    for p in px.chunks_exact_mut(4) {
+    for p in px.as_chunks_mut::<4>().0 {
         p.swap(0, 2);
         let a = u16::from(p[3]).max(1);
         for c in &mut p[..3] {

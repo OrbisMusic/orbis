@@ -241,7 +241,7 @@ fn screen(app: &OrbisApp, x0: f32, push: [f32; 2], now: Instant) -> Vec<AnyEleme
         at([x0 + 60.0, 56.0, 222.0, 163.0]).child(img("head/screen.png").size_full()).into_any_element(),
         at(moved(SCREEN, x0))
             .overflow_hidden()
-            .child(svg().path("head/rays.svg").absolute().size_full().text_color(rgba(0xb0_20c0_a0)))
+            .child(svg().path("head/rays.svg").absolute().size_full().text_color(rgba(0xb020_c0a0)))
             .children(vortex)
             .into_any_element(),
         line(title).truncate().child(hud.unwrap_or_else(|| song_name(track))).into_any_element(),
@@ -590,7 +590,7 @@ mod tests {
         drag((16.0, 185.0), (16.0, 185.0));
         settle(cx, &core);
         window.update(cx, |app, _, _| assert_eq!((app.mini_player.head.open, app.mini_player.fitted), (true, (W + 2.0 * DRAWER, H)))).unwrap();
-        drag((PREAMP[0] + PREAMP[2], PREAMP[1] + 6.0), (PREAMP[0] + PREAMP[2] / 2.0, PREAMP[1] + 6.0));
+        drag((PREAMP[0] + PREAMP[2] - BALL, PREAMP[1] + 6.0), (PREAMP[0] + PREAMP[2] / 2.0, PREAMP[1] + 6.0));
         settle(cx, &core);
         window.update(cx, |app, _, _| assert_eq!(app.session.dsp.preamp_db, -12.0)).unwrap();
         let [x, y, w, h] = band(2);

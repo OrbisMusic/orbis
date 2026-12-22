@@ -182,5 +182,6 @@ impl OrbisStore {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 #[path = "enrich_jobs/tests.rs"]
 mod tests;

@@ -105,9 +105,9 @@ fn run_worker(rx: Receiver<AudioCmd>, mut producer: Producer<RingFrame>, tel: &A
             st.pending_ir = None;
             // The device rate moved while it loaded: resample again for the new rate.
             if rate != st.device_rate {
-                st.apply_cmd(AudioCmd::LoadIr { path }, &tel);
+                st.apply_cmd(AudioCmd::LoadIr { path }, tel);
             } else if let Some(ir) = ir {
-                st.apply_ir(path, ir, &tel);
+                st.apply_ir(path, ir, tel);
             }
         }
         if !tel.playing.load(Ordering::Relaxed) {
@@ -136,7 +136,7 @@ fn run_worker(rx: Receiver<AudioCmd>, mut producer: Producer<RingFrame>, tel: &A
                 &mut st.eof_pending,
                 st.stream_gen,
                 st.device_rate,
-                &tel,
+                tel,
                 &mut scratch,
                 &mut silence,
                 &mut dop_buf,
@@ -145,7 +145,7 @@ fn run_worker(rx: Receiver<AudioCmd>, mut producer: Producer<RingFrame>, tel: &A
             ) {
                 DirectPump::Busy => continue,
                 DirectPump::Ended => {
-                    if !st.try_gapless_swap(&tel) {
+                    if !st.try_gapless_swap(tel) {
                         st.eof_pending = true;
                     }
                     continue;
@@ -200,14 +200,14 @@ fn run_worker(rx: Receiver<AudioCmd>, mut producer: Producer<RingFrame>, tel: &A
                 }
                 let pos = st.active.as_ref().map(|d| d.position_secs).unwrap_or(0.0);
                 let q_s = (producer.buffer().capacity().saturating_sub(producer.slots()) as f64) / f64::from(st.device_rate.max(8_000));
-                update_telemetry(&tel, pos - q_s, &st.dsp);
+                update_telemetry(tel, pos - q_s, &st.dsp);
                 if promoted {
                     tel.gapless_advanced.store(true, Ordering::Release);
                 }
                 continue;
             } else if dec.ended {
-                report_read_error(dec, &tel);
-                if !st.try_gapless_swap(&tel) {
+                report_read_error(dec, tel);
+                if !st.try_gapless_swap(tel) {
                     st.eof_pending = true;
                 }
                 continue;

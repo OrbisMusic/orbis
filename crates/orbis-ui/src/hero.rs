@@ -72,7 +72,7 @@ fn hero_type(content_w: f32) -> (bool, f32) {
 fn hero_height(app: &OrbisApp, with_title: bool, p: Palette) -> f32 {
     let (compact, title_sz) = hero_type(app.layout.content_w);
     // A text line is phi times its size, GPUI's default line height.
-    let line = |size: f32| (f32::from(p.text(size)) / p.m.zoom * 1.618_034).ceil();
+    let line = |size: f32| (f32::from(p.text(size)) / p.m.zoom * std::f32::consts::GOLDEN_RATIO).ceil();
     let (pads, desc_sz, actions) = if compact { (24.0 + 44.0, 13.4, 14.0 + 41.0) } else { (24.0 + 26.0, 14.5, 20.0 + 41.0) };
     let text = line(11.2) + 8.0 + 2.0 * title_sz * 1.12 + 6.0 + 2.0 * line(desc_sz) + 8.0 + line(12.0);
     (pads + text + actions + if with_title { TITLE_H } else { 0.0 } + FADE_H).ceil()

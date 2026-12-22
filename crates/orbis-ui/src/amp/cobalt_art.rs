@@ -32,7 +32,7 @@ pub enum Piece {
     Grip,
 }
 
-pub const PILLS: [i32; 6] = [18, 22, 26, 28, 32, 44];
+pub const PILLS: [i32; 6] = [18, 23, 26, 28, 32, 44];
 
 pub(super) const GRADIENTS: [Gradient; 16] = [
     ("chassis", 'v', "0:f4f6fb 12:cdd3dd 46:dfe3ea 70:a4abb9 84:858d9c 94:5f6776 100:4a5160"),

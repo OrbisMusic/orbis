@@ -26,7 +26,7 @@ const GRAPH_EVERY: Duration = Duration::from_secs(60);
 
 /// What a lookup found, with the saved profiles it merges into.
 enum Found {
-    Album(Box<AlbumMetadataBundle>, Option<AlbumMetadata>, HashMap<String, TrackMetadata>),
+    Album(Box<(AlbumMetadataBundle, Option<AlbumMetadata>)>, HashMap<String, TrackMetadata>),
     Tracks(Vec<TrackMetadata>, HashMap<String, TrackMetadata>),
     Artist(Box<ArtistMetadata>),
 }
@@ -185,8 +185,8 @@ impl OrbisApp {
             return Err(EnrichOutcome::Failed);
         }
         let out = match found {
-            Found::Album(bundle, saved, saved_tracks) => {
-                let bundle = *bundle;
+            Found::Album(found, saved_tracks) => {
+                let (bundle, saved) = *found;
                 let key = bundle.album.cluster_key.clone();
                 let shown = self.engine_ui.meta.albums.get(&key);
                 let asked_pin = saved.as_ref().and_then(|a| a.pinned_release.as_ref());
@@ -300,7 +300,7 @@ async fn look_up_album(job: &EnrichJob, busy: &HashSet<String>, queries: &QueryH
         Ok(Some(mut bundle)) => {
             let outcome = if bundle.album.online_source.is_some() { EnrichOutcome::Done } else { EnrichOutcome::NoMatch };
             with_measured(queries, &mut bundle.tracks).await;
-            (Some(Found::Album(Box::new(bundle), saved, saved_tracks)), outcome)
+            (Some(Found::Album(Box::new((bundle, saved)), saved_tracks)), outcome)
         }
         // `Err`: the pinned release is gone from its catalog.
         Ok(None) | Err(_) => (None, EnrichOutcome::NoMatch),
