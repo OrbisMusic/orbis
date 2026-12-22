@@ -43,8 +43,7 @@ pub(super) fn render_hero_slide(
     div()
         .relative()
         .w_full()
-        .h_full()
-        .min_h(p.px(hero_h))
+        .h(p.px(hero_h))
         .overflow_hidden()
         .bg(p.canvas)
         .child(div().absolute().inset_0().child(render_mix_backdrop(mix, if light { &MIX_ART_LIGHT } else { &MIX_ART }, &mix_seed, p.px(0.0))))
@@ -63,7 +62,6 @@ pub(super) fn render_hero_slide(
                 .relative()
                 .w_full()
                 .h_full()
-                .min_h(p.px(hero_h))
                 .px(p.px(pad_x))
                 .pt(p.px(top_h + 24.0))
                 .pb(p.px(FADE_H + if compact { 44.0 } else { 26.0 }))
@@ -73,6 +71,7 @@ pub(super) fn render_hero_slide(
                 .max_w(p.px(620.0))
                 .child(
                     div()
+                        .debug_selector(|| format!("hero-badge-{idx}"))
                         .flex()
                         .items_center()
                         .gap(p.px(8.0))
@@ -85,7 +84,10 @@ pub(super) fn render_hero_slide(
                 .child(
                     div()
                         .id(SharedString::from(format!("hero-title-{idx}")))
-                        .mt(p.px(8.0))
+                        // Padding, not margins: the clamp clips, and accents and tails reach past the tight lines.
+                        .pt(p.px(8.0))
+                        .pb(p.px(6.0))
+                        .line_clamp(2)
                         .text_size(p.text(title_sz))
                         .line_height(p.px(title_sz * 1.12))
                         .font_weight(FontWeight::MEDIUM)
@@ -98,18 +100,17 @@ pub(super) fn render_hero_slide(
                             this.invalidate(crate::region_views::Dirty::Nav, cx);
                         })),
                 )
-                .child(div().mt(p.px(6.0)).text_size(p.text(if compact { 13.4 } else { 14.5 })).text_color(hero_ink(p, 0.88)).child(mix.description.clone()))
+                .child(div().line_clamp(2).text_size(p.text(if compact { 13.4 } else { 14.5 })).text_color(hero_ink(p, 0.88)).child(mix.description.clone()))
                 .child(
                     div()
                         .mt(p.px(8.0))
                         .flex()
-                        .flex_wrap()
                         .items_center()
                         .gap(p.px(8.0))
                         .text_size(p.text(12.0))
                         .text_color(hero_ink(p, 0.7))
-                        .when(!mix.genre.is_empty(), |el| el.child(mix.genre.clone()).child("•"))
-                        .child(tf(loc, "hero.tracks_dur", &[("n", &count_str), ("dur", &dur_str)])),
+                        .when(!mix.genre.is_empty(), |el| el.child(div().min_w(p.px(0.0)).truncate().child(mix.genre.clone())).child("•"))
+                        .child(div().flex_shrink_0().child(tf(loc, "hero.tracks_dur", &[("n", &count_str), ("dur", &dur_str)]))),
                 )
                 .child(render_hero_actions(idx, mix_idx, play_key, is_mix_live, is_saved, compact, accent_dim, loc, p, cx)),
         )

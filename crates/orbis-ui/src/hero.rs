@@ -55,9 +55,27 @@ fn hero_ink(p: Palette, alpha: f32) -> Rgba {
     if is_light(p.canvas) { Rgba { a: alpha, ..p.ink } } else { backdrop_ink(p, alpha) }
 }
 
-fn hero_height(app: &OrbisApp, with_title: bool) -> f32 {
-    let body = if app.layout.content_w < 680.0 { 256.0 } else { 292.0 };
-    body + if with_title { TITLE_H } else { 0.0 } + FADE_H
+/// Whether the slides use their compact spacing, and their title size, for a content width.
+fn hero_type(content_w: f32) -> (bool, f32) {
+    let title_sz = if content_w >= 820.0 {
+        54.0
+    } else if content_w >= 620.0 {
+        40.0
+    } else {
+        30.0
+    };
+    (content_w < 680.0, title_sz)
+}
+
+/// The same for every slide, whatever its text: room for two title lines and two description lines (`render_hero_slide`
+/// clamps both).
+fn hero_height(app: &OrbisApp, with_title: bool, p: Palette) -> f32 {
+    let (compact, title_sz) = hero_type(app.layout.content_w);
+    // A text line is phi times its size, GPUI's default line height.
+    let line = |size: f32| (f32::from(p.text(size)) / p.m.zoom * 1.618_034).ceil();
+    let (pads, desc_sz, actions) = if compact { (24.0 + 44.0, 13.4, 14.0 + 41.0) } else { (24.0 + 26.0, 14.5, 20.0 + 41.0) };
+    let text = line(11.2) + 8.0 + 2.0 * title_sz * 1.12 + 6.0 + 2.0 * line(desc_sz) + 8.0 + line(12.0);
+    (pads + text + actions + if with_title { TITLE_H } else { 0.0 } + FADE_H).ceil()
 }
 
 impl OrbisApp {
@@ -72,7 +90,8 @@ impl OrbisApp {
     /// Whether any of Home's hero shows: not covered by an overlay, and not scrolled away.
     pub(crate) fn hero_in_view(&self) -> bool {
         let covered = self.karaoke_open || self.visualizer.open || self.modal.is_some() || self.mini_player.active || self.wizard.active;
-        let h = self.render_palette().px(hero_height(self, true));
+        let p = self.render_palette();
+        let h = p.px(hero_height(self, true, p));
         self.nav == ActiveNav::Home
             && !covered
             && self.session.slots.show_hero
@@ -92,26 +111,18 @@ pub fn render_hero(app: &OrbisApp, with_title: bool, p: Palette, cx: &mut Contex
         return div().into_any_element();
     }
     let dots = render_hero_dots(mix_count, idx, p, cx);
-    let cw = app.layout.content_w;
     let hero_w = app.layout.bleed_w();
     let pad_x = app.layout.main_pad_x;
     let top_h = if with_title { TITLE_H } else { 0.0 };
-    let compact = cw < 680.0;
-    let hero_h = hero_height(app, with_title);
-    let title_sz = if cw >= 820.0 {
-        54.0
-    } else if cw >= 620.0 {
-        40.0
-    } else {
-        30.0
-    };
+    let (compact, title_sz) = hero_type(app.layout.content_w);
+    let hero_h = hero_height(app, with_title, p);
 
     let held = app.carousel_drag.is_some_and(|d| d.kind == CarouselKind::Hero);
     let drag_dx = visual_dx(app.carousel_dx(CarouselKind::Hero), idx == 0, idx >= last);
     let settle_dur = Duration::from_millis(360);
     let settle = (!held).then(|| app.active_settle(CarouselKind::Hero, settle_dur)).flatten();
 
-    let mut track = div().relative().flex().flex_row().flex_shrink_0().ml(p.px(-(idx as f32 * hero_w))).min_h(p.px(hero_h));
+    let mut track = div().relative().flex().flex_row().flex_shrink_0().ml(p.px(-(idx as f32 * hero_w))).h(p.px(hero_h));
     for (s_idx, &mix_idx) in picks.iter().enumerate() {
         // Auto-play wraps forward: the last slide leaves to the left while the first comes in, so it sits just before it.
         let wraps = s_idx == last && idx == 0 && settle.is_some_and(|s| s.from_idx == last && s.from_px > 0.0);
@@ -143,7 +154,7 @@ pub fn render_hero(app: &OrbisApp, with_title: bool, p: Palette, cx: &mut Contex
         .relative()
         .w(p.px(hero_w))
         .flex_shrink_0()
-        .min_h(p.px(hero_h))
+        .h(p.px(hero_h))
         .bg(p.canvas)
         .overflow_hidden()
         .on_mouse_down(

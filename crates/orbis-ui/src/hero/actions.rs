@@ -60,6 +60,7 @@ pub(super) fn render_hero_actions(
 ) -> Div {
     let (chip_bg, chip_edge) = if is_light(p.canvas) { (Rgba { a: 0.7, ..p.card }, p.edge) } else { (rgba(0x28233199), rgba(0xffffff55)) };
     div()
+        .debug_selector(|| format!("hero-actions-{idx}"))
         .mt(p.px(if compact { 14.0 } else { 20.0 }))
         .flex()
         .items_center()
