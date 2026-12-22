@@ -86,9 +86,9 @@ unsafe fn active_window() -> Option<id> {
                 return false;
             }
             let can_main: BOOL = msg_send![w, canBecomeMainWindow];
-            // The Classic Amp skin's small windows can be main too, but have no title bar.
+            // The Classic Amp skin's small windows can be main too, but have an empty mask (its library only loses the title).
             let mask: u64 = msg_send![w, styleMask];
-            can_main != NO && mask & NSWindowStyleMask::NSTitledWindowMask.bits() != 0
+            can_main != NO && mask & (NSWindowStyleMask::NSTitledWindowMask | NSWindowStyleMask::NSFullSizeContentViewWindowMask).bits() != 0
         };
         let main: id = msg_send![app, mainWindow];
         if is_main_candidate(main) {

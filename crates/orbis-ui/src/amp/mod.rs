@@ -148,8 +148,9 @@ impl OrbisApp {
         }
         let n = self.amp.numbers[Win::Library as usize];
         self.amp.numbers = [0, 0, 0, n];
+        self.shell.traffic_lights = None; // the frame comes back with its buttons showing
         cx.spawn(async move |_, _| {
-            appkit::movable(n, true);
+            appkit::framed(n, true);
             appkit::show(n, true);
         })
         .detach();
@@ -164,7 +165,6 @@ impl OrbisApp {
         let Some(f) = self.amp.before.take() else { return };
         let n = self.amp.numbers[Win::Library as usize];
         cx.spawn(async move |_, _| {
-            appkit::resizable(n, true);
             appkit::float(n, false);
             appkit::set_frames(&[(n, f)]);
         })
@@ -406,8 +406,7 @@ fn open(app: &Entity<OrbisApp>, cx: &mut App) {
     cx.spawn(async move |_| {
         numbers[..3].iter().for_each(|n| appkit::dress(*n));
         numbers.iter().for_each(|n| appkit::float(*n, on_top));
-        appkit::movable(library, false);
-        appkit::resizable(library, false);
+        appkit::framed(library, false);
         appkit::set_frames(&[numbers[Win::Main as usize], numbers[Win::List as usize]].into_iter().zip(frames).collect::<Vec<_>>());
         // Hidden until it is asked for (the bolt, or a page opening in it); the equalizer waits for EQ.
         appkit::show(library, false);

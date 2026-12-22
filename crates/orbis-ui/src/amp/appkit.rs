@@ -1,5 +1,5 @@
 //! The AppKit calls behind the skin's windows, addressed by window number: 0 (no window) and below (tests) do nothing.
-//! `dress`, `resizable`, `set_frames` and `show` make AppKit call gpui back, so run them with no `App` borrowed.
+//! `dress`, `framed`, `set_frames` and `show` make AppKit call gpui back, so run them with no `App` borrowed.
 #![cfg_attr(target_os = "macos", allow(unsafe_code))]
 
 use crate::mini_player::WindowFrame;
@@ -86,24 +86,18 @@ mod sys {
         }
     }
 
-    pub fn movable(number: isize, on: bool) {
+    pub fn framed(number: isize, on: bool) {
+        // Titled (which rounds the corners) and resizable; the other bits still tell the app window from the small ones.
+        const FRAME: u64 = 1 | 1 << 3;
         let Some(w) = find(number) else { return };
-        // SAFETY: `w` is a live NSWindow, on the main thread.
-        unsafe {
-            let _: () = msg_send![w, setMovable: if on { YES } else { NO }];
-        }
-    }
-
-    pub fn resizable(number: isize, on: bool) {
-        const RESIZABLE: u64 = 1 << 3;
-        let Some(w) = find(number) else { return };
-        // SAFETY: `w` is a live NSWindow, on the main thread; the first responder read before the style change (which may
-        // reset it) is one of its own views.
+        // SAFETY: `w` is a live NSWindow, on the main thread; the first responder read before the style change (which
+        // resets it) is one of its own views.
         unsafe {
             let responder: id = msg_send![w, firstResponder];
             let mask: u64 = msg_send![w, styleMask];
-            let _: () = msg_send![w, setStyleMask: if on { mask | RESIZABLE } else { mask & !RESIZABLE }];
+            let _: () = msg_send![w, setStyleMask: if on { mask | FRAME } else { mask & !FRAME }];
             let _: () = msg_send![w, makeFirstResponder: responder];
+            let _: () = msg_send![w, setMovable: if on { YES } else { NO }];
         }
     }
 
@@ -144,8 +138,7 @@ mod sys {
     pub fn set_frames(_: &[(isize, WindowFrame)]) {}
     pub fn show(_: isize, _: bool) {}
     pub fn float(_: isize, _: bool) {}
-    pub fn movable(_: isize, _: bool) {}
-    pub fn resizable(_: isize, _: bool) {}
+    pub fn framed(_: isize, _: bool) {}
     pub fn mouse() -> ((f64, f64), WindowFrame) {
         ((0.0, 0.0), WindowFrame { x: 0.0, y: 0.0, w: 1440.0, h: 900.0 })
     }
@@ -189,14 +182,10 @@ pub fn float(number: isize, on: bool) {
     sys::float(number, on);
 }
 
-/// Whether AppKit itself drags the window by its title bar; the skin does its own, magnetic dragging.
-pub fn movable(number: isize, on: bool) {
-    sys::movable(number, on);
-}
-
-/// Whether AppKit resizes the window by its edges; the skin has a corner grip that snaps, and goes below the app's least size.
-pub fn resizable(number: isize, on: bool) {
-    sys::resizable(number, on);
+/// Gives the app window its macOS frame back or takes it away: square corners like the small windows, and only the skin's own
+/// magnetic dragging and corner grip, which also goes below the app's least size.
+pub fn framed(number: isize, on: bool) {
+    sys::framed(number, on);
 }
 
 /// The pointer in screen coordinates and the usable area of the screen under it.
