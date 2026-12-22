@@ -12,6 +12,26 @@ pub struct SavedWindowState {
     pub collection_behavior: u64,
 }
 
+/// What stays in place sideways when a small player's window changes its size; its top edge always does.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Anchor {
+    Left,
+    Middle,
+    /// The left edge goes to this place on the screen.
+    At(f64),
+}
+
+impl Anchor {
+    /// The left edge for a window `w` wide, before it is kept on the screen.
+    fn left(self, cur: WindowFrame, w: f64) -> f64 {
+        match self {
+            Self::Left => cur.x,
+            Self::Middle => cur.x + (cur.w - w) / 2.0,
+            Self::At(x) => x,
+        }
+    }
+}
+
 const SCREEN_EDGE_PAD: f64 = 12.0;
 const MINI_MIN_W: f64 = 320.0;
 const MINI_MIN_H: f64 = 88.0;

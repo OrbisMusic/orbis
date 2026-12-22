@@ -148,8 +148,8 @@ unsafe fn apply_sticky_level(win: id, sticky: bool, restored_behavior: u64) {
     }
 }
 
-/// `shaped` takes the window's frame and shadow away, for a player that is not a rectangle; `centred` keeps the window's middle in place, not its left edge.
-pub fn enter_mini_window(target_w: f32, target_h: f32, sticky: bool, shaped: bool, centred: bool) -> Option<SavedWindowState> {
+/// `shaped` takes the window's frame and shadow away, for a player that is not a rectangle.
+pub fn enter_mini_window(target_w: f32, target_h: f32, sticky: bool, shaped: bool, anchor: Anchor) -> Option<SavedWindowState> {
     // SAFETY: returns before any AppKit call off the main thread; the window comes from `active_window`.
     let saved = unsafe {
         if !is_main_thread() {
@@ -169,7 +169,7 @@ pub fn enter_mini_window(target_w: f32, target_h: f32, sticky: bool, shaped: boo
         }
         set_framed(win, !shaped);
         set_zoom_enabled(win, false);
-        apply_mini_frame(win, target_w, target_h, centred);
+        apply_mini_frame(win, target_w, target_h, anchor);
         apply_sticky_level(win, sticky, orig_behavior);
     });
     saved
@@ -184,15 +184,13 @@ unsafe fn set_framed(win: id, on: bool) {
     }
 }
 
-unsafe fn apply_mini_frame(win: id, target_w: f32, target_h: f32, centred: bool) {
+unsafe fn apply_mini_frame(win: id, target_w: f32, target_h: f32, anchor: Anchor) {
     let (w, h) = (f64::from(target_w), f64::from(target_h));
     let ((min_w, min_h), (max_w, max_h)) = mini_size_limits(w, h);
     // SAFETY: `win` is a live NSWindow (caller contract), on the main thread.
     unsafe {
         let mut cur = from_ns_rect(NSWindow::frame(win));
-        if centred {
-            cur.x += (cur.w - w) / 2.0;
-        }
+        cur.x = anchor.left(cur, w);
         let next = anchor_top_left_frame(cur, w, h, visible_screen_frame(win));
         win.setMinSize_(NSSize::new(min_w, min_h));
         win.setMaxSize_(NSSize::new(max_w, max_h));

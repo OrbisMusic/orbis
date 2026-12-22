@@ -20,3 +20,16 @@ fn mini_size_limits_widen_for_custom_mod_sizes() {
     assert_eq!(mini_size_limits(640.0, 200.0).1, (640.0, 200.0));
     assert_eq!(mini_size_limits(240.0, 70.0).0, (240.0, 70.0));
 }
+
+#[test]
+fn a_player_opened_at_the_edge_of_the_screen_goes_back_to_where_it_was() {
+    let screen = WindowFrame { x: 0.0, y: 0.0, w: 1440.0, h: 900.0 };
+    let fit = |cur: WindowFrame, w: f64, anchor: Anchor| anchor_top_left_frame(WindowFrame { x: anchor.left(cur, w), ..cur }, w, cur.h, screen);
+    for x in [12.0, 549.0, 1086.0] {
+        let shut = WindowFrame { x, y: 100.0, w: 342.0, h: 394.0 };
+        let open = fit(shut, 778.0, Anchor::Middle);
+        assert!(open.x >= SCREEN_EDGE_PAD && open.x + open.w <= 1440.0 - SCREEN_EDGE_PAD, "{x}");
+        assert_eq!(fit(open, 342.0, Anchor::At(x)), shut);
+    }
+    assert_eq!(Anchor::Left.left(WindowFrame { x: 7.0, ..screen }, 342.0), 7.0);
+}

@@ -511,16 +511,15 @@ impl OrbisApp {
 
     /// Switches every equalizer band on, or all of them off.
     pub(crate) fn toggle_eq(&mut self) {
-        let mut cfg = self.session.dsp.clone();
-        let on = !cfg.bands.iter().any(|b| b.enabled);
-        cfg.bands.iter_mut().for_each(|b| b.enabled = on);
-        self.apply_dsp_silent(cfg);
+        let on = !self.session.dsp.bands.iter().any(|b| b.enabled);
+        self.edit_eq(|cfg| cfg.bands.iter_mut().for_each(|b| b.enabled = on));
     }
 
-    /// Changes the equalizer; a click that moves nothing does nothing, as every apply is also saved.
+    /// Changes the equalizer; an edit that comes to nothing within the limits does nothing, as every apply is also saved.
     pub(crate) fn edit_eq(&mut self, edit: impl FnOnce(&mut orbis_types::DspConfig)) {
         let mut cfg = self.session.dsp.clone();
         edit(&mut cfg);
+        orbis_control::enforce_safe_headroom(&mut cfg);
         if cfg != self.session.dsp {
             self.apply_dsp_silent(cfg);
         }

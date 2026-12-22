@@ -495,7 +495,11 @@ impl OrbisApp {
     fn boombox_hold(&mut self, (x, y): Spot, cx: &mut Context<'_, Self>) {
         let Some(Grab(held)) = self.mini_player.grab else { return };
         match held {
-            Held::Case => self.amp_drag_move(cx),
+            Held::Case => {
+                // Head Amp shuts where it is now, not where it was opened.
+                self.mini_player.head.shut_x = None;
+                self.amp_drag_move(cx);
+            }
             Held::Head(part) => self.head_hold(part, (x, y), cx),
             Held::Knob(tone, last, turned) => {
                 let (cx0, cy0) = if tone == Tone::Bass { BASS_KNOB } else { TREBLE_KNOB };
@@ -511,6 +515,7 @@ impl OrbisApp {
                 self.boombox_tone(tone, along(bar, x) * 100.0, cx);
             }
             Held::Wedge => {
+                self.mini_player.dim_restore = None;
                 self.set_volume(((WEDGE[0] + WEDGE[2] - x) / WEDGE[2] * 100.0).clamp(0.0, 100.0) as u8);
                 self.invalidate(Dirty::Volume, cx);
             }

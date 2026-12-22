@@ -4,6 +4,7 @@
 
 use super::Look;
 use super::boombox::{Area, Grab, Held, Spot, around, settle_cones, spot};
+use super::window_ctl::Anchor;
 use crate::LayerKind;
 use crate::amp::eq_win::{BANDS, RANGE_DB};
 use crate::amp::host::song_name;
@@ -58,12 +59,17 @@ const SPEAKERS: [[(Spot, f32, f32); 3]; 2] = [
 /// Side of the pictures of a speaker and of its cone.
 const SPEAKER: f32 = 60.0;
 
+/// The equalizer takes a preamp from this far down up to 0 dB.
+const PREAMP_DB: f64 = 24.0;
+
 const INK: u32 = 0x5f_e01f;
 const PURPLE: u32 = 0x8c_0f96;
 
 #[derive(Debug, Clone, Default)]
 pub struct HeadState {
     pub open: bool,
+    /// Left edge of the window before the drawers opened, until it is moved: near the edge of the screen they push the head aside.
+    pub(super) shut_x: Option<f64>,
     /// First row of the queue shown, and the playing row it last followed.
     list: Cell<(u64, Option<u64>)>,
     wheel: f32,
@@ -135,6 +141,11 @@ fn gain(part: f32) -> f64 {
     ((f64::from(part) * 2.0 - 1.0) * RANGE_DB * 2.0).round() / 2.0
 }
 
+/// The same for the preamp, which only cuts.
+fn preamp(part: f32) -> f64 {
+    ((f64::from(part) - 1.0) * PREAMP_DB * 2.0).round() / 2.0
+}
+
 fn part_of(db: f64) -> f32 {
     ((db / RANGE_DB + 1.0) / 2.0).clamp(0.0, 1.0) as f32
 }
@@ -163,14 +174,12 @@ pub(super) fn render(app: &OrbisApp, p: Palette, now: Instant, cx: &mut Context<
     let tremble = (app.audio.elapsed() * 23.0 * std::f64::consts::TAU).sin() as f32;
     let open = app.mini_player.head.open;
     let ear = |left: bool| {
-        // The arrow points where the drawer goes next.
-        let file = match (left, open) {
-            (true, false) => "head/ear.png",
-            (true, true) => "head/ear-open.png",
-            (false, false) => "head/ear-right.png",
-            (false, true) => "head/ear-right-open.png",
-        };
         let area = [0.0, 84.0, 84.0, 174.0];
+        // The arrow points where the drawer goes next. The ear with the other arrow goes on top: a picture takes a moment to load
+        // when it is first shown, and there must be an ear meanwhile.
+        let (shut, turned) = if left { ("head/ear.png", "head/ear-open.png") } else { ("head/ear-right.png", "head/ear-right-open.png") };
+        let ear = at(if left { area } else { mirrored(area, w) }).child(img(shut).size_full());
+        let ear = ear.when(open, |el| el.child(img(turned).absolute().inset_0().size_full()));
         let k = push[usize::from(!left)];
         // The whole speaker jumps and its cone comes further out; at rest the ear's own picture shows.
         let jump = [
@@ -184,7 +193,7 @@ pub(super) fn render(app: &OrbisApp, p: Palette, now: Instant, cx: &mut Context<
                 at([x - sw / 2.0, y - sh / 2.0, sw, sh]).child(img(file).size_full())
             })
         });
-        std::iter::once(at(if left { area } else { mirrored(area, w) }).child(img(file).size_full())).chain(speakers)
+        std::iter::once(ear).chain(speakers)
     };
     div()
         .id("orbis-head")
@@ -313,7 +322,9 @@ fn equalizer(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>) -> Vec<
     let (dsp, loc) = (&app.session.dsp, app.session.locale);
     let mut out: Vec<AnyElement> = case(WELL, |a| a).into();
     let volume = if app.session.muted { 0.0 } else { f32::from(app.session.volume) / 100.0 };
-    for ([x, y, w, h], at_, name) in [(PREAMP, part_of(dsp.preamp_db), "signal.preamp_short"), (VOLUME, volume, "mini.volume")] {
+    for ([x, y, w, h], at_, name) in
+        [(PREAMP, (1.0 + dsp.preamp_db / PREAMP_DB).clamp(0.0, 1.0) as f32, "signal.preamp_short"), (VOLUME, volume, "mini.volume")]
+    {
         let mid = y + h / 2.0;
         out.push(at([x, mid - 0.5, w, 1.0]).bg(rgb(LINE)).into_any_element());
         out.extend([x, x + w - 1.0].map(|x| at([x, mid - 3.0, 1.0, 6.0]).bg(rgb(LINE)).into_any_element()));
@@ -405,11 +416,9 @@ impl OrbisApp {
             self.mini_player.grab = Some(Grab(Held::Head(part)));
             return self.head_hold(part, to, cx);
         }
-        let list = mirrored(LIST, w);
-        if open && on(list, to) {
-            let n = self.mini_player.head.list.get().0 + ((to.1 - list[1]) / ROW_H) as u64;
+        if open && on(mirrored(LIST, w), to) {
             if ev.click_count == 2
-                && let Some(id) = self.queue.get(n)
+                && let Some((n, id)) = self.head_row(to)
             {
                 self.jump_to_queue_row(n as usize, id);
                 self.invalidate(Dirty::Queue, cx);
@@ -419,16 +428,23 @@ impl OrbisApp {
         self.grab_window(window);
     }
 
+    /// The place in the queue and the track of the row at `to`, which is on the list.
+    fn head_row(&self, to: Spot) -> Option<(u64, String)> {
+        let n = self.mini_player.head.list.get().0 + ((to.1 - LIST[1]) / ROW_H) as u64;
+        self.queue.get(n).map(|id| (n, id))
+    }
+
     /// Moves what the pointer holds in a drawer.
     pub(super) fn head_hold(&mut self, held: Part, (x, y): Spot, cx: &mut Context<'_, Self>) {
         match held {
             Part::Volume => {
+                self.mini_player.dim_restore = None;
                 self.set_volume((part(x - VOLUME[0], VOLUME[2], 2.0 * BALL) * 100.0).round() as u8);
                 self.mini_player.flash_knob_value(Instant::now());
                 self.invalidate(Dirty::Volume, cx);
             }
             Part::Preamp => {
-                self.edit_eq(|cfg| cfg.preamp_db = gain(part(x - PREAMP[0], PREAMP[2], 2.0 * BALL)));
+                self.edit_eq(|cfg| cfg.preamp_db = preamp(part(x - PREAMP[0], PREAMP[2], 2.0 * BALL)));
                 self.invalidate(Dirty::Fidelity, cx);
             }
             Part::Band(i) => {
@@ -475,8 +491,14 @@ impl OrbisApp {
             Key::Minimize => return cx.hide(),
             Key::Close => return cx.quit(),
             Key::Equalizer | Key::Queue | Key::LeftEar | Key::RightEar | Key::ShutLeft | Key::ShutRight => {
-                self.mini_player.head.open ^= true;
-                self.fit_mini_window(true);
+                let head = &mut self.mini_player.head;
+                head.open ^= true;
+                if head.open {
+                    self.mini_player.head.shut_x = self.fit_mini_window(Anchor::Middle).map(|before| before.frame.x);
+                } else {
+                    let back = head.shut_x.take().map_or(Anchor::Middle, Anchor::At);
+                    self.fit_mini_window(back);
+                }
             }
             Key::Flat => self.edit_eq(|cfg| {
                 cfg.preamp_db = 0.0;
@@ -494,13 +516,14 @@ impl OrbisApp {
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
-    use crate::state::test_boot::{headless, settle};
+    use crate::state::test_boot::{headless, settle, synthetic_track};
     use gpui::{AssetSource, Modifiers, TestAppContext, VisualTestContext};
 
     #[test]
     fn sliders_reach_both_ends_and_rest_in_the_middle() {
         assert_eq!([0.0, 0.5, 1.0].map(gain), [-RANGE_DB, 0.0, RANGE_DB]);
         assert_eq!([-20.0, 0.0, RANGE_DB].map(part_of), [0.0, 0.5, 1.0]);
+        assert_eq!([0.0, 0.5, 1.0].map(preamp), [-PREAMP_DB, -12.0, 0.0]);
         assert_eq!([-5.0, 33.0, 99.0].map(|x| part(x, 66.0, 9.0)), [0.0, 0.5, 1.0]);
         let [x, _, w, _] = band(BANDS - 1);
         assert!(x + w <= FADERS[0] + FADERS[2] + 0.01, "every band is inside the area that takes the press");
@@ -567,6 +590,9 @@ mod tests {
         drag((16.0, 185.0), (16.0, 185.0));
         settle(cx, &core);
         window.update(cx, |app, _, _| assert_eq!((app.mini_player.head.open, app.mini_player.fitted), (true, (W + 2.0 * DRAWER, H)))).unwrap();
+        drag((PREAMP[0] + PREAMP[2], PREAMP[1] + 6.0), (PREAMP[0] + PREAMP[2] / 2.0, PREAMP[1] + 6.0));
+        settle(cx, &core);
+        window.update(cx, |app, _, _| assert_eq!(app.session.dsp.preamp_db, -12.0)).unwrap();
         let [x, y, w, h] = band(2);
         drag((x + w / 2.0, y + h / 2.0), (x + w / 2.0, y));
         drag((VOLUME[0] + 5.0, VOLUME[1] + 6.0), (VOLUME[0] + VOLUME[2] / 2.0, VOLUME[1] + 6.0));
@@ -582,5 +608,46 @@ mod tests {
         window
             .update(cx, |app, _, _| assert_eq!((app.session.dsp.bands[2].gain_db, app.mini_player.head.open, app.mini_player.fitted), (0.0, false, (W, H))))
             .unwrap();
+    }
+
+    #[gpui::test]
+    fn the_queue_drawer_scrolls_follows_and_finds_the_row_under_the_pointer(cx: &mut TestAppContext) {
+        let (window, core) = headless(cx);
+        let play = |slot: usize| {
+            core.update(|s| {
+                (s.queue_len, s.slot, s.current_track) = (30, slot, Some(synthetic_track(slot)));
+                s.upcoming = (slot + 1..30).map(|i| format!("t{i:03}")).collect();
+                s.queue_rev += 1;
+            });
+        };
+        play(0);
+        window
+            .update(cx, |app, _, cx| {
+                app.shell.workspace.layout = serde_json::from_slice(orbis_deck::shipped_bytes("layouts/head-amp.json").unwrap()).unwrap();
+                app.mini_player.head.open = true;
+                app.invalidate(Dirty::All, cx);
+            })
+            .unwrap();
+        settle(cx, &core);
+        let w = window.update(cx, |app, _, _| width(app)).unwrap();
+        let top = |cx: &mut TestAppContext| window.update(cx, |app, _, _| app.mini_player.head.list.get().0).unwrap();
+        window.update(cx, |app, _, cx| [Key::Down, Key::Down].into_iter().for_each(|k| app.head_key(k, cx))).unwrap();
+        settle(cx, &core);
+        assert_eq!(top(cx), 2);
+        // The fourth row from the top; past the end of the queue there is none.
+        let [x, y, ..] = mirrored(LIST, w);
+        let row = |n: f32| (x + 20.0, y + n * ROW_H + 2.0);
+        window
+            .update(cx, |app, _, cx| {
+                assert_eq!(app.head_row(row(3.0)), Some((5, "t005".into())));
+                app.head_hold(Part::Scroll, (0.0, 999.0), cx);
+                assert_eq!((app.head_row(row(7.0)), app.head_row(row(8.0))), (Some((29, "t029".into())), None));
+            })
+            .unwrap();
+        settle(cx, &core);
+        assert_eq!(top(cx), 22, "the list ends with the queue");
+        play(15);
+        settle(cx, &core);
+        assert_eq!(top(cx), 11, "a new track brings its row into view");
     }
 }
