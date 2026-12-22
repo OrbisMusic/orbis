@@ -32,6 +32,8 @@ pub struct MetadataUiState {
     pub(crate) artists: ProfileCache<ArtistMetadata, MAX_ARTIST_META>,
     /// The background queue's progress, read while Settings › Library shows it.
     pub enrich_counts: Option<orbis_types::enrich::EnrichCounts>,
+    /// Moves when the saved profiles are replaced as a whole: a lookup that began before merged into the old ones.
+    epoch: u32,
     pub busy_artists: HashSet<String>,
     pub local_lyrics: HashMap<String, Option<(String, String)>>,
     pub parsed_lyrics: HashMap<String, (String, Arc<ParsedLyrics>)>,
@@ -95,6 +97,12 @@ impl MetadataUiState {
             }
         }
         self.tracks.landed(ids, found);
+    }
+
+    /// A restore replaces every saved profile: what was read before is worth nothing.
+    pub(crate) fn forget_profiles(&mut self) {
+        (self.albums, self.tracks, self.artists) = Default::default();
+        self.epoch = self.epoch.wrapping_add(1);
     }
 
     pub fn refresh_parsed_lyrics(&mut self, track_id: &str) {

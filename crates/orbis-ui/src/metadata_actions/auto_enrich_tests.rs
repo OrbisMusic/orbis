@@ -41,3 +41,21 @@ fn failures_in_a_row_rest_longer_up_to_ten_minutes() {
     let secs: Vec<u64> = [1, 2, 3, 8, u32::MAX].into_iter().map(|n| rest_after(n).as_secs()).collect();
     assert_eq!(secs, [5, 10, 20, 600, 600]);
 }
+
+#[test]
+fn an_answer_cut_short_is_tried_again() {
+    use EnrichOutcome::{Done, Failed, Gone, NoMatch};
+    let artist = || Some(Found::Artist(Box::default()));
+    let tracks = || Some(Found::Tracks(vec![TrackMetadata::default()], HashMap::new()));
+    let after = |answer: Answer, failed, tries| {
+        let (found, outcome) = judge(answer, failed, tries);
+        (found.is_some(), outcome)
+    };
+    assert_eq!(after((None, NoMatch), true, 0), (false, Failed), "no answer is not \"nobody knows it\"");
+    assert_eq!(after((None, NoMatch), false, 0), (false, NoMatch));
+    assert_eq!(after((tracks(), Done), true, 0), (true, Failed), "what was found is kept, the rest asked again");
+    assert_eq!(after((tracks(), Done), false, 0), (true, Done));
+    assert_eq!(after((artist(), Done), true, 0), (false, Failed), "a thin profile would never be completed");
+    assert_eq!(after((artist(), Done), true, ARTIST_RETRIES), (true, Done), "but it is better than none for good");
+    assert_eq!((after((None, Done), true, 0), after((None, Gone), true, 0)), ((false, Done), (false, Gone)));
+}

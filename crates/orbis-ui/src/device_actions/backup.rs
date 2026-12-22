@@ -67,6 +67,8 @@ impl OrbisApp {
             return;
         }
         self.backup_ui.busy = true;
+        // Lookups under way hold the profiles being replaced; none starts until the restore is over.
+        self.engine_ui.meta.forget_profiles();
         let (core, cfg, scope, sess) = (self.audio.handle(), self.session.backup.clone(), self.session.backup.scope, self.session.clone());
         let packs_dir = self.shell.home.as_ref().map(|h| h.paths().root.clone()).unwrap_or_else(orbis_deck::resolve_home_dir);
         let include_cloud = self.backup_ui.include_cloud;
@@ -87,6 +89,7 @@ impl OrbisApp {
                         if out.restored_catalog {
                             app.tracks_rev = app.tracks_rev.wrapping_add(1);
                             app.pages.invalidate();
+                            app.engine_ui.meta.forget_profiles();
                         }
                         app.toast_success("Backup restored (pre-restore snapshot saved)");
                         app.refresh_backup_versions(include_cloud, cx);

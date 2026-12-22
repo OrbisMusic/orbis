@@ -31,7 +31,20 @@ enum Found {
     Artist(Box<ArtistMetadata>),
 }
 
-type Finished = (EnrichJob, Option<Found>, EnrichOutcome);
+type Answer = (Option<Found>, EnrichOutcome);
+/// A job, `MetadataUiState::epoch` when it started, and its answer.
+type Finished = (EnrichJob, u32, Answer);
+
+/// What becomes of an answer; `failed` when one of its requests was not answered.
+fn judge(answer: Answer, failed: bool, tries: u32) -> Answer {
+    match (answer, failed) {
+        ((Some(Found::Artist(_)), _), true) if tries < ARTIST_RETRIES => (None, EnrichOutcome::Failed),
+        ((Some(Found::Artist(a)), _), _) => (Some(Found::Artist(a)), EnrichOutcome::Done),
+        ((Some(found), _), true) => (Some(found), EnrichOutcome::Failed),
+        ((None, EnrichOutcome::NoMatch), true) => (None, EnrichOutcome::Failed),
+        (answer, _) => answer,
+    }
+}
 
 /// How long to rest once `failures` lookups in a row failed: offline, every other one would fail too.
 fn rest_after(failures: u32) -> Duration {
@@ -46,7 +59,7 @@ impl OrbisApp {
         cx.spawn(async move |this, cx| {
             let mut running: Vec<EnrichJob> = Vec::new();
             let (mut failures, mut rest_until) = (0_u32, None::<Instant>);
-            let (mut graph_stale, mut graph_read) = (false, None::<Instant>);
+            let (mut graph_stale, mut graph_read, mut counted) = (false, None::<Instant>, None::<Instant>);
             loop {
                 let Ok((first, shown)) = this.update(cx, |app, _| (app.wanted_first(), app.shows_enrich_counts())) else { return };
                 if let Some(first) = first
@@ -62,7 +75,12 @@ impl OrbisApp {
                         }
                     }
                 }
-                if shown && let Some(counts) = queries.ask(QueryRequest::EnrichCounts).await {
+                // Counting reads the whole queue: not after every job.
+                if shown
+                    && counted.is_none_or(|t| t.elapsed() >= POLL)
+                    && let Some(counts) = queries.ask(QueryRequest::EnrichCounts).await
+                {
+                    counted = Some(Instant::now());
                     let _ = this.update(cx, |app, cx| {
                         if app.engine_ui.meta.enrich_counts.replace(counts) != Some(counts) {
                             app.invalidate(Dirty::settings_page(), cx);
@@ -73,13 +91,14 @@ impl OrbisApp {
                     (graph_stale, graph_read) = (false, Some(Instant::now()));
                     let _ = this.update(cx, |app, _| app.reload_classical_graph());
                 }
-                let Either::Left((Ok((job, found, mut outcome)), _)) = select(pin!(rx.recv()), pin!(cx.background_executor().timer(POLL))).await else {
+                let Either::Left((Ok((job, epoch, (found, mut outcome))), _)) = select(pin!(rx.recv()), pin!(cx.background_executor().timer(POLL))).await
+                else {
                     continue;
                 };
                 running.retain(|j| j.kind != job.kind || j.id != job.id);
                 let found_nothing = found.as_ref().is_none_or(|f| matches!(f, Found::Tracks(t, _) if t.is_empty()));
-                if let Some(found) = found {
-                    let Ok(applied) = this.update(cx, |app, cx| app.apply_found(found, cx)) else { return };
+                if let Some(found) = found.filter(|_| !found_nothing) {
+                    let Ok(applied) = this.update(cx, |app, cx| app.apply_found(found, epoch, cx)) else { return };
                     let (writes, credits) = applied.unwrap_or_else(|superseded| {
                         outcome = superseded;
                         Default::default()
@@ -112,9 +131,10 @@ impl OrbisApp {
         .detach();
     }
 
-    /// What to look up before the rest: the playing track and the open page. `None` while the owner paused lookups.
+    /// What to look up before the rest: the playing track and the open page. `None` while the owner paused lookups
+    /// or a backup or restore runs.
     fn wanted_first(&self) -> Option<Vec<(EnrichKind, String)>> {
-        if !self.session.auto_enrich_on_scan {
+        if !self.session.auto_enrich_on_scan || self.backup_ui.busy {
             return None;
         }
         let mut first = Vec::new();
@@ -131,19 +151,15 @@ impl OrbisApp {
     }
 
     fn start_lookup(&self, job: EnrichJob, tx: async_channel::Sender<Finished>) {
-        let (queries, busy) = (self.queries.clone(), self.engine_ui.meta.busy_tracks.clone());
+        let (queries, busy, epoch) = (self.queries.clone(), self.engine_ui.meta.busy_tracks.clone(), self.engine_ui.meta.epoch);
         self.remote_bridge.spawn_bg(async move {
             let lookup = orbis_mcp::metadata_online::in_background(look_up(&job, &busy, &queries));
             // A panic must not keep this job's place for good.
-            let (found, outcome) = match AssertUnwindSafe(lookup).catch_unwind().await {
-                Ok(((None, EnrichOutcome::Done), _)) => (None, EnrichOutcome::Done),
-                Ok(((Some(Found::Artist(_)), _), true)) if job.tries < ARTIST_RETRIES => (None, EnrichOutcome::Failed),
-                Ok(((Some(Found::Artist(a)), _), _)) => (Some(Found::Artist(a)), EnrichOutcome::Done),
-                Ok(((found, EnrichOutcome::Done | EnrichOutcome::NoMatch), true)) => (found, EnrichOutcome::Failed),
-                Ok((answered, _)) => answered,
+            let answer = match AssertUnwindSafe(lookup).catch_unwind().await {
+                Ok((answer, failed)) => judge(answer, failed, job.tries),
                 Err(_) => (None, EnrichOutcome::Failed),
             };
-            let _ = tx.send((job, found, outcome)).await;
+            let _ = tx.send((job, epoch, answer)).await;
         });
     }
 
@@ -163,8 +179,11 @@ impl OrbisApp {
     }
 
     /// Shows what a lookup found; the merged profiles and the credits are the caller's to save. `Err` with how to settle
-    /// the job when the user changed the same profile meanwhile: theirs stays.
-    fn apply_found(&mut self, found: Found, cx: &mut Context<'_, Self>) -> Result<(Vec<StoreWrite>, Vec<Credit>), EnrichOutcome> {
+    /// the job when the user changed the same profile, or restored a backup, meanwhile: theirs stays.
+    fn apply_found(&mut self, found: Found, epoch: u32, cx: &mut Context<'_, Self>) -> Result<(Vec<StoreWrite>, Vec<Credit>), EnrichOutcome> {
+        if epoch != self.engine_ui.meta.epoch {
+            return Err(EnrichOutcome::Failed);
+        }
         let out = match found {
             Found::Album(bundle, saved, saved_tracks) => {
                 let bundle = *bundle;
@@ -208,7 +227,7 @@ impl OrbisApp {
 }
 
 /// Runs one job against the catalogs; tracks in `busy` are left to the run the user started.
-async fn look_up(job: &EnrichJob, busy: &HashSet<String>, queries: &QueryHandle) -> (Option<Found>, EnrichOutcome) {
+async fn look_up(job: &EnrichJob, busy: &HashSet<String>, queries: &QueryHandle) -> Answer {
     let media_dir = orbis_types::app_support_dir();
     match job.kind {
         EnrichKind::Album => look_up_album(job, busy, queries, &media_dir).await,
@@ -246,7 +265,7 @@ fn what_to_ask(lead: &Track, saved: Option<&AlbumMetadata>, needs_lyrics: bool, 
     }
 }
 
-async fn look_up_album(job: &EnrichJob, busy: &HashSet<String>, queries: &QueryHandle, media_dir: &Path) -> (Option<Found>, EnrichOutcome) {
+async fn look_up_album(job: &EnrichJob, busy: &HashSet<String>, queries: &QueryHandle, media_dir: &Path) -> Answer {
     let cluster_key = job.id.as_str();
     let Some(tracks) = queries.ask(|r| QueryRequest::EnrichTracks(cluster_key.to_string(), r)).await else { return (None, EnrichOutcome::Failed) };
     let Some(lead) = tracks.first() else { return (None, EnrichOutcome::Gone) };

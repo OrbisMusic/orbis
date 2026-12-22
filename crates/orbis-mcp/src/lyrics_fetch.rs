@@ -1,4 +1,5 @@
 use crate::ai_engine::read_response_bounded;
+use crate::metadata_online::{is_no_answer, note_failure};
 use serde::Deserialize;
 use std::sync::LazyLock;
 use std::time::Duration;
@@ -28,11 +29,11 @@ struct LrclibRecord {
     duration: Option<f64>,
 }
 
-/// Sends one request; no answer, 429 and 5xx count as a failure, not as "no lyrics".
+/// Sends one request; no reply, 429 and 5xx count as a failure, not as "no lyrics".
 async fn ask(req: reqwest::RequestBuilder) -> Option<reqwest::Response> {
     let resp = req.send().await.ok();
-    if resp.as_ref().is_none_or(|r| r.status().is_server_error() || r.status() == reqwest::StatusCode::TOO_MANY_REQUESTS) {
-        crate::metadata_online::note_failure();
+    if resp.as_ref().is_none_or(|r| is_no_answer(r.status())) {
+        note_failure();
     }
     resp
 }

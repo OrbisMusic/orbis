@@ -131,11 +131,16 @@ async fn turn(p: &Pace) -> Option<()> {
     }
 }
 
+/// Statuses that say "not now" rather than "I do not have it".
+pub(crate) fn is_no_answer(status: reqwest::StatusCode) -> bool {
+    status.is_server_error() || status == reqwest::StatusCode::TOO_MANY_REQUESTS
+}
+
 /// Sends one GET at its host's pace. `None`: the host is paused, refused (403/429) or could not be reached.
 async fn send(url: reqwest::Url, headers: &[(&str, &str)]) -> Option<reqwest::Response> {
     let answer = try_send(url, headers).await;
     // 503 is judged by the caller, which may try again.
-    if answer.as_ref().is_none_or(|r| r.status().is_server_error() && r.status() != reqwest::StatusCode::SERVICE_UNAVAILABLE) {
+    if answer.as_ref().is_none_or(|r| is_no_answer(r.status()) && r.status() != reqwest::StatusCode::SERVICE_UNAVAILABLE) {
         note_failure();
     }
     answer
@@ -235,7 +240,7 @@ fn is_key_error(answer: &Value) -> bool {
 pub(super) async fn acoustid_lookup(keys: &crate::keychain::AcoustIdKeys, query: &[(&str, &str)]) -> Option<Value> {
     let url = reqwest::Url::parse_with_params("https://api.acoustid.org/v2/lookup", query).ok()?;
     let resp = send(url, &[("Acoustid-App-Key", &keys.app), ("Acoustid-User-Key", &keys.user)]).await?;
-    if resp.status().is_server_error() {
+    if is_no_answer(resp.status()) {
         note_failure();
     }
     let ok = resp.status().is_success();
@@ -330,6 +335,13 @@ mod tests {
         assert_eq!(in_background(async { 1 }).await, (1, false));
         let (inner, failed) = in_background(async { tokio::join!(async { note_failure() }, async { 2 }).1 }).await;
         assert_eq!((inner, failed), (2, true));
+    }
+
+    #[test]
+    fn a_busy_host_is_asked_again_and_a_missing_page_is_not() {
+        let no_answer = |code: u16| is_no_answer(reqwest::StatusCode::from_u16(code).unwrap());
+        assert!(no_answer(429) && no_answer(500) && no_answer(503));
+        assert!(!no_answer(200) && !no_answer(404) && !no_answer(403));
     }
 
     #[test]
