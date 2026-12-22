@@ -249,7 +249,7 @@ impl AmpWindow {
                     app.open_track_metadata(&id, cx);
                 }
             }),
-            H::Eject => self.in_library(cx, |app, cx| app.add_library_folders(cx)),
+            H::Eject => self.act([Dirty::All], cx, |app, cx| app.add_library_folders(cx)),
             H::Shade => self.app.update(cx, |app, cx| app.amp_shade(Win::Main, cx)),
             H::OnTop => self.app.update(cx, |app, cx| app.amp_on_top(cx)),
             H::Double => self.app.update(cx, |app, cx| app.amp_double(cx)),
@@ -324,7 +324,7 @@ impl AmpWindow {
     fn pick(&mut self, item: Item, cx: &mut Context<'_, Self>) {
         const EDITED: [Dirty; 3] = [Dirty::Queue, Dirty::Track, Dirty::Toast];
         match item {
-            Item::AddFolder => self.in_library(cx, |app, cx| app.add_library_folders(cx)),
+            Item::AddFolder => self.act([Dirty::All], cx, |app, cx| app.add_library_folders(cx)),
             Item::AddLibrary => self.act(EDITED, cx, |app, _| {
                 let query = app.amp.library.query();
                 app.queue_edit(QueueEdit::AppendQuery { query });
@@ -408,6 +408,16 @@ impl AmpWindow {
                 _ => {}
             }
         }
+        // Alt+L, E, G show and hide the library, playlist and equalizer.
+        if mods.alt && !mods.platform && !mods.control {
+            let win = match key {
+                "l" => Win::Library,
+                "e" => Win::List,
+                "g" => Win::Eq,
+                _ => return,
+            };
+            return self.app.update(cx, |app, cx| app.amp_toggle(win, cx));
+        }
         if mods.platform || mods.control || mods.alt {
             return;
         }
@@ -446,7 +456,11 @@ impl AmpWindow {
             _ => Transport::Stopped,
         };
         let secs = track.map_or(0.0, |t| t.duration);
+        // Toasts are drawn in the library window; while it is hidden the newest one takes the title's place.
+        let notice = app.toasts.items.iter().find(|t| t.dismissed_at.is_none()).filter(|_| !app.amp.is_open(Win::Library)).map(|t| t.message.to_string());
+        let moving = playing || notice.is_some();
         let title = track.map_or_else(|| "Orbis Music".to_string(), |t| format!("{}. {} ({})", app.queue.slot + 1, song_name(t), format_clock(t.duration)));
+        let title = notice.unwrap_or(title);
         let bars = if playing { main_win::bars(&app.audio.meter_snapshot().spectrum_64) } else { [0; main_win::BARS] };
         let s = app.amp.scale(Win::Main) as f32;
         let mut v = main_win::View {
@@ -478,7 +492,7 @@ impl AmpWindow {
         if self.song.0 != title {
             self.song = (title, Instant::now());
         }
-        let shift = if playing { (self.song.1.elapsed().as_secs_f64() / MARQUEE_STEP) as usize } else { 0 };
+        let shift = if moving { (self.song.1.elapsed().as_secs_f64() / MARQUEE_STEP) as usize } else { 0 };
         let title = main_win::marquee(&self.song.0, shift);
         for (peak, bar) in self.peaks.iter_mut().zip(v.bars) {
             *peak = (*peak - 0.35).max(f32::from(bar));
@@ -489,7 +503,7 @@ impl AmpWindow {
         if pixel {
             v.title.clone_from(&title);
         }
-        if playing && !self.ticking {
+        if moving && !self.ticking {
             self.ticking = true;
             cx.spawn(async move |this, cx| {
                 cx.background_executor().timer(FRAME).await;

@@ -1,5 +1,5 @@
-//! The AppKit calls behind the skin's windows, addressed by window number: 0 (tests, no window) does nothing.
-//! `dress`, `set_frames` and `show` make AppKit call gpui back, so run them with no `App` borrowed.
+//! The AppKit calls behind the skin's windows, addressed by window number: 0 (no window) and below (tests) do nothing.
+//! `dress`, `resizable`, `set_frames` and `show` make AppKit call gpui back, so run them with no `App` borrowed.
 #![cfg_attr(target_os = "macos", allow(unsafe_code))]
 
 use crate::mini_player::WindowFrame;
@@ -28,9 +28,6 @@ mod sys {
     }
 
     pub fn number(window: &gpui::Window) -> isize {
-        if cfg!(test) {
-            return 0; // a test window has no NSWindow to ask
-        }
         // SAFETY: `ns_window` yields the live NSWindow of a gpui window, on the main thread.
         ns_window(window).map_or(0, |w| unsafe { msg_send![w, windowNumber] })
     }
@@ -51,11 +48,14 @@ mod sys {
     pub fn frame(number: isize) -> Option<WindowFrame> {
         let w = find(number)?;
         // SAFETY: `w` is a live NSWindow, on the main thread.
-        unsafe {
-            let visible: bool = msg_send![w, isVisible];
-            let r: NSRect = msg_send![w, frame];
-            visible.then_some(rect(r))
-        }
+        let visible: bool = unsafe { msg_send![w, isVisible] };
+        if visible { last_frame(number) } else { None }
+    }
+
+    pub fn last_frame(number: isize) -> Option<WindowFrame> {
+        let w = find(number)?;
+        // SAFETY: `w` is a live NSWindow, on the main thread.
+        Some(rect(unsafe { msg_send![w, frame] }))
     }
 
     pub fn set_frames(frames: &[(isize, WindowFrame)]) {
@@ -94,6 +94,19 @@ mod sys {
         }
     }
 
+    pub fn resizable(number: isize, on: bool) {
+        const RESIZABLE: u64 = 1 << 3;
+        let Some(w) = find(number) else { return };
+        // SAFETY: `w` is a live NSWindow, on the main thread; the first responder read before the style change (which may
+        // reset it) is one of its own views.
+        unsafe {
+            let responder: id = msg_send![w, firstResponder];
+            let mask: u64 = msg_send![w, styleMask];
+            let _: () = msg_send![w, setStyleMask: if on { mask | RESIZABLE } else { mask & !RESIZABLE }];
+            let _: () = msg_send![w, makeFirstResponder: responder];
+        }
+    }
+
     pub fn mouse() -> ((f64, f64), WindowFrame) {
         // SAFETY: class methods read on the main thread; the screens are nil-checked and `i` stays below their count.
         unsafe {
@@ -125,10 +138,14 @@ mod sys {
     pub fn frame(_: isize) -> Option<WindowFrame> {
         None
     }
+    pub fn last_frame(_: isize) -> Option<WindowFrame> {
+        None
+    }
     pub fn set_frames(_: &[(isize, WindowFrame)]) {}
     pub fn show(_: isize, _: bool) {}
     pub fn float(_: isize, _: bool) {}
     pub fn movable(_: isize, _: bool) {}
+    pub fn resizable(_: isize, _: bool) {}
     pub fn mouse() -> ((f64, f64), WindowFrame) {
         ((0.0, 0.0), WindowFrame { x: 0.0, y: 0.0, w: 1440.0, h: 900.0 })
     }
@@ -136,6 +153,10 @@ mod sys {
 
 /// The window's number, by which the other calls find it.
 pub fn number(window: &gpui::Window) -> isize {
+    if cfg!(test) {
+        // A test window has no NSWindow; no number below 1 is looked up.
+        return -1 - window.window_handle().window_id().as_u64() as isize;
+    }
     sys::number(window)
 }
 
@@ -147,6 +168,11 @@ pub fn dress(number: isize) {
 /// The window's frame while it is on screen.
 pub fn frame(number: isize) -> Option<WindowFrame> {
     sys::frame(number)
+}
+
+/// The window's frame, on screen or not.
+pub fn last_frame(number: isize) -> Option<WindowFrame> {
+    sys::last_frame(number)
 }
 
 pub fn set_frames(frames: &[(isize, WindowFrame)]) {
@@ -166,6 +192,11 @@ pub fn float(number: isize, on: bool) {
 /// Whether AppKit itself drags the window by its title bar; the skin does its own, magnetic dragging.
 pub fn movable(number: isize, on: bool) {
     sys::movable(number, on);
+}
+
+/// Whether AppKit resizes the window by its edges; the skin has a corner grip that snaps, and goes below the app's least size.
+pub fn resizable(number: isize, on: bool) {
+    sys::resizable(number, on);
 }
 
 /// The pointer in screen coordinates and the usable area of the screen under it.

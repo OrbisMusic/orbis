@@ -4,6 +4,7 @@
 use super::art::Art;
 use super::{eq_win, lib_win, list_win, main_win};
 use crate::region_views::Dirty;
+use crate::state::ActiveNav;
 use crate::state::test_boot::{headless, settle};
 use gpui::TestAppContext;
 use orbis_deck::{LayoutTree, shipped_bytes, studio_reference_layout_v2};
@@ -40,7 +41,7 @@ fn every_window_draws_inside_its_frame() {
         inside_window(&list_win::draw(&v), 275, 116);
         inside_window(&list_win::draw_menu(&v), 275, 116);
     }
-    for (w, h) in [(760, 520), (1165, 860)] {
+    for (w, h) in [(lib_win::MIN_W, lib_win::MIN_H), (550, 348), (1165, 860)] {
         inside_window(&lib_win::draw(&lib_win::Geometry { w, h, len: [9, 1_000_000, 50, 1_000_000], top: [0; 4] }, true, None), w, h);
     }
 }
@@ -75,7 +76,10 @@ fn the_library_hits_panes_columns_and_buttons() {
     assert_eq!(g.hit(x + w + 2, y + 1), Some(Hit::Scroll(Pane::Artists)));
     let [x, y, ..] = g.body(Pane::Tracks);
     assert_eq!((g.hit(x + 5, y - 5), g.hit(x + 5, y + 40)), (Some(Hit::Head(0)), None));
-    assert_eq!((g.hit(895, 5), g.hit(400, 5)), (Some(Hit::Close), Some(Hit::Title)));
+    assert_eq!((g.hit(895, 5), g.hit(400, 5), g.hit(895, 595)), (Some(Hit::Close), Some(Hit::Title), Some(Hit::Grip)));
+    // As low as the main window there is room for the tree and one track, and no artists or albums.
+    let low = Geometry { w: lib_win::MIN_W, h: lib_win::MIN_H, ..g };
+    assert_eq!(Pane::ALL.map(|p| low.rows(p)), [4, 0, 0, 1]);
 }
 
 #[test]
@@ -97,8 +101,13 @@ fn the_skin_opens_its_windows_with_the_layout_and_closes_them_after(cx: &mut Tes
             .unwrap();
         settle(cx, &core);
     };
+    window.update(cx, |app, _, _| app.open_settings()).unwrap();
     layout(cx, serde_json::from_slice(shipped_bytes("layouts/classic-amp.json").unwrap()).unwrap());
     assert_eq!(cx.windows().len(), 4);
+    let numbers = window.update(cx, |app, _, _| app.amp.numbers).unwrap();
+    assert!(numbers.iter().all(|n| *n != 0), "a window the skin cannot find is neither placed nor hidden: {numbers:?}");
+    let nav = window.update(cx, |app, _, _| app.nav.clone()).unwrap();
+    assert_eq!(nav, ActiveNav::Home, "Settings closes with the hidden library, so the bolt opens the library itself");
     let songs = |cx: &mut TestAppContext| window.update(cx, |app, _, _| (app.amp.views.len(), app.pages.tracks.total())).unwrap();
     assert_eq!(songs(cx), (3, Some(200)), "three small windows, and the library lists every track");
     window

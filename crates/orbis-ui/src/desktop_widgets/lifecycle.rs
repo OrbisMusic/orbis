@@ -52,6 +52,11 @@ thread_local! {
 /// Dock-icon reopen handler; register on `Application` before `run`.
 pub fn on_reopen(cx: &mut App) {
     if let Some(main) = MAIN.with(|m| m.get()) {
+        // The Classic Amp skin's own windows come back with the app; its library stays hidden until asked for.
+        if main.downcast::<OrbisApp>().and_then(|h| h.read(cx).ok()).is_some_and(|a| a.amp.is_on()) {
+            cx.activate(true);
+            return;
+        }
         show_main(main, cx);
     }
 }

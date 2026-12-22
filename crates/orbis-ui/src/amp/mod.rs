@@ -19,8 +19,9 @@ pub use library::render_library;
 use crate::desktop_widgets::manager::close_deferred;
 use crate::mini_player::WindowFrame;
 use crate::region_views::Dirty;
+use crate::responsive::{FULL_WIN_MIN_H, FULL_WIN_MIN_W};
 use crate::shell_logic::tree_has_slot;
-use crate::state::OrbisApp;
+use crate::state::{ActiveNav, OrbisApp};
 use art::{Art, Px};
 use gpui::{
     App, AppContext, Bounds, Context, Entity, EntityId, IntoElement, Styled, WindowBounds, WindowHandle, WindowOptions, canvas, fill, point, px, rgb, size,
@@ -58,8 +59,10 @@ pub struct AmpState {
     on_top: bool,
     countdown: bool,
     list_size: (i32, i32),
-    /// Where a closed window was, relative to the main one.
-    away: [(f64, f64); 4],
+    /// The library's size once the user picked one.
+    lib_size: Option<(f64, f64)>,
+    /// `amp_room` when last looked at.
+    room: (f64, f64),
     drag: Option<Drag>,
     /// The app window's frame before the skin took it.
     before: Option<WindowFrame>,
@@ -77,7 +80,8 @@ impl Default for AmpState {
             on_top: false,
             countdown: false,
             list_size: (list_win::MIN_W, 232),
-            away: [(0.0, 0.0); 4],
+            lib_size: None,
+            room: (0.0, 0.0),
             drag: None,
             before: None,
             library: library::Library::default(),
@@ -101,6 +105,10 @@ impl AmpState {
         (f64::from(w * s), f64::from(if shade { main_win::SHADE_H * s } else { h * s }))
     }
 
+    pub(crate) fn is_on(&self) -> bool {
+        self.on
+    }
+
     fn is_open(&self, win: Win) -> bool {
         appkit::frame(self.numbers[win as usize]).is_some()
     }
@@ -115,11 +123,20 @@ impl OrbisApp {
     /// Opens or closes the skin's windows when the active layout gained or lost the skin's slot.
     pub(crate) fn amp_sync(&mut self, cx: &mut Context<'_, Self>) {
         let want = !self.mini_player.active && !self.wizard.active && tree_has_slot(&self.shell.workspace.layout.root, NativeSlot::ClassicAmp);
+        let mini = self.mini_player.active;
         if want == self.amp.on {
+            if !want && !mini {
+                self.amp_restore(cx);
+            }
             return;
         }
         self.amp.on = want;
         if want {
+            // The library starts hidden, so a page left open (Settings, where the theme was picked) goes with it.
+            if self.amp_room().0 > 0.0 {
+                self.go_home();
+            }
+            self.amp.room = (0.0, 0.0);
             // A new window renders at once and reads the app, so open them outside this update.
             let app = cx.entity();
             cx.defer(move |cx| open(&app, cx));
@@ -129,20 +146,27 @@ impl OrbisApp {
         for (view, _) in self.amp.views.drain(..) {
             close_deferred(view.into(), cx);
         }
-        // The mini player sizes and pins the window itself; the frame waits for the skin's end.
-        let mini = self.mini_player.active;
-        let before = if mini { None } else { self.amp.before.take() };
         let n = self.amp.numbers[Win::Library as usize];
-        self.amp.numbers = [0; 4];
+        self.amp.numbers = [0, 0, 0, n];
         cx.spawn(async move |_, _| {
             appkit::movable(n, true);
             appkit::show(n, true);
-            if !mini {
-                appkit::float(n, false);
-            }
-            if let Some(f) = before {
-                appkit::set_frames(&[(n, f)]);
-            }
+        })
+        .detach();
+        // The mini player sizes and pins the window itself; the rest waits until it is over.
+        if !mini {
+            self.amp_restore(cx);
+        }
+    }
+
+    /// Gives the app window back as it was before the skin.
+    fn amp_restore(&mut self, cx: &mut Context<'_, Self>) {
+        let Some(f) = self.amp.before.take() else { return };
+        let n = self.amp.numbers[Win::Library as usize];
+        cx.spawn(async move |_, _| {
+            appkit::resizable(n, true);
+            appkit::float(n, false);
+            appkit::set_frames(&[(n, f)]);
         })
         .detach();
     }
@@ -154,11 +178,25 @@ impl OrbisApp {
         }
     }
 
-    /// [`Self::amp_repaint`] when `d` is something they show.
-    pub(crate) fn amp_follow(&self, d: &Dirty, cx: &mut Context<'_, Self>) {
-        let shown =
-            matches!(d, Dirty::ClockSecond | Dirty::Transport | Dirty::Track | Dirty::Volume | Dirty::Queue | Dirty::Fidelity | Dirty::Library | Dirty::All);
-        if self.amp.on && shown {
+    /// [`Self::amp_repaint`] when `d` is something they show; brings the library back when a page or dialog opened in it
+    /// (from the menu bar, a shortcut, a script).
+    pub(crate) fn amp_follow(&mut self, d: &Dirty, cx: &mut Context<'_, Self>) {
+        if !self.amp.on {
+            return;
+        }
+        let room = self.amp_room();
+        if room != std::mem::replace(&mut self.amp.room, room) {
+            if self.amp.is_open(Win::Library) {
+                self.amp_fit(cx);
+            } else if room.0 > 0.0 {
+                self.amp_show(Win::Library, true, cx);
+            }
+        }
+        let shown = matches!(
+            d,
+            Dirty::ClockSecond | Dirty::Transport | Dirty::Track | Dirty::Volume | Dirty::Queue | Dirty::Fidelity | Dirty::Library | Dirty::Toast | Dirty::All
+        );
+        if shown {
             self.amp_repaint(cx);
         }
     }
@@ -172,36 +210,86 @@ impl OrbisApp {
         .detach();
     }
 
-    /// Shows a window where it was relative to the main one, or takes it off screen.
+    /// Shows a window docked to the main one, or takes it off screen. The equalizer goes right under the main window and the
+    /// playlist at the end of that stack, which makes room and closes up again; the library goes beside it.
     pub(crate) fn amp_show(&mut self, win: Win, on: bool, cx: &mut Context<'_, Self>) {
-        let (i, n) = (win as usize, self.amp.numbers[win as usize]);
-        let main = appkit::frame(self.amp.numbers[Win::Main as usize]);
-        let now = appkit::frame(n);
-        let mut place = None;
-        if let Some(main) = main {
-            match now {
-                Some(f) if !on => self.amp.away[i] = (f.x - main.x, f.y + f.h - main.y - main.h),
-                None if on => {
-                    let ((dx, dy), (w, h)) = (self.amp.away[i], self.amp.size(win));
-                    // The library keeps its size: AppKit remembers the frame of a window off screen, only its place moves.
-                    place = (win != Win::Library).then(|| WindowFrame { x: main.x + dx, y: main.y + main.h + dy - h, w, h });
-                }
-                _ => {}
+        let n = self.amp.numbers[win as usize];
+        let (now, others): (Vec<_>, Vec<_>) = self.amp.frames().into_iter().partition(|s| s.0 == win);
+        let mut moves = Vec::new();
+        if on && win == Win::Library {
+            moves.extend(self.amp_dock(false).filter(|_| now.is_empty()).map(|f| (n, f)));
+        } else if win != Win::Library && on == now.is_empty() {
+            let mut frames: Vec<WindowFrame> = others.iter().map(|s| s.2).collect();
+            if let Some((.., f)) = now.first() {
+                frames.push(*f);
+                dock::resize(&mut frames, others.len(), f.w, 0.0);
+            } else if others.first().is_some_and(|s| s.0 == Win::Main) {
+                let small = others.iter().filter(|s| s.0 != Win::Library).count(); // the library is the last one
+                dock::insert_below(&mut frames, small, win == Win::List, self.amp.size(win), &appkit::mouse().1);
             }
+            moves = others.iter().map(|s| s.1).chain([n]).zip(frames).collect();
+            moves.truncate(others.len() + usize::from(on));
+        }
+        if !on && win == Win::Library && self.amp_room().0 > 0.0 {
+            self.go_home(); // or the page would still cover the library when it comes back
+            self.invalidate(Dirty::All, cx);
         }
         Self::amp_after(cx, move || {
-            if let Some(f) = place {
-                appkit::set_frames(&[(n, f)]);
-            }
+            appkit::set_frames(&moves);
             appkit::show(n, on);
         });
+    }
+
+    /// The least size of the page or dialog that is open over the library, which only that window can show; 0 without one.
+    fn amp_room(&self) -> (f64, f64) {
+        let page =
+            self.nav == ActiveNav::Settings || self.karaoke_open || self.visualizer.open || self.spectro_drawer.open || self.engine_ui.tag_inspector.open;
+        let (w, h) = match (page, &self.modal) {
+            (true, _) => (FULL_WIN_MIN_W, FULL_WIN_MIN_H),
+            (_, Some(_)) => (450.0, 348.0),
+            _ => return (0.0, 0.0),
+        };
+        let zoom = self.shell.zoom.max(0.1);
+        (f64::from(w * zoom), f64::from(h * zoom))
+    }
+
+    fn amp_library_min(&self) -> (f64, f64) {
+        (f64::from(lib_win::MIN_W as f32 * self.shell.zoom.max(0.1)), f64::from(lib_win::MIN_H))
+    }
+
+    /// The library docked beside the main window, on its `left` if there is a choice. As tall as what is docked there, twice
+    /// as wide as the main window, unless the user sized it or a page needs more.
+    fn amp_dock(&self, left: bool) -> Option<WindowFrame> {
+        let shown: Vec<WindowFrame> = self.amp.frames().into_iter().filter(|s| s.0 != Win::Library).map(|s| s.2).collect();
+        appkit::frame(self.amp.numbers[Win::Main as usize])?; // it comes first in `shown`
+        let column: Vec<WindowFrame> = dock::attached(&shown, 0).into_iter().map(|i| shown[i]).collect();
+        let bottom = column.iter().map(|f| f.y).fold(f64::INFINITY, f64::min);
+        let min = self.amp_library_min();
+        let (w, h) = self.amp.lib_size.unwrap_or((f64::from(main_win::W * 2), (column[0].y + column[0].h - bottom).max(f64::from(main_win::H * 2))));
+        let size = (w.max(min.0).max(self.amp.room.0), h.max(min.1).max(self.amp.room.1));
+        Some(dock::beside_column(&column, size, min.0, left, &appkit::mouse().1))
+    }
+
+    /// Gives the open library the size it needs now, docked where it was.
+    fn amp_fit(&mut self, cx: &mut Context<'_, Self>) {
+        let shown = self.amp.frames();
+        let frames: Vec<WindowFrame> = shown.iter().map(|s| s.2).collect();
+        let Some(i) = shown.iter().position(|s| s.0 == Win::Library) else { return };
+        let (n, now) = (shown[i].1, frames[i]);
+        let Some(docked) = self.amp_dock(now.x < frames[0].x) else { return };
+        // Pulled off the main window, it stays where the user left it.
+        let free = WindowFrame { x: now.x, y: now.y + now.h - docked.h, ..docked };
+        let to = if dock::attached(&frames, 0).contains(&i) { docked } else { dock::keep_inside(free, &appkit::mouse().1) };
+        if (to.w, to.h) != (now.w, now.h) {
+            Self::amp_after(cx, move || appkit::set_frames(&[(n, to)]));
+        }
     }
 
     fn amp_toggle(&mut self, win: Win, cx: &mut Context<'_, Self>) {
         self.amp_show(win, !self.amp.is_open(win), cx);
     }
 
-    /// Applies `win`'s new size (shade, double size); docked windows follow.
+    /// Applies the new size of `wins` (shade, double size, the playlist's corner); docked windows follow.
     fn amp_resize(&mut self, wins: &[Win], cx: &mut Context<'_, Self>) {
         let shown = self.amp.frames();
         let mut frames: Vec<WindowFrame> = shown.iter().map(|s| s.2).collect();
@@ -234,14 +322,9 @@ impl OrbisApp {
     /// Resizes the playlist from its corner to `w` x `h` skin pixels, rounded to the border tiles.
     fn amp_list_size(&mut self, w: i32, h: i32, cx: &mut Context<'_, Self>) {
         let to = list_win::snap_size(w, h);
-        if to == self.amp.list_size {
-            return;
-        }
-        self.amp.list_size = to;
-        let n = self.amp.numbers[Win::List as usize];
-        if let Some(f) = appkit::frame(n) {
-            let (w, h) = self.amp.size(Win::List);
-            Self::amp_after(cx, move || appkit::set_frames(&[(n, WindowFrame { x: f.x, y: f.y + f.h - h, w, h })]));
+        if to != self.amp.list_size {
+            self.amp.list_size = to;
+            self.amp_resize(&[Win::List], cx);
         }
     }
 
@@ -268,12 +351,22 @@ impl OrbisApp {
         cx.spawn(async move |_, _| appkit::set_frames(&to)).detach();
     }
 
+    /// Resizes the library by its corner, after `amp_drag_start`.
+    pub(crate) fn amp_stretch(&mut self, cx: &mut Context<'_, Self>) {
+        let min = self.amp_library_min();
+        let Some((d, &(n, f))) = self.amp.drag.as_ref().and_then(|d| Some((d, d.moving.first()?))) else { return };
+        let ((x, y), screen) = appkit::mouse();
+        let to = dock::stretch(f, &d.fixed, &screen, x - d.mouse.0, d.mouse.1 - y, min);
+        self.amp.lib_size = Some((to.w, to.h));
+        cx.spawn(async move |_, _| appkit::set_frames(&[(n, to)])).detach();
+    }
+
     pub(crate) fn amp_drag_end(&mut self) {
         self.amp.drag = None;
     }
 }
 
-/// Opens the main, equalizer and playlist windows and lines all four up.
+/// Opens the main, equalizer and playlist windows, stacked where the app window was, and hides that one (the library).
 fn open(app: &Entity<OrbisApp>, cx: &mut App) {
     if !app.read(cx).amp.on || !app.read(cx).amp.views.is_empty() {
         return;
@@ -301,31 +394,25 @@ fn open(app: &Entity<OrbisApp>, cx: &mut App) {
             views.push((handle, id));
         }
     }
+    let screen = appkit::mouse().1;
     let frames = app.update(cx, |app, _| {
         app.amp.numbers = numbers;
         app.amp.views = views;
-        app.amp.before = app.amp.before.or_else(|| appkit::frame(library));
-        // A hidden library has no frame to go by: use the screen.
-        let base = (library > 0).then(|| app.amp.before.unwrap_or_else(|| appkit::mouse().1));
-        base.map(|f| {
-            let (small, list) = ([app.amp.size(Win::Main), app.amp.size(Win::Eq)], app.amp.size(Win::List));
-            // Round the playlist down to its resize steps so the stack never outgrows the screen.
-            let list_h = |room: f64| f64::from(list_win::snap_size(0, room as i32 - list_win::STEP_H / 2).1);
-            let to = dock::first_layout(f, small, list.0, list_h, &appkit::mouse().1);
-            app.amp.list_size.1 = to[2].h as i32;
-            to
-        })
+        app.amp.before = app.amp.before.or_else(|| appkit::last_frame(library));
+        let sizes = [Win::Main, Win::List].map(|w| app.amp.size(w));
+        dock::first_layout(&app.amp.before.unwrap_or(screen), sizes, f64::from(main_win::W * 2), &screen)
     });
     let on_top = app.read(cx).amp.on_top;
     cx.spawn(async move |_| {
         numbers[..3].iter().for_each(|n| appkit::dress(*n));
         numbers.iter().for_each(|n| appkit::float(*n, on_top));
         appkit::movable(library, false);
-        if let Some(f) = frames {
-            appkit::set_frames(&numbers.into_iter().zip(f).collect::<Vec<_>>());
-        }
+        appkit::resizable(library, false);
+        appkit::set_frames(&[numbers[Win::Main as usize], numbers[Win::List as usize]].into_iter().zip(frames).collect::<Vec<_>>());
+        // Hidden until it is asked for (the bolt, or a page opening in it); the equalizer waits for EQ.
+        appkit::show(library, false);
         // The main window last, so it ends up in front with the keyboard.
-        numbers[..3].iter().rev().for_each(|n| appkit::show(*n, true));
+        [Win::List, Win::Main].into_iter().for_each(|w| appkit::show(numbers[w as usize], true));
     })
     .detach();
 }

@@ -8,6 +8,11 @@ const HEAD_H: i32 = 17;
 const BAR_W: i32 = 13;
 const FOOT_H: i32 = 26;
 const THUMB: i32 = 28;
+pub const MIN_W: i32 = 450;
+/// As low as the main window.
+pub const MIN_H: i32 = 116;
+/// Below this height there is no room for the artist and album panes.
+const PANES_H: i32 = 200;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Pane {
@@ -33,6 +38,7 @@ pub enum Hit {
     Enqueue,
     PlayAll,
     EnqueueAll,
+    Grip,
 }
 
 const KEYS: [(Hit, i32, i32, &str); 4] =
@@ -53,17 +59,17 @@ impl Geometry {
     }
 
     fn split(&self) -> i32 {
-        TITLE_H + 4 + (self.h - TITLE_H - FOOT_H) * 2 / 5
+        if self.h < PANES_H { TITLE_H - 2 } else { TITLE_H + 4 + (self.h - TITLE_H - FOOT_H) * 2 / 5 }
     }
 
-    /// The whole pane with its header and scroll bar.
+    /// The whole pane with its header and scroll bar; no height when it is left out.
     pub fn pane(&self, p: Pane) -> Rect {
         let (y, x) = (TITLE_H + 4, self.left());
-        let half = (self.w - x - 8 - 6) / 2;
+        let (half, upper) = ((self.w - x - 8 - 6) / 2, (self.split() - y).max(0));
         match p {
             Pane::Tree => [8, y, x - 14, self.h - y - FOOT_H],
-            Pane::Artists => [x, y, half, self.split() - y],
-            Pane::Albums => [x + half + 6, y, self.w - 8 - x - half - 6, self.split() - y],
+            Pane::Artists => [x, y, half, upper],
+            Pane::Albums => [x + half + 6, y, self.w - 8 - x - half - 6, upper],
             Pane::Tracks => [x, self.split() + 28, self.w - 8 - x, self.h - self.split() - 28 - FOOT_H],
         }
     }
@@ -85,7 +91,7 @@ impl Geometry {
     }
 
     pub fn rows(&self, p: Pane) -> u64 {
-        (self.body(p)[3] / ROW_H).max(1) as u64
+        if self.pane(p)[3] == 0 { 0 } else { (self.body(p)[3] / ROW_H).max(1) as u64 }
     }
 
     pub fn max_top(&self, p: Pane) -> u64 {
@@ -102,7 +108,8 @@ impl Geometry {
     /// Columns of the track table: left edge and width inside its body.
     pub fn columns(&self) -> [(i32, i32); 5] {
         let w = self.body(Pane::Tracks)[2];
-        let edges = [0, w * 26 / 100, w * 60 / 100, w * 84 / 100, w - 44, w];
+        let names = w - 44;
+        let edges = [0, names * 28 / 100, names * 62 / 100, names * 86 / 100, names, w];
         std::array::from_fn(|i| (edges[i], edges[i + 1] - edges[i]))
     }
 
@@ -113,7 +120,7 @@ impl Geometry {
     /// Where the `N items [time]` line starts.
     pub fn status(&self) -> Rect {
         let x = self.left() + 238;
-        [x, self.h - 21, (self.w - x - 10).max(0), 15]
+        [x, self.h - 21, (self.w - x - 22).max(0), 15]
     }
 
     pub fn pane_at(&self, x: i32, y: i32) -> Option<Pane> {
@@ -123,6 +130,9 @@ impl Geometry {
     pub fn hit(&self, x: i32, y: i32) -> Option<Hit> {
         if y < TITLE_H {
             return Some(if x >= self.w - 16 { Hit::Close } else { Hit::Title });
+        }
+        if inside([self.w - 18, self.h - 18, 18, 18], x, y) {
+            return Some(Hit::Grip);
         }
         if inside(self.search(), x, y) {
             return Some(Hit::Search);
@@ -149,7 +159,7 @@ pub fn draw(g: &Geometry, focused: bool, down: Option<Hit>) -> Art {
     a.body(g.w, g.h);
     a.title(g.w, "ORBIS LIBRARY", 18, !focused);
     a.title_key([g.w - 14, 4, 9, 9], TitleIcon::Close, down == Some(Hit::Close));
-    for p in Pane::ALL {
+    for p in Pane::ALL.into_iter().filter(|p| g.pane(*p)[3] > 0) {
         a.well(g.pane(p));
         let ([x, y, w, _], [bx, by, bw, bh]) = (g.pane(p), g.bar(p));
         if p != Pane::Tree {
@@ -174,5 +184,6 @@ pub fn draw(g: &Geometry, focused: bool, down: Option<Hit>) -> Art {
     for (i, (hit, _, _, label)) in KEYS.into_iter().enumerate() {
         a.label_key(g.key(i), label, None, down == Some(hit));
     }
+    a.grip(g.w, g.h);
     a
 }

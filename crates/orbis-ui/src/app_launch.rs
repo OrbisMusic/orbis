@@ -37,6 +37,8 @@ fn launch_gui(remote_session: Option<RemoteConnectSession>) {
             titlebar: Some(titlebar),
             window_background: WindowBackgroundAppearance::Blurred,
             focus: true,
+            // Shown below: with the Classic Amp skin this window is its library, which starts hidden.
+            show: false,
             ..Default::default()
         };
         if let Ok(win_handle) = cx.open_window(opts, |_, cx| {
@@ -49,7 +51,10 @@ fn launch_gui(remote_session: Option<RemoteConnectSession>) {
             let loc = win_handle.read_with(cx, |app, _| app.session.locale).unwrap_or(orbis_types::LocaleId::En);
             crate::app_menus::install_app_menus(cx, win_handle, loc);
             let any = win_handle.into();
-            let _ = win_handle.update(cx, |app, _, cx| {
+            let _ = win_handle.update(cx, |app, window, cx| {
+                if !app.amp.is_on() {
+                    crate::desktop_widgets::window_ctl::order_front(window);
+                }
                 app.desktop_widgets.main_window = Some(any);
                 app.sync_desktop_widgets(cx);
             });

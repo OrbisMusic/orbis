@@ -78,7 +78,7 @@ impl OrbisApp {
         };
         self.execute_ui_command("theme.switch", json!({ "id": id }), cx);
         // A shrunken skin (e.g. a closed library) must not leave the full layout cramped.
-        if self.shell.viewport.0 < crate::responsive::FULL_WIN_MIN_W * self.shell.zoom {
+        if !self.amp.is_on() && self.shell.viewport.0 < crate::responsive::FULL_WIN_MIN_W * self.shell.zoom {
             crate::mini_player::resize_main_window(1360.0, 860.0);
         }
         self.invalidate(crate::region_views::Dirty::All, cx);

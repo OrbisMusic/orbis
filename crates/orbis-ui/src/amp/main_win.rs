@@ -80,7 +80,25 @@ const EQ: Rect = [219, 58, 23, 12];
 const PL: Rect = [242, 58, 23, 12];
 const SHUFFLE: Rect = [164, 89, 47, 15];
 const REPEAT: Rect = [211, 89, 28, 15];
-const LOGO: Rect = [246, 88, 20, 18];
+const BOLT: Rect = [253, 91, 13, 15];
+/// A gold bolt (`g`, lit side `l`) over a grey plate (`s`).
+const BOLT_ART: [&str; 15] = [
+    ".........gl..",
+    "........ggl..",
+    ".......ggl.s.",
+    "......ggl.sss",
+    ".s...ggl.sss.",
+    "ss..gggllll..",
+    "s..ggggggl.s.",
+    "....gggl..ss.",
+    ".s.gggggl..s.",
+    "..ggggl..s...",
+    ".....gl.sss..",
+    ".ss.gl.sss...",
+    "ss.gl.sss....",
+    "..gl.........",
+    "..g..........",
+];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Transport {
@@ -138,7 +156,7 @@ pub fn hit(x: i32, y: i32, shade: bool) -> Option<Hit> {
             (Hit::Playlist, PL),
             (Hit::Shuffle, SHUFFLE),
             (Hit::Repeat, REPEAT),
-            (Hit::Library, LOGO),
+            (Hit::Library, BOLT),
         ])
     })
 }
@@ -305,17 +323,18 @@ pub fn draw(v: &View) -> Art {
     }
     a.label_key(SHUFFLE, "SHUFFLE", Some(v.shuffle), v.down == Some(Hit::Shuffle));
     a.label_key(REPEAT, v.repeat.unwrap_or("REP"), Some(v.repeat.is_some()), v.down == Some(Hit::Repeat));
-    // Orbit mark: opens the library.
-    let [lx, ly, ..] = LOGO;
-    let gold = if v.down == Some(Hit::Library) { 0xff_f0c0 } else { 0xc9_ab5e };
-    for (x, y, w) in [(6, 2, 7), (4, 3, 3), (12, 3, 3), (3, 4, 2), (14, 4, 2), (2, 5, 2), (15, 5, 2)] {
-        a.fill(lx + x, ly + y, w, 1, gold);
-        a.fill(lx + x, ly + 16 - y, w, 1, gold);
+    for (y, row) in BOLT_ART.iter().enumerate() {
+        for (x, c) in row.bytes().enumerate() {
+            let c = match c {
+                b's' => 0x8c_8ca0,
+                b'l' => 0xff_e8b0,
+                b'g' if v.down == Some(Hit::Library) => 0xff_c860,
+                b'g' => 0xd8_922e,
+                _ => continue,
+            };
+            a.fill(BOLT[0] + x as i32, BOLT[1] + y as i32, 1, 1, c);
+        }
     }
-    a.fill(lx + 2, ly + 6, 1, 5, gold);
-    a.fill(lx + 16, ly + 6, 1, 5, gold);
-    a.fill(lx + 7, ly + 6, 5, 5, 0xf0_e0a8);
-    a.fill(lx + 15, ly + 3, 3, 3, GREEN);
     a
 }
 

@@ -144,7 +144,7 @@ impl OrbisApp {
         self.amp.library.typing = hit == Some(Hit::Search);
         self.amp.library.down = hit;
         match hit {
-            Some(Hit::Title) => self.amp_drag_start(Win::Library),
+            Some(Hit::Title | Hit::Grip) => self.amp_drag_start(Win::Library),
             Some(Hit::Scroll(p)) => self.amp.library.top[p as usize] = g.top_at(p, y),
             Some(Hit::Row(p, n)) => self.amp_pick_row(p, n, ev, cx),
             Some(Hit::Head(i)) => {
@@ -229,6 +229,7 @@ impl OrbisApp {
     fn amp_mouse_move(&mut self, ev: &MouseMoveEvent, cx: &mut Context<'_, Self>) {
         match self.amp.library.down {
             Some(Hit::Title) => self.amp_drag_move(cx),
+            Some(Hit::Grip) => self.amp_stretch(cx),
             Some(Hit::Scroll(p)) => {
                 self.amp.library.top[p as usize] = self.amp_geometry().top_at(p, self.amp_at(ev.position).1);
                 self.invalidate(slot(), cx);
@@ -376,15 +377,14 @@ pub fn render_library(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>
         put(Pane::Tracks, n, lib.row == Some(n), cells);
     }
 
-    let head = |pane: Pane, x: i32, w: i32, key: &'static str| {
-        let [px0, y, ..] = g.pane(pane);
-        line([px0 + x + 5, y, w - 6, 16], t(loc, key), art::LABEL, p)
+    let head = |pane: Pane, key: &'static str| {
+        let [x, y, w, _] = g.pane(pane);
+        line([x + 5, y, w - 6, 16], t(loc, key), art::LABEL, p)
     };
-    let mut labels = vec![
-        head(Pane::Artists, 0, g.pane(Pane::Artists)[2], "smart.f.artist"),
-        head(Pane::Albums, 0, g.pane(Pane::Albums)[2], "smart.f.album"),
-        line([g.search()[0] - 46, g.search()[1], 44, 17], t(loc, "nav.search"), art::LABEL, p),
-    ];
+    let mut labels = vec![line([g.search()[0] - 46, g.search()[1], 44, 17], t(loc, "nav.search"), art::LABEL, p)];
+    if g.rows(Pane::Artists) > 0 {
+        labels.extend([(Pane::Artists, "smart.f.artist"), (Pane::Albums, "smart.f.album")].map(|(pane, key)| head(pane, key)));
+    }
     labels.extend(COLUMNS.iter().zip(columns).map(|((key, sort), (x, w))| {
         let mark = match lib.sort {
             Some((s, asc)) if s == *sort => {

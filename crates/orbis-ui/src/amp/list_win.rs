@@ -1,6 +1,6 @@
 //! The playlist window: the queue as numbered rows, the pop-up button menus and the mini transport.
 
-use super::art::{Art, GREEN, LABEL, Rect, SHADE, TitleIcon, clock, inside, text_w};
+use super::art::{Art, GREEN, Rect, SHADE, TitleIcon, clock, inside, text_w};
 use super::main_win::SHADE_H;
 
 pub const MIN_W: i32 = 275;
@@ -230,12 +230,7 @@ pub fn draw(v: &View) -> Art {
     if let Some(s) = v.clock.map(clock) {
         a.text(w - 53 - text_w(&s), h - 15, &s, GREEN);
     }
-    for i in 0..5 {
-        a.fill(w - 5 - i * 3, h - 5, 2, 1, LABEL);
-        for j in 0..=(4 - i) {
-            a.fill(w - 5 - i * 3, h - 5 - j * 3, 1, 1, 0x9a_9ab8);
-        }
-    }
+    a.grip(w, h);
     a
 }
 

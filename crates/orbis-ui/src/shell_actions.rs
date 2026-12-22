@@ -41,6 +41,8 @@ impl OrbisApp {
 
     /// Syncs traffic lights, re-renders dirty mod trees, and keeps frames coming while animating.
     pub(crate) fn prepare_shell_frame(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> ShellFrame {
+        // The first frame is drawn before `open_window` returns the handle, and the skin needs it then.
+        self.desktop_widgets.main_window.get_or_insert(window.window_handle());
         self.amp_sync(cx);
         let tree = &self.shell.workspace.layout;
         let frame = ShellFrame {

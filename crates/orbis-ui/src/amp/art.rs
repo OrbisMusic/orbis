@@ -86,6 +86,16 @@ impl Art {
         self.fill(x, y, w, h, 0);
     }
 
+    /// Ridges in the bottom right corner of a `w` x `h` window that can be resized there.
+    pub fn grip(&mut self, w: i32, h: i32) {
+        for i in 0..5 {
+            self.fill(w - 5 - i * 3, h - 5, 2, 1, LABEL);
+            for j in 0..=(4 - i) {
+                self.fill(w - 5 - i * 3, h - 5 - j * 3, 1, 1, 0x9a_9ab8);
+            }
+        }
+    }
+
     /// Raised silver button face.
     pub fn key(&mut self, [x, y, w, h]: Rect, down: bool) {
         self.fill(x, y, w, h, EDGE);
