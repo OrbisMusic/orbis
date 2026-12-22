@@ -3,6 +3,48 @@
 All notable changes to Orbis Music are documented in this file.
 Update the top version heading here (`## [X.Y.Z] - YYYY-MM-DD`) to update the version across the app, CLI, macOS bundle, and update checker automatically.
 
+## [0.9.27] - 2026-12-22
+
+### Added
+- **Metadata that finishes by itself (`orbis-db`, `orbis-mcp`, `orbis-ui`)**: covers, credits, synced lyrics and artist profiles are looked up in the background from a queue kept in the database, so quitting, going offline or a crash loses nothing. On the first launch the music already in the library is queued too.
+  - What is playing and the page that is open are looked up first; a lookup you click goes ahead of the background ones.
+  - A lookup that fails is tried again after a minute, an hour, then once a day. A release no catalog knows is asked for again after 30 days.
+  - Settings › Library shows how many lookups are finished and how many are left; the automatic metadata switch pauses the queue and resumes it where it stopped.
+- **AcoustID user key (`orbis-mcp`, `orbis-ui`)**: AcoustID asks for a key of your own beside the application key from 2027-01-01. Settings › Library has a field for it, a button that opens the page to copy it from, and says when AcoustID refuses the keys. Recognising music by its sound needs both keys from this version on.
+- **Amp skins (`orbis-ui`)**: two more looks for the Classic Amp windows, with the same controls and docking.
+  - **Float Amp**: rounded, partly transparent windows, ported from MacAmp Float Orbit by AlexReL (MIT).
+  - **Cobalt Amp**: silver and dark blue with a dotted blue display.
+- **Boombox Amp and Pocket Amp (`orbis-ui`)**: two small players whose window has the outline of their picture. Bass and treble turn the equalizer's own bands, and the boombox's two speakers move with the level of their channel. A double click on the case switches between the two.
+- **Head Amp (`orbis-ui`)**: a small player shaped like a green head, with a violet vortex on the screen in its forehead and speakers for ears that jump on the beat.
+  - The arrow on either ear (or the marks beside the seek bar) opens a drawer on each side: volume, preamp and ten equalizer bands on the left, the queue on the right.
+  - The sun opens Settings; the mark on the forehead goes to the next layout.
+- **JavaScript mods (`orbis-shell`, `orbis-deck`, `orbis-ui`)**: a mod can be a whole player and draw any interface.
+  - A layout's `window` gives a mod a small window of its own, with the outline of a picture if it wants one; `window_drag` moves it.
+  - `canvas` draws shapes, arcs, SVG paths, text and spectra whose numbers follow the music, the position in the track or the clock without running JavaScript.
+  - New: grid and percentage sizes, borders and corners per side, shadow layers, rotated and scaled pictures, transitions with easing, `on_drag`, right click, resize, tooltips and scrolling both ways.
+  - `virtual_list` renders only the rows near the screen, to the end of a million of them; `library()` reads the whole catalog a page at a time.
+  - Commands that leave the layout or the app run only after a press on the mod.
+  - Two examples to start from: `examples/js-boombox` and `examples/js-turntable`.
+
+### Changed
+- **Mini player (`orbis-ui`)**: it is now a layout named Steel Amp, listed with the others and kept after a restart. Its button, its shortcut and `/mini` switch to it and back. The separate `mini_player` settings of themes and layouts are gone.
+- **Settings (`orbis-ui`)**: Steel, Boombox, Pocket and mod players open Settings in a panel under the player, Classic and Float Amp in the frame of the library window.
+- **Online catalogs (`orbis-mcp`)**: iTunes, MusicBrainz, AcoustID and Discogs are asked no faster than each allows, and one that refuses is left alone for 5 seconds, doubling up to 10 minutes.
+- **Memory (`orbis-ui`, `orbis-db`)**: album and artist profiles are read as they show, into a bounded cache, instead of all at launch.
+- **Mods (`orbis-shell`)**: a mod renders again only when something it read has changed, and is billed for its own CPU time, not for the time a busy Mac kept it waiting. A mod that never reads `playback()` is no longer rendered every second; use `cx.timer` for that.
+
+### Fixed
+- **Metadata (`orbis-db`, `orbis-mcp`, `orbis-ui`)**: a scan of many albums no longer drops lookups when they come faster than they are answered; a lookup cut short by a busy catalog is completed later instead of leaving a cover, credits or an artist photo missing for good; a background lookup only adds to a saved profile, so AI texts, the tags you edited and the release you picked stay; restoring a backup drops the profiles read before it; arrangers from MusicBrainz are no longer saved as composers.
+- **Backup (`orbis-control`)**: file names of any length are kept; making, downloading and restoring share one 64 GiB limit; a failed automatic backup is reported; Google sign-in waits past unrelated connections and times out, and a failed disconnect is reported.
+- **Updates (`orbis-mcp`, `orbis-ui`)**: the old and the new app are swapped in one step, and the new app tries its sockets again while the old one quits.
+- **Track tables (`orbis-ui`)**: rows stay exact to the end of 1,000,000 tracks, and so do Back, Forward and the `# A–Z` bar.
+- **Library (`orbis-db`)**: removing a track also removes its composer and work rows.
+- **Desktop (`orbis-ui`)**: a widget on a second display stays inside that display's own grid; an equalizer edit that changes nothing within the limits is no longer applied and saved.
+- **MCP (`orbis-mcp`)**: the server reports the app's version and answers invalid JSON with a parse error.
+
+### Tests
+- A release now also needs `cargo fmt`, `cargo clippy` and `cargo deny` to pass.
+
 ## [0.9.26] - 2026-12-22
 
 ### Added
@@ -10,10 +52,6 @@ Update the top version heading here (`## [X.Y.Z] - YYYY-MM-DD`) to update the ve
   - It opens as the main window with the playlist docked under it. The library and the equalizer start hidden: the lightning bolt, `EQ` and `PL` (or `Alt+L`, `Alt+G`, `Alt+E`) show and hide the windows.
   - The library docks beside the main window at the height of the windows there; the grip in its bottom right corner resizes it and snaps to their edges.
   - Known limits: window positions and sizes last until the app quits; the balance slider and `AUTO` are drawn but do nothing.
-- **Cobalt Amp (`orbis-ui`)**: a skin in silver and dark blue with a dotted blue display, with the same windows as Classic Amp and Float Amp.
-- **Head Amp (`orbis-ui`)**: a small player shaped like a green head, with a violet vortex on the screen in its forehead and speakers for ears that jump on the beat.
-  - The arrow on either ear (or the marks beside the seek bar) opens a drawer on each side: volume, preamp and ten equalizer bands on the left, the queue on the right.
-  - The sun opens Settings; the mark on the forehead goes to the next layout.
 
 ### Changed
 - **Home hero (`orbis-ui`)**: the hero runs edge to edge behind the page title and moves on by itself every 4 seconds; it rests while hovered, dragged, covered or scrolled away, while another app is in front, and under the macOS Reduce Motion setting. Light pages get their own light artwork.
