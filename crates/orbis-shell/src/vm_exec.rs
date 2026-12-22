@@ -35,9 +35,11 @@ where
         }
     })));
     let _guard = InterruptGuard { rt: rt.clone() };
-    let val = ctx.with(|c| f(&c, &timed_out))?;
-    drain_jobs(rt, deadline, &timed_out, budget_ms)?;
-    Ok(val)
+    ctx.with(|c| {
+        let val = f(&c, &timed_out)?;
+        drain_jobs(&c, &timed_out, budget_ms)?;
+        Ok(val)
+    })
 }
 
 pub(crate) fn instantiate_view<'js>(ctx: &Ctx<'js>, ns: &Object<'js>) -> rquickjs::Result<Object<'js>> {
@@ -68,25 +70,12 @@ pub(crate) fn call_view_init<'js>(ctx: &Ctx<'js>, view: &Object<'js>, bridge: &R
     init_fn.call::<_, ()>((This(view.clone()), props_val, cx_val))
 }
 
-fn drain_jobs(rt: &Runtime, deadline: Duration, timed_out: &AtomicBool, budget_ms: u64) -> Result<(), String> {
-    while rt.is_job_pending() {
-        if timed_out.load(Ordering::Relaxed) || thread_cpu() >= deadline {
-            timed_out.store(true, Ordering::Relaxed);
-            return Err(format!("mod exceeded {budget_ms}ms execution budget"));
-        }
-        match rt.execute_pending_job() {
-            Ok(true) => {}
-            Ok(false) => break,
-            Err(job_err) => {
-                let msg = job_err.0.with(|ctx| {
-                    let caught = CaughtError::from_error(&ctx, Error::Exception);
-                    format_caught(timed_out, budget_ms, caught)
-                });
-                return Err(msg);
-            }
-        }
-    }
-    Ok(())
+/// Out of budget, the interrupt handler throws what no script can catch, and that ends the drain between jobs too.
+fn drain_jobs(ctx: &Ctx<'_>, timed_out: &AtomicBool, budget_ms: u64) -> Result<(), String> {
+    ctx.drain_jobs().map_err(|job_err| {
+        let err = job_err.into_value(ctx).map_or_else(|e| e, |thrown| ctx.throw(thrown));
+        format_caught(timed_out, budget_ms, CaughtError::from_error(ctx, err))
+    })
 }
 
 pub(crate) fn collect_due_timers(st: &mut HostBridgeState, now: Instant) -> Vec<(u64, bool)> {

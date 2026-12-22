@@ -41,7 +41,7 @@ Update the top version heading here (`## [X.Y.Z] - YYYY-MM-DD`) to update the ve
 - **Library (`orbis-db`)**: removing a track also removes its composer and work rows.
 - **Desktop (`orbis-ui`)**: a widget on a second display stays inside that display's own grid; an equalizer edit that changes nothing within the limits is no longer applied and saved.
 - **MCP (`orbis-mcp`)**: the server reports the app's version and answers invalid JSON with a parse error.
-- **Security**: `serde_json` 1.0.157 closes RUSTSEC-2026-0649, RUSTSEC-2026-0650 and RUSTSEC-2026-0659.
+- **Security**: the JavaScript engine of mods (`rquickjs` 0.15) has the memory-safety fixes of RUSTSEC-2026-0709, through which a mod could leave its sandbox; `serde_json` 1.0.157 closes RUSTSEC-2026-0649, RUSTSEC-2026-0650 and RUSTSEC-2026-0659.
 
 ### Tests
 - A release now also needs `cargo fmt`, `cargo clippy` and `cargo deny` to pass.

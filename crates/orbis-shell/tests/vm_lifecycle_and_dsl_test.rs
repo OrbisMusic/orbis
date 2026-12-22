@@ -94,6 +94,29 @@ export default class CounterPanel extends View {
 }
 
 #[test]
+fn endless_microtasks_trip_and_a_thrown_one_is_named() {
+    let snap = OrbisHostSnapshot::default();
+    for (name, js, why) in [
+        ("chain", "const f = () => { Promise.resolve().then(f); }; f();", "execution budget"),
+        ("again", "const f = () => Promise.resolve().then(f).catch(f).finally(f); f();", "execution budget"),
+        ("async", "const f = async () => { try { for (;;) await null; } finally { f(); } }; f(); f().catch(f);", "execution budget"),
+        (
+            "native",
+            "const t = { then: Function.prototype.call.bind(Promise.prototype.then, Promise.resolve()) }; const f = async () => { for (;;) await t; }; f();",
+            "execution budget",
+        ),
+        ("throw", "queueMicrotask(() => { throw new Error('boom'); });", "boom"),
+    ] {
+        let js = format!("import {{ View, div }} from 'orbis-ui'; export default class M extends View {{ render() {{ {js} return div(); }} }}");
+        let (dir, mut vm) = mount_js(name, &js, &snap);
+        vm.render_if_dirty(&snap);
+        assert!(vm.error_message().is_some_and(|e| e.contains(why)), "{name}: {:?}", vm.error_message());
+        vm.shutdown();
+        let _ = fs::remove_dir_all(dir.parent().unwrap());
+    }
+}
+
+#[test]
 fn infinite_loop_and_oom_trip_cleanly_into_error_card() {
     let snap = OrbisHostSnapshot::default();
     let (spin_dir, mut spin_vm) =
