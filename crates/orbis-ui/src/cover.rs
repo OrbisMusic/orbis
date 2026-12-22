@@ -103,9 +103,10 @@ pub fn render_mix_art(mix: &orbis_types::Mix, seed: &str, radius: Pixels) -> Any
     }
 }
 
-/// Full-bleed hero backdrop for a mix: its own cover when it has one, else its bundled backdrop.
-pub fn render_mix_backdrop(mix: &orbis_types::Mix, seed: &str, radius: Pixels) -> AnyElement {
-    match crate::genre_art::MIX_ART.get(usize::from(mix.art)).filter(|_| mix.cover_path.is_none()) {
+/// Full-bleed hero backdrop for a mix: its own cover when it has one, else its bundled backdrop from `art`
+/// (`MIX_ART` or `MIX_ART_LIGHT`).
+pub fn render_mix_backdrop(mix: &orbis_types::Mix, art: &[&'static str], seed: &str, radius: Pixels) -> AnyElement {
+    match art.get(usize::from(mix.art)).filter(|_| mix.cover_path.is_none()) {
         Some(asset) => rounded_cover(CoverSrc::Asset(asset), Corners::all(radius), false).absolute().inset_0().into_any_element(),
         None => render_hero_backdrop(mix.cover_path.as_deref(), seed, radius),
     }

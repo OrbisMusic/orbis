@@ -86,7 +86,7 @@ pub fn render_mix_page(app: &OrbisApp, key: &str, p: Palette, cx: &mut Context<'
         .rounded(p.r(16.0))
         .overflow_hidden()
         .bg(rgb(0x242032))
-        .child(render_mix_backdrop(mix, &format!("mix-{}", mix_title(mix)), p.r(16.0)))
+        .child(render_mix_backdrop(mix, &crate::genre_art::MIX_ART, &format!("mix-{}", mix_title(mix)), p.r(16.0)))
         // overflow_hidden clips to a square, so the scrim needs its own radius.
         .child(div().absolute().inset_0().rounded(p.r(16.0)).bg(linear_gradient(
             90.0,

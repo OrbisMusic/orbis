@@ -165,11 +165,6 @@ impl Palette {
         }
     }
 
-    /// The palette for controls over an always-dark photo: a light page borrows its theme's dark colours there.
-    pub fn over_photo(self, theme: DeckThemeId) -> Self {
-        if is_light(self.canvas) { Self { m: self.m, ..Self::from_theme(theme, ColorMode::Dark) } } else { self }
-    }
-
     pub fn with_metrics(mut self, metrics: &ThemeMetrics) -> Self {
         self.m = metrics.scale();
         self

@@ -232,8 +232,6 @@ pub struct OrbisApp {
     pub(crate) hero_hovered: bool,
     /// When the current hero slide settled in; auto-play counts from here.
     pub(crate) hero_shown_at: Instant,
-    /// `titlebar_on_photo` as of the last frame; a change redraws the titlebar.
-    pub(crate) bar_on_photo: bool,
     pub shelf_settle: Option<crate::carousel_drag::CarouselSettle>,
     pub carousel_seq: u64,
     pub mfy_menu: Option<String>,

@@ -83,6 +83,20 @@ pub const MIX_ART: [&str; 10] = [
     "mixes/mix-9.jpg",
 ];
 
+/// The same art on white, for the Home hero of a light page; `Mix::art` picks here too.
+pub const MIX_ART_LIGHT: [&str; 10] = [
+    "mixes/light/mix-0.jpg",
+    "mixes/light/mix-1.jpg",
+    "mixes/light/mix-2.jpg",
+    "mixes/light/mix-3.jpg",
+    "mixes/light/mix-4.jpg",
+    "mixes/light/mix-5.jpg",
+    "mixes/light/mix-6.jpg",
+    "mixes/light/mix-7.jpg",
+    "mixes/light/mix-8.jpg",
+    "mixes/light/mix-9.jpg",
+];
+
 pub fn mix_art_bytes(path: &str) -> Option<&'static [u8]> {
     match path {
         "mixes/mix-0.jpg" => Some(include_bytes!("../assets/mixes/mix-0.jpg")),
@@ -95,6 +109,16 @@ pub fn mix_art_bytes(path: &str) -> Option<&'static [u8]> {
         "mixes/mix-7.jpg" => Some(include_bytes!("../assets/mixes/mix-7.jpg")),
         "mixes/mix-8.jpg" => Some(include_bytes!("../assets/mixes/mix-8.jpg")),
         "mixes/mix-9.jpg" => Some(include_bytes!("../assets/mixes/mix-9.jpg")),
+        "mixes/light/mix-0.jpg" => Some(include_bytes!("../assets/mixes/light/mix-0.jpg")),
+        "mixes/light/mix-1.jpg" => Some(include_bytes!("../assets/mixes/light/mix-1.jpg")),
+        "mixes/light/mix-2.jpg" => Some(include_bytes!("../assets/mixes/light/mix-2.jpg")),
+        "mixes/light/mix-3.jpg" => Some(include_bytes!("../assets/mixes/light/mix-3.jpg")),
+        "mixes/light/mix-4.jpg" => Some(include_bytes!("../assets/mixes/light/mix-4.jpg")),
+        "mixes/light/mix-5.jpg" => Some(include_bytes!("../assets/mixes/light/mix-5.jpg")),
+        "mixes/light/mix-6.jpg" => Some(include_bytes!("../assets/mixes/light/mix-6.jpg")),
+        "mixes/light/mix-7.jpg" => Some(include_bytes!("../assets/mixes/light/mix-7.jpg")),
+        "mixes/light/mix-8.jpg" => Some(include_bytes!("../assets/mixes/light/mix-8.jpg")),
+        "mixes/light/mix-9.jpg" => Some(include_bytes!("../assets/mixes/light/mix-9.jpg")),
         _ => None,
     }
 }
@@ -118,7 +142,7 @@ mod tests {
 
     #[test]
     fn every_mix_art_is_an_embedded_jpeg() {
-        for path in MIX_ART {
+        for path in MIX_ART.into_iter().chain(MIX_ART_LIGHT) {
             let bytes = mix_art_bytes(path).expect("missing embedded mix art");
             assert!(bytes.starts_with(&[0xFF, 0xD8, 0xFF]) && bytes.len() > 4_096, "bad JPEG {path}");
         }

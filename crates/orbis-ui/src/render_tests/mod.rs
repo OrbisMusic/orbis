@@ -65,6 +65,10 @@ fn hero_flips_by_itself_every_4s_unless_hovered_or_covered(cx: &mut TestAppConte
             app.karaoke_open = true;
             app.auto_advance_hero(due + secs(8), true, cx);
             assert_eq!(app.session.feature_index, 0);
+            // Karaoke hides the hero without a hover-out event: the hold must not outlive it.
+            app.hero_hovered = true;
+            app.animate(std::time::Instant::now());
+            assert!(!app.hero_hovered);
         })
         .expect("window open");
 }
@@ -80,21 +84,6 @@ fn home_hero_draws_edge_to_edge_behind_the_page_title(cx: &mut TestAppContext) {
         })
         .expect("window open");
     settle(cx, &core);
-    // On a light page the titlebar takes light icons over the photo, and drops them once the page scrolls past it.
-    let mut scroll_to = |y: f32| {
-        window
-            .update(cx, |app, _, cx| {
-                app.session.color_mode = orbis_types::ColorMode::Light;
-                app.nav_history.current_scroll().set_offset(gpui::point(gpui::px(0.0), gpui::px(y)));
-                app.invalidate(crate::region_views::Dirty::Local(ViewKey::Slot(NativeSlot::Stage)), cx);
-            })
-            .expect("window open");
-        settle(cx, &core);
-        window.read_with(cx, |app, _| (app.titlebar_on_photo(), app.bar_on_photo)).expect("window open")
-    };
-    let past = scroll_to(-500.0);
-    let top = scroll_to(0.0);
-    assert_eq!((past, top), ((false, false), (true, true)));
     let layout = window.read_with(cx, |app, _| app.layout).expect("window open");
     let mut vcx = gpui::VisualTestContext::from_window(window.into(), cx);
     let hero = vcx.debug_bounds("home-hero").expect("the hero drew");

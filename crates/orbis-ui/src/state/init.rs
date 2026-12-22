@@ -70,10 +70,10 @@ impl OrbisApp {
             })
             .detach();
             cx.spawn(async move |this, cx| {
-                // Rests while another app is in front, so an idle player in the background stays idle.
+                // Rests while another app is in front, so an idle player in the background stays idle, and under Reduce Motion.
                 while let Ok(wait) = this.update(cx, |app, cx| {
-                    let in_front = cx.active_window().is_some();
-                    app.auto_advance_hero(Instant::now(), in_front, cx)
+                    let may_move = cx.active_window().is_some() && !crate::theme_metrics::reduce_motion();
+                    app.auto_advance_hero(Instant::now(), may_move, cx)
                 }) {
                     cx.background_executor().timer(wait).await;
                 }
@@ -208,7 +208,6 @@ impl OrbisApp {
             hero_settle: None,
             hero_hovered: false,
             hero_shown_at: Instant::now(),
-            bar_on_photo: false,
             shelf_settle: None,
             carousel_seq: 0,
             mfy_menu: None,

@@ -45,14 +45,19 @@ pub(crate) fn mix_title_text(first: &str, last: &str, ui_font: SharedString, ink
 
 /// Height of the page title block (`render_topbar`) the hero runs up behind.
 const TITLE_H: f32 = 100.0;
-/// Bottom strip where the backdrop dissolves into a dark page; into a light one it only turns to grey fog, so there it ends crisp.
+/// Bottom strip where the backdrop dissolves into the page.
 const FADE_H: f32 = 56.0;
 /// The titlebar floats over the hero; a press there moves the window, not the carousel.
 const TITLEBAR_H: f32 = 42.0;
 
-fn hero_height(app: &OrbisApp, with_title: bool, light_page: bool) -> f32 {
+/// Text on the Home hero: its backdrop is light on a light page, dark on a dark one.
+fn hero_ink(p: Palette, alpha: f32) -> Rgba {
+    if is_light(p.canvas) { Rgba { a: alpha, ..p.ink } } else { backdrop_ink(p, alpha) }
+}
+
+fn hero_height(app: &OrbisApp, with_title: bool) -> f32 {
     let body = if app.layout.content_w < 680.0 { 256.0 } else { 292.0 };
-    body + if with_title { TITLE_H } else { 0.0 } + if light_page { 0.0 } else { FADE_H }
+    body + if with_title { TITLE_H } else { 0.0 } + FADE_H
 }
 
 impl OrbisApp {
@@ -67,27 +72,12 @@ impl OrbisApp {
     /// Whether any of Home's hero shows: not covered by an overlay, and not scrolled away.
     pub(crate) fn hero_in_view(&self) -> bool {
         let covered = self.karaoke_open || self.visualizer.open || self.modal.is_some() || self.mini_player.active || self.wizard.active;
-        let p = self.render_palette();
-        let h = p.px(hero_height(self, true, is_light(p.canvas)));
+        let h = self.render_palette().px(hero_height(self, true));
         self.nav == ActiveNav::Home
             && !covered
             && self.session.slots.show_hero
             && !self.pages.shelf.is_empty()
-            && self.nav_history.current_scroll().offset().y + h > p.px(0.0)
-    }
-
-    /// The titlebar floats over the hero photo of a light page (until the page scrolls past it), so it needs light icons.
-    pub(crate) fn titlebar_on_photo(&self) -> bool {
-        if self.nav != ActiveNav::Home || self.karaoke_open || self.visualizer.open {
-            return false;
-        }
-        let p = self.render_palette();
-        if !is_light(p.canvas) || !self.hero_behind_title() {
-            return false;
-        }
-        let scroll = self.nav_history.current_scroll();
-        let top = scroll.bounds().top();
-        top < p.px(TITLEBAR_H) && top + scroll.offset().y + p.px(hero_height(self, true, true)) >= p.px(TITLEBAR_H)
+            && self.nav_history.current_scroll().offset().y + h > gpui::Pixels::ZERO
     }
 }
 
@@ -101,16 +91,13 @@ pub fn render_hero(app: &OrbisApp, with_title: bool, p: Palette, cx: &mut Contex
     if picks.get(idx).is_none() {
         return div().into_any_element();
     }
-    let light_page = is_light(p.canvas);
-    let p = p.over_photo(app.session.theme);
     let dots = render_hero_dots(mix_count, idx, p, cx);
     let cw = app.layout.content_w;
     let hero_w = app.layout.bleed_w();
     let pad_x = app.layout.main_pad_x;
     let top_h = if with_title { TITLE_H } else { 0.0 };
     let compact = cw < 680.0;
-    let hero_h = hero_height(app, with_title, light_page);
-    let fade_h = if light_page { 0.0 } else { FADE_H };
+    let hero_h = hero_height(app, with_title);
     let title_sz = if cw >= 820.0 {
         54.0
     } else if cw >= 620.0 {
@@ -128,8 +115,11 @@ pub fn render_hero(app: &OrbisApp, with_title: bool, p: Palette, cx: &mut Contex
     for (s_idx, &mix_idx) in picks.iter().enumerate() {
         // Auto-play wraps forward: the last slide leaves to the left while the first comes in, so it sits just before it.
         let wraps = s_idx == last && idx == 0 && settle.is_some_and(|s| s.from_idx == last && s.from_px > 0.0);
-        let card = render_hero_slide(app, s_idx, mix_idx, compact, hero_h, top_h, fade_h, pad_x, title_sz, p, cx);
-        track = track.child(div().relative().when(wraps, |el| el.left(p.px(-(mix_count as f32) * hero_w))).w(p.px(hero_w)).flex_shrink_0().child(card));
+        // Each settle frame redraws the page, so only slides that can show are built, plus the next one to load its art early.
+        let from = settle.map_or(idx, |s| s.from_idx);
+        let shows = (from.min(idx)..=from.max(idx)).contains(&s_idx) || s_idx == (idx + 1) % mix_count || ((held || settle.is_some()) && s_idx + 1 == idx);
+        let card = shows.then(|| render_hero_slide(app, s_idx, mix_idx, compact, hero_h, top_h, pad_x, title_sz, p, cx));
+        track = track.child(div().relative().when(wraps, |el| el.left(p.px(-(mix_count as f32) * hero_w))).w(p.px(hero_w)).flex_shrink_0().children(card));
     }
     let track = if held {
         track.left(p.px(drag_dx)).into_any_element()
@@ -185,11 +175,11 @@ pub fn render_hero(app: &OrbisApp, with_title: bool, p: Palette, cx: &mut Contex
             div()
                 .absolute()
                 .right(p.px(pad_x))
-                .bottom(p.px(fade_h + 14.0))
+                .bottom(p.px(FADE_H + 14.0))
                 .flex()
                 .items_center()
                 .gap(p.px(10.0))
-                .child(div().text_size(p.text(11.0)).text_color(backdrop_ink(p, 0.9)).child(format!("{:02} / {:02}", idx + 1, mix_count)))
+                .child(div().text_size(p.text(11.0)).text_color(hero_ink(p, 0.9)).child(format!("{:02} / {:02}", idx + 1, mix_count)))
                 .child(div().flex().items_center().children(dots)),
         )
         .into_any_element()

@@ -185,3 +185,22 @@ pub fn sync_native_appearance(mode: ColorMode) {
 
 #[cfg(not(target_os = "macos"))]
 pub fn sync_native_appearance(_mode: ColorMode) {}
+
+/// macOS "Reduce Motion": nothing should move by itself.
+#[cfg(target_os = "macos")]
+#[allow(deprecated, unexpected_cfgs)]
+pub fn reduce_motion() -> bool {
+    use cocoa::base::{BOOL, NO, id};
+    use objc::{class, msg_send, sel, sel_impl};
+    // SAFETY: reads a BOOL property of the shared NSWorkspace, which lives as long as the app.
+    unsafe {
+        let workspace: id = msg_send![class!(NSWorkspace), sharedWorkspace];
+        let on: BOOL = msg_send![workspace, accessibilityDisplayShouldReduceMotion];
+        on != NO
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn reduce_motion() -> bool {
+    false
+}

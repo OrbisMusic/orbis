@@ -118,10 +118,10 @@ impl OrbisApp {
     }
 
     /// Flips the hero forward once its slide has rested for `HERO_DWELL`; returns how long until the next look. The
-    /// rest starts over while the hero is hovered, dragged, covered or out of view, or another app is in front.
-    pub(crate) fn auto_advance_hero(&mut self, now: Instant, in_front: bool, cx: &mut Context<'_, Self>) -> Duration {
+    /// rest starts over while the hero is hovered, dragged, covered or out of view, or it may not move by itself.
+    pub(crate) fn auto_advance_hero(&mut self, now: Instant, may_move: bool, cx: &mut Context<'_, Self>) -> Duration {
         let n = self.hero_mix_indices().len();
-        if n < 2 || !in_front || self.hero_hovered || self.carousel_drag.is_some() || !self.hero_in_view() {
+        if n < 2 || !may_move || self.hero_hovered || self.carousel_drag.is_some() || !self.hero_in_view() {
             self.hero_shown_at = now;
             return HERO_DWELL;
         }
