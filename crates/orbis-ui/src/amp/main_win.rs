@@ -10,7 +10,7 @@ pub const BARS: usize = 19;
 pub const LEVELS: u8 = 16;
 /// The song title's window in the display, and how many characters fit it.
 pub const MARQUEE: Rect = [111, 24, 154, 12];
-const MARQUEE_CHARS: usize = 30;
+pub const MARQUEE_CHARS: usize = 30;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Hit {
@@ -53,7 +53,7 @@ const CLUTTER: [(Hit, Rect, &str); 5] = [
     (Hit::Double, [10, 48, 8, 8], "D"),
     (Hit::Visualizer, [10, 56, 8, 8], "V"),
 ];
-const TRANSPORT: [(Hit, Rect); 6] = [
+pub const TRANSPORT: [(Hit, Rect); 6] = [
     (Hit::Prev, [16, 88, 23, 18]),
     (Hit::Play, [39, 88, 23, 18]),
     (Hit::Pause, [62, 88, 23, 18]),
@@ -61,7 +61,7 @@ const TRANSPORT: [(Hit, Rect); 6] = [
     (Hit::Next, [108, 88, 23, 18]),
     (Hit::Eject, [136, 89, 23, 16]),
 ];
-const SHADE_TRANSPORT: [(Hit, Rect); 6] = [
+pub const SHADE_TRANSPORT: [(Hit, Rect); 6] = [
     (Hit::Prev, [167, 2, 9, 10]),
     (Hit::Play, [176, 2, 9, 10]),
     (Hit::Pause, [186, 2, 9, 10]),
@@ -70,14 +70,14 @@ const SHADE_TRANSPORT: [(Hit, Rect); 6] = [
     (Hit::Eject, [215, 2, 9, 10]),
 ];
 const TIME: Rect = [36, 26, 63, 13];
-const VIS: Rect = [24, 43, 76, 16];
+pub const VIS: Rect = [24, 43, 76, 16];
 const VOLUME: Rect = [107, 57, 68, 13];
 const BALANCE: Rect = [177, 57, 38, 13];
-const SEEK: Rect = [16, 72, 248, 10];
-const SHADE_SEEK: Rect = [226, 4, 17, 7];
-const SEEK_THUMB: i32 = 29;
-const EQ: Rect = [219, 58, 23, 12];
-const PL: Rect = [242, 58, 23, 12];
+pub const SEEK: Rect = [16, 72, 248, 10];
+pub const SHADE_SEEK: Rect = [226, 4, 17, 7];
+pub const SEEK_THUMB: i32 = 29;
+pub const EQ: Rect = [219, 58, 23, 12];
+pub const PL: Rect = [242, 58, 23, 12];
 const SHUFFLE: Rect = [165, 90, 47, 14];
 const REPEAT: Rect = [212, 90, 28, 14];
 const BOLT: Rect = [251, 90, 15, 15];
@@ -190,14 +190,15 @@ pub fn volume_at(x: i32) -> u8 {
 }
 
 /// `text` scrolled left by `shift` characters, looping after a separator; short text stands still.
-pub fn marquee(text: &str, shift: usize) -> String {
+/// `room`: letters that fit on the display.
+pub fn marquee(text: &str, shift: usize, room: usize) -> String {
     let n = text.chars().count();
-    if n <= MARQUEE_CHARS {
+    if n <= room {
         return text.to_string();
     }
     let gap = "  ***  ";
     let total = n + gap.chars().count();
-    text.chars().chain(gap.chars()).cycle().skip(shift % total).take(MARQUEE_CHARS + 12).collect()
+    text.chars().chain(gap.chars()).cycle().skip(shift % total).take(room + 12).collect()
 }
 
 /// Folds the 64 meter bins (0..=255) into the display's bars.
@@ -207,6 +208,13 @@ pub fn bars(spectrum: &[u8]) -> [u8; BARS] {
         let top = spectrum.get(a..b.max(a + 1)).and_then(|s| s.iter().max()).copied().unwrap_or(0);
         (u16::from(top) * u16::from(LEVELS) / 255) as u8
     })
+}
+
+/// The two pairs of digits on the clock.
+/// shortcut: there are only four, so an hour shows as h:mm like the original; a fifth digit if long mixes matter.
+pub fn digits(secs: f64) -> (u32, u32) {
+    let s = secs.max(0.0) as u32;
+    if s >= 6000 { (s / 3600, s / 60 % 60) } else { (s / 60, s % 60) }
 }
 
 fn transport_icon(a: &mut Art, h: Hit, x: i32, y: i32, c: u32) {
@@ -275,9 +283,7 @@ pub fn draw(v: &View) -> Art {
         Transport::Stopped => a.fill(26, 29, 7, 7, GREEN),
     }
     if v.transport != Transport::Stopped {
-        let s = v.secs.max(0.0) as u32;
-        // shortcut: the LCD has four digits, so an hour shows as h:mm like the original; a fifth digit if long mixes matter.
-        let (hi, lo) = if s >= 6000 { (s / 3600, s / 60 % 60) } else { (s / 60, s % 60) };
+        let (hi, lo) = digits(v.secs);
         if v.countdown {
             a.fill(39, 32, 5, 1, GREEN);
         }

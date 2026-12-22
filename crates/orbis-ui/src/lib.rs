@@ -289,9 +289,11 @@ impl Render for OrbisApp {
         }
         self.layout = LayoutMetrics::compute_zoomed(vw, vh, zoom, frame.has_sidebar, self.sidebar_width, self.compact_sidebar_open);
         let blur_on = self.mini_player.active || (self.layout.sidebar_shown() && slots.sidebar_blur);
-        if self.applied_blur != blur_on {
-            self.applied_blur = blur_on;
-            window.set_background_appearance(if blur_on { WindowBackgroundAppearance::Blurred } else { WindowBackgroundAppearance::Opaque });
+        let plain = if blur_on { WindowBackgroundAppearance::Blurred } else { WindowBackgroundAppearance::Opaque };
+        let backdrop = self.amp.backdrop().unwrap_or(plain);
+        if self.applied_backdrop != backdrop {
+            self.applied_backdrop = backdrop;
+            window.set_background_appearance(backdrop);
         }
         let regions = self.animate(Instant::now());
         if !regions.is_empty() {

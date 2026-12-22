@@ -184,16 +184,6 @@ unsafe fn apply_mini_frame(win: id, target_w: f32, target_h: f32) {
     }
 }
 
-/// Resizes an active mini window in place (e.g. falling back from a mod to the native capsule).
-pub fn resize_mini_window(target_w: f32, target_h: f32) {
-    // SAFETY: runs on the main queue; `active_window` yields a live NSWindow for the AppKit calls.
-    defer_on_main_queue(move || unsafe {
-        if let Some(win) = active_window() {
-            apply_mini_frame(win, target_w, target_h);
-        }
-    });
-}
-
 /// Resizes the main window keeping its top-left corner; `target_h <= 0` keeps the height.
 pub fn resize_main_window(target_w: f32, target_h: f32) {
     // SAFETY: runs on the main queue; `active_window` yields a live NSWindow for the AppKit calls.
@@ -239,8 +229,7 @@ pub fn exit_mini_window(saved: Option<SavedWindowState>) {
         set_zoom_enabled(win, true);
         win.setMinSize_(NSSize::new(FULL_MIN_W, FULL_MIN_H));
         win.setMaxSize_(NSSize::new(FULL_MAX_DIM, FULL_MAX_DIM));
-        if let Some(prev) = saved {
-            win.setFrame_display_animate_(to_ns_rect(prev.frame), YES, YES);
-        }
+        let next = saved.map_or_else(|| anchor_top_left_frame(from_ns_rect(NSWindow::frame(win)), 1360.0, 860.0, visible_screen_frame(win)), |s| s.frame);
+        win.setFrame_display_animate_(to_ns_rect(next), YES, YES);
     });
 }

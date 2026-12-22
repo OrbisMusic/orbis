@@ -1339,8 +1339,6 @@
   "settings.hp_planar": "Từ phẳng (Planar)",
   "settings.hp_closed": "Đóng (Closed)",
   "settings.hp_wireless": "Không dây",
-  "mini.mod_failed": "Mod Mini Player bị lỗi",
-  "mini.use_native": "Dùng giao diện gốc",
   "menu.layout_default": "Mặc định",
   "menu.layout_next": "Bố cục tiếp theo",
   "toast.workspace_reset_failed": "Đặt lại workspace thất bại: {error}",

@@ -8,7 +8,10 @@ const KNOB_LABEL_TTL: Duration = Duration::from_millis(1200);
 
 #[derive(Debug, Clone, Default)]
 pub struct MiniPlayerState {
+    /// The layout in use is the mini player and the window has its size (`OrbisApp::mini_sync`).
     pub active: bool,
+    /// The theme to go back to.
+    pub back: Option<String>,
     pub sticky: bool,
     pub saved_window: Option<SavedWindowState>,
     pub hud_text: Option<String>,

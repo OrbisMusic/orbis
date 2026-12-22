@@ -1,10 +1,10 @@
 use crate::config_home::{OrbisHome, valid_slug};
 use crate::error::{Context, Error, Result};
-use crate::layout_v2::{BlockContent, LayoutTree, studio_reference_layout_v2};
+use crate::layout_v2::{LayoutTree, studio_reference_layout_v2};
 use crate::layout_v2_ops::MAX_LAYOUT_BYTES;
 use crate::mod_manifest::{ModManifest, ModPlace, OverlayKind};
 use crate::settings_file::UserSettings;
-use crate::theme_pack::{MiniPlayerOverride, ThemeLayoutRef, ThemePack};
+use crate::theme_pack::{ThemeLayoutRef, ThemePack};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::io::ErrorKind;
@@ -98,22 +98,6 @@ pub(crate) fn resolve_enabled_mods(theme: &ThemePack, settings: &UserSettings) -
         }
     }
     out
-}
-
-pub(crate) fn resolve_mini_player(theme: &ThemePack, layout: &LayoutTree, user_disabled: &BTreeSet<&str>) -> Option<MiniPlayerOverride> {
-    let candidate = theme
-        .mini_player
-        .clone()
-        .or_else(|| {
-            layout.mini_player_mod.as_ref().map(|m| MiniPlayerOverride { mod_name: m.clone(), props: serde_json::json!({}), size: layout.mini_player_size })
-        })
-        .or_else(|| match theme.mods.slot_overrides.get("mini_player") {
-            Some(BlockContent::Mod { mod_name, props }) => {
-                Some(MiniPlayerOverride { mod_name: mod_name.clone(), props: props.clone(), size: layout.mini_player_size })
-            }
-            _ => None,
-        });
-    candidate.filter(|mp| !user_disabled.contains(mp.mod_name.as_str()))
 }
 
 pub(crate) fn resolve_auto_docked(

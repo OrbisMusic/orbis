@@ -76,9 +76,10 @@ impl OrbisApp {
         let Some(id) = id.or_else(|| next_theme_after(&ids, &active)) else {
             return;
         };
+        let mini = self.mini_player.active;
         self.execute_ui_command("theme.switch", json!({ "id": id }), cx);
-        // A shrunken skin (e.g. a closed library) must not leave the full layout cramped.
-        if !self.amp.is_on() && self.shell.viewport.0 < crate::responsive::FULL_WIN_MIN_W * self.shell.zoom {
+        // A shrunken skin (e.g. a closed library) must not leave the full layout cramped; the mini player puts its window back itself.
+        if !mini && !self.mini_player.active && !self.amp.is_on() && self.shell.viewport.0 < crate::responsive::FULL_WIN_MIN_W * self.shell.zoom {
             crate::mini_player::resize_main_window(1360.0, 860.0);
         }
         self.invalidate(crate::region_views::Dirty::All, cx);

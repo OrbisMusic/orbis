@@ -27,9 +27,9 @@ impl OrbisApp {
     pub(crate) fn shell_palette(&self) -> Palette {
         if self.shell.home.is_some() {
             let resolved = Palette::from_resolved(&self.shell.workspace.theme);
-            // The default look is coloured by the user's palette pick (avatar ▸ Theme / Settings); skins with
+            // The default look and the mini player are coloured by the user's palette pick (avatar ▸ Theme / Settings); skins with
             // their own look (e.g. classic-amp) keep their pack colours. Sizes/fonts always come from the pack.
-            if self.shell.workspace.theme.id == "studio-reference" {
+            if matches!(self.shell.workspace.theme.id.as_str(), "studio-reference" | "mini-player") {
                 return Palette { m: resolved.m, ..Palette::from_theme(self.session.theme, self.session.color_mode) };
             }
             return resolved;
@@ -43,6 +43,7 @@ impl OrbisApp {
     pub(crate) fn prepare_shell_frame(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> ShellFrame {
         // The first frame is drawn before `open_window` returns the handle, and the skin needs it then.
         self.desktop_widgets.main_window.get_or_insert(window.window_handle());
+        self.mini_sync();
         self.amp_sync(cx);
         let tree = &self.shell.workspace.layout;
         let frame = ShellFrame {

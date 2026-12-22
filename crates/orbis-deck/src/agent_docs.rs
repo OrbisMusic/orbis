@@ -74,7 +74,7 @@ const AGENTS_PRELUDE: &str = r#"# Orbis Music — Customizer & Agent Manual (`AG
   - `installed.json`: BLAKE3 manifest of shipped assets. User edits to shipped files are auto-rescued to `<name>-edited` before updates restore defaults.
   - `layouts/<name>.json` & `layouts/.state/<name>.json`: Recursive Layout v2 trees + persisted click/divider/floating-snap state.
   - `mods/<name>/`: `mod.json`, `main.js`, helper `.js`, assets, and optional bundled `fonts/*.ttf|.otf`.
-  - `themes/<name>.json`: Theme packs (`palette`, `typography`, `chrome`, `layout`, `mini_player`, `mods`).
+  - `themes/<name>.json`: Theme packs (`palette`, `typography`, `chrome`, `layout`, `mods`).
   - `fonts/`: Global user `.ttf`/`.otf` fonts.
   - `run/ui.sock`: `0600` Unix socket for live window commands and `orbis shot`.
   - `<name>.error`: Validation/runtime error banner written on invalid edit (cleared once fixed; last-good state stays active).
@@ -82,8 +82,8 @@ const AGENTS_PRELUDE: &str = r#"# Orbis Music — Customizer & Agent Manual (`AG
 ## Mods, Themes & Layouts
 
 - **Mod (`mods/<name>/mod.json` + `main.js`):** Persistent QuickJS ES module (`View` subclass) importing `"orbis"` and `"orbis-ui"`. Supports `place` (`left|right|top|bottom|floating|overlay|none`), `size`, `focusable`, `overlay` (`dialog|popover|toast`), `palette` (Cmd+K entries), multi-role `props().role`, and bundled `fonts/`.
-- **Layout (`layouts/<name>.json`):** Recursive `row`, `column`, `stack`, `block`, and `floating` nodes. Each `block` hosts `{ "native": "<slot>" }` or `{ "mod": "<name>", "props": {...} }`. Root supports `titlebar` (`"system"|"none"`), `traffic_lights`, `window_blur`, `toast_mod`, `context_menu_mod`, `mini_player_mod`, and `mini_player_size`.
-- **Theme (`themes/<name>.json`):** Bundles `mode` (`"dark"|"light"|"adaptive"`), `takeover` (bool), `palette` (single or `{ light, dark }` 33-token map), `typography`, `chrome`, `layout` (slug or inline tree), `mini_player`, and `mods` (`enable`, `disable`, `slot_overrides`, `config`).
+- **Layout (`layouts/<name>.json`):** Recursive `row`, `column`, `stack`, `block`, and `floating` nodes. Each `block` hosts `{ "native": "<slot>" }` or `{ "mod": "<name>", "props": {...} }`. Root supports `titlebar` (`"system"|"none"`), `traffic_lights`, `window_blur`, `toast_mod`, and `context_menu_mod`. A layout whose root is the native `mini_player` block opens as the small window.
+- **Theme (`themes/<name>.json`):** Bundles `mode` (`"dark"|"light"|"adaptive"`), `takeover` (bool), `palette` (single or `{ light, dark }` 33-token map), `typography`, `chrome`, `layout` (slug or inline tree), and `mods` (`enable`, `disable`, `slot_overrides`, `config`).
 - **Resolution rules:** `settings.mods` wins over `theme.mods`. `takeover: true` suppresses unrelated auto-docked `place` mods and fallback toasts. Core overlays (`Cmd+K`, etc.) remain above the tree, and `app.settings` opens in a native modal if the active layout omits `stage` and `settings`.
 
 ## Security, Capabilities (`mod.json`) & Mandatory Disclosure

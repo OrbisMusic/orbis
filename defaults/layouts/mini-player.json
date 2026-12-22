@@ -1,0 +1,6 @@
+{
+  "id": "mini-player",
+  "name": "Mini Player",
+  "titlebar": "none",
+  "root": { "kind": "block", "id": "mini", "content": { "native": "mini_player" } }
+}

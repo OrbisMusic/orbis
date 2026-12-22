@@ -1,14 +1,12 @@
 mod actions;
 mod faceplate;
 mod lcd;
-mod mod_override;
 mod state;
 #[cfg(test)]
 mod tests;
 mod widgets;
 mod window_ctl;
 
-pub use mod_override::{MiniView, resolve_mini_view};
 pub use state::{MINI_HEIGHT, MINI_WIDTH, MiniPlayerState};
 pub use window_ctl::{WindowFrame, resize_main_window, set_traffic_lights_visible};
 
@@ -28,9 +26,6 @@ use std::time::Instant;
 use widgets::{render_mini_titlebar, render_volume_knob};
 
 pub fn render_mini_player(app: &OrbisApp, p: Palette, now: Instant, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
-    if let Some(custom) = mod_override::render_mini_override(app, p, cx) {
-        return custom;
-    }
     let cur = app.current_track().cloned();
     let hud_label = if app.wave_dragging {
         cur.as_ref().map(|tr| format!("{} / {}", format_clock(app.session.elapsed), format_clock(tr.duration)))
@@ -113,7 +108,7 @@ fn render_empty_mini(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>)
                 this.start_query_queue(library, None, false, "Your Shelf");
                 this.invalidate(Dirty::Queue, cx);
             } else {
-                this.exit_mini_player();
+                this.toggle_mini_player(cx);
                 this.invalidate(Dirty::All, cx);
             }
         }))

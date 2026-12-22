@@ -37,10 +37,10 @@ pub enum Item {
 }
 
 impl Menu {
-    const ALL: [Self; 5] = [Self::Add, Self::Rem, Self::Sel, Self::Misc, Self::List];
+    pub const ALL: [Self; 5] = [Self::Add, Self::Rem, Self::Sel, Self::Misc, Self::List];
 
     /// Two caption lines on the button, and its entries from top to bottom.
-    fn spec(self) -> (&'static [&'static str], &'static [(Item, [&'static str; 2])]) {
+    pub fn spec(self) -> (&'static [&'static str], &'static [(Item, [&'static str; 2])]) {
         match self {
             Self::Add => (&["ADD"], &[(Item::AddLibrary, ["ADD", "LIB"]), (Item::AddFolder, ["ADD", "DIR"])]),
             Self::Rem => (&["REM"], &[(Item::RemoveAll, ["REM", "ALL"]), (Item::RemoveDuplicates, ["REM", "DUP"]), (Item::RemoveSelected, ["REM", "SEL"])]),
@@ -48,22 +48,6 @@ impl Menu {
             Self::Misc => (&["MISC"], &[(Item::Undo, ["UNDO", ""]), (Item::FileInfo, ["FILE", "INF"])]),
             Self::List => (&["LIST", "OPTS"], &[(Item::OpenLists, ["LOAD", "LIST"]), (Item::SaveList, ["SAVE", "LIST"])]),
         }
-    }
-
-    fn button(self, w: i32, h: i32) -> Rect {
-        let x = match self {
-            Self::Add => 14,
-            Self::Rem => 43,
-            Self::Sel => 72,
-            Self::Misc => 101,
-            Self::List => w - 44,
-        };
-        [x - 1, h - 30, 25, 18]
-    }
-
-    fn entry(self, i: usize, w: i32, h: i32) -> Rect {
-        let [x, y, bw, bh] = self.button(w, h);
-        [x, y - (self.spec().1.len() - 1 - i) as i32 * bh, bw, bh]
     }
 }
 
@@ -84,10 +68,12 @@ pub enum Hit {
     Stop,
     Next,
     Eject,
+    /// The Float skin's arrows: one row up or down.
+    Step(bool),
     Grip,
 }
 
-const MINI: [Hit; 6] = [Hit::Prev, Hit::Play, Hit::Pause, Hit::Stop, Hit::Next, Hit::Eject];
+pub const MINI: [Hit; 6] = [Hit::Prev, Hit::Play, Hit::Pause, Hit::Stop, Hit::Next, Hit::Eject];
 
 /// Where the pointer is measured: window size in skin pixels, first row shown, rows in the queue, open menu.
 #[derive(Debug, Clone, Copy, Default)]
@@ -98,6 +84,8 @@ pub struct Geometry {
     pub top: u64,
     pub len: u64,
     pub menu: Option<Menu>,
+    /// The Float skin: arrows under the scroll bar, and the foot's buttons a little lower.
+    pub float: bool,
 }
 
 impl Geometry {
@@ -113,7 +101,7 @@ impl Geometry {
         self.len.saturating_sub(self.rows())
     }
 
-    fn scroll(&self) -> Rect {
+    pub fn scroll(&self) -> Rect {
         [self.w - 15, TOP, 8, self.h - TOP - BOTTOM]
     }
 
@@ -124,8 +112,24 @@ impl Geometry {
         (t * self.max_top() as f64).round() as u64
     }
 
+    pub fn button(&self, m: Menu) -> Rect {
+        let x = match m {
+            Menu::Add => 14,
+            Menu::Rem => 43,
+            Menu::Sel => 72,
+            Menu::Misc => 101,
+            Menu::List => self.w - 44,
+        };
+        [x - 1, self.h - if self.float { 25 } else { 30 }, 25, 18]
+    }
+
+    pub fn entry(&self, m: Menu, i: usize) -> Rect {
+        let [x, y, w, h] = self.button(m);
+        [x, y - (m.spec().1.len() - 1 - i) as i32 * h, w, h]
+    }
+
     fn mini(&self, i: usize) -> Rect {
-        [self.w - 144 + i as i32 * 9, self.h - 17, 9, 9]
+        [self.w - 144 + i as i32 * 9, self.h - if self.float { 15 } else { 17 }, 9, 9]
     }
 
     pub fn hit(&self, x: i32, y: i32) -> Option<Hit> {
@@ -138,7 +142,7 @@ impl Geometry {
             return Some(Hit::Title);
         }
         if let Some(m) = self.menu {
-            let at = (0..m.spec().1.len()).find(|&i| inside(m.entry(i, self.w, self.h), x, y));
+            let at = (0..m.spec().1.len()).find(|&i| inside(self.entry(m, i), x, y));
             if let Some(i) = at {
                 return Some(Hit::Item(m.spec().1[i].0));
             }
@@ -146,11 +150,14 @@ impl Geometry {
         if y < TOP {
             return Some(Hit::Title);
         }
-        if let Some(m) = Menu::ALL.into_iter().find(|m| inside(m.button(self.w, self.h), x, y)) {
+        if let Some(m) = Menu::ALL.into_iter().find(|m| inside(self.button(*m), x, y)) {
             return Some(Hit::Menu(m));
         }
         if let Some(i) = (0..MINI.len()).find(|&i| inside(self.mini(i), x, y)) {
             return Some(MINI[i]);
+        }
+        if self.float && inside([self.w - 16, self.h - 37, 10, 13], x, y) {
+            return Some(Hit::Step(y >= self.h - 30));
         }
         if x >= self.w - 20 && y >= self.h - 20 {
             return Some(Hit::Grip);
@@ -215,7 +222,7 @@ pub fn draw(v: &View) -> Art {
         a.fill(sx + 2, sy + at + 6 + i * 2, 4, 1, super::art::GLYPH);
     }
     for m in Menu::ALL {
-        let r = m.button(w, h);
+        let r = g.button(m);
         two_lines(&mut a, r, m.spec().0, v.down == Some(Hit::Menu(m)));
     }
     // Times and mini transport.
@@ -240,12 +247,12 @@ pub fn draw_menu(v: &View) -> Art {
     let g = &v.geo;
     if let Some(m) = g.menu {
         let entries = m.spec().1;
-        let [x, y, w, h] = m.entry(0, g.w, g.h);
+        let [x, y, w, h] = g.entry(m, 0);
         a.fill(x - 3, y - 1, w + 4, h * entries.len() as i32 + 2, super::art::EDGE);
         a.fill(x - 2, y, 1, h * entries.len() as i32, 0xc9_ab5e);
         for (i, (item, lines)) in entries.iter().enumerate() {
             let lines: &[&str] = if lines[1].is_empty() { &lines[..1] } else { lines };
-            two_lines(&mut a, m.entry(i, g.w, g.h), lines, v.down == Some(Hit::Item(*item)));
+            two_lines(&mut a, g.entry(m, i), lines, v.down == Some(Hit::Item(*item)));
         }
     }
     a

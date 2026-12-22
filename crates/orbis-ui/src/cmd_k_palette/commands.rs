@@ -95,7 +95,7 @@ impl OrbisApp {
             }
             "/mini" => {
                 self.close_modal();
-                self.toggle_mini_player();
+                self.toggle_mini_player(cx);
                 return;
             }
             "/widgets" => {

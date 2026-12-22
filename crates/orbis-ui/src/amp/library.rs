@@ -1,8 +1,8 @@
-//! The skin's library, drawn in the app's main window (`NativeSlot::ClassicAmp`). Every list is paged from the catalog.
+//! The skin's library, drawn in the app's main window (`Skin::slot`). Every list is paged from the catalog.
 
-use super::art::{self, Rect};
+use super::art::Rect;
 use super::lib_win::{Geometry, Hit, Pane, ROW_H, draw};
-use super::{Win, paint};
+use super::{Skin, Win, float, float_paint, paint};
 use crate::i18n::t;
 use crate::library_view::after_render;
 use crate::playlist::state::playlist_all;
@@ -16,7 +16,6 @@ use gpui::{
     AnyElement, Bounds, Context, DispatchPhase, Div, InteractiveElement, IntoElement, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement,
     Pixels, Point, ScrollWheelEvent, Styled, canvas, div, px, rgb,
 };
-use orbis_deck::NativeSlot;
 use orbis_types::artist_view::ArtistQuery;
 use orbis_types::library_query::{AlbumQuery, AlbumSort, LibraryQuery, Listing, QuerySort};
 use orbis_types::{QueueEdit, format_clock};
@@ -102,15 +101,15 @@ impl Library {
     }
 }
 
-/// `dirty` for the library slot alone.
-fn slot() -> Dirty {
-    Dirty::Local(ViewKey::Slot(NativeSlot::ClassicAmp))
-}
-
 impl OrbisApp {
     /// The library's search box takes the keys (Settings opens over it with fields of its own).
     pub(crate) fn amp_typing(&self) -> bool {
         self.amp.library.typing && self.nav != ActiveNav::Settings
+    }
+
+    /// `dirty` for the library slot alone.
+    fn amp_slot(&self) -> Dirty {
+        Dirty::Local(ViewKey::Slot(self.amp.skin.slot()))
     }
 
     fn amp_geometry(&self) -> Geometry {
@@ -155,7 +154,7 @@ impl OrbisApp {
             }
             _ => {}
         }
-        self.invalidate(slot(), cx);
+        self.invalidate(self.amp_slot(), cx);
     }
 
     fn amp_pick_row(&mut self, p: Pane, n: u64, ev: &MouseDownEvent, cx: &mut Context<'_, Self>) {
@@ -232,7 +231,7 @@ impl OrbisApp {
             Some(Hit::Grip) => self.amp_stretch(cx),
             Some(Hit::Scroll(p)) => {
                 self.amp.library.top[p as usize] = self.amp_geometry().top_at(p, self.amp_at(ev.position).1);
-                self.invalidate(slot(), cx);
+                self.invalidate(self.amp_slot(), cx);
             }
             _ => {}
         }
@@ -241,7 +240,7 @@ impl OrbisApp {
     fn amp_mouse_up(&mut self, ev: &MouseUpEvent, cx: &mut Context<'_, Self>) {
         let Some(down) = self.amp.library.down.take() else { return };
         self.amp_drag_end();
-        self.invalidate(slot(), cx);
+        self.invalidate(self.amp_slot(), cx);
         let (x, y) = self.amp_at(ev.position);
         if self.amp_geometry().hit(x, y) != Some(down) {
             return;
@@ -275,7 +274,7 @@ impl OrbisApp {
         let to = g.top[p as usize].saturating_add_signed(rows as i64).min(g.max_top(p));
         if to != lib.top[p as usize] {
             lib.top[p as usize] = to;
-            self.invalidate(slot(), cx);
+            self.invalidate(self.amp_slot(), cx);
         }
     }
 }
@@ -283,12 +282,12 @@ impl OrbisApp {
 /// One line of text in a skin box.
 fn line([x, y, w, h]: Rect, s: impl Into<gpui::SharedString>, color: u32, p: Palette) -> Div {
     let at = |v: i32| p.px(v as f32);
-    let el = div().absolute().left(at(x)).top(at(y)).w(at(w)).h(at(h)).line_height(at(h)).text_size(p.text(11.0));
+    let el = div().absolute().left(at(x)).top(at(y)).w(at(w)).h(at(h)).line_height(at(h));
     el.text_color(rgb(color)).truncate().child(s.into())
 }
 
 pub fn render_library(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
-    let (g, lib, loc) = (app.amp_geometry(), &app.amp.library, app.session.locale);
+    let (g, lib, loc, skin) = (app.amp_geometry(), &app.amp.library, app.session.locale, app.amp.skin);
     let shown = |pane: Pane| g.top[pane as usize]..(g.top[pane as usize] + g.rows(pane) + 1).min(g.len[pane as usize]);
     let query = lib.query();
     let (artist, listing, summary, albums) = (lib.artist.clone(), Listing::Tracks(query.clone()), query.clone(), Listing::Albums(lib.albums()));
@@ -325,7 +324,7 @@ pub fn render_library(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>
                 .w(at(w))
                 .h(at(ROW_H))
                 .overflow_hidden()
-                .when(on, |el| el.bg(rgb(art::SELECT)))
+                .when(on, |el| el.bg(rgb(skin.select())))
                 .children(cells.into_iter().map(|(cx, cw, s, color)| line([cx + 4, 0, cw - 6, ROW_H], s, color, p)))
                 .into_any_element(),
         );
@@ -341,7 +340,7 @@ pub fn render_library(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>
             _ => (t(loc, "settings.stat_playlists").to_string(), false),
         };
         let indent = if n >= TREE_HEAD { 12 } else { 0 };
-        put(Pane::Tree, n, on, vec![(indent, w - indent, name, art::GREEN)]);
+        put(Pane::Tree, n, on, vec![(indent, w - indent, name, skin.ink())]);
     }
     for n in whole(Pane::Artists) {
         let w = g.body(Pane::Artists)[2];
@@ -351,7 +350,7 @@ pub fn render_library(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>
             Some(Some(a)) => (a.name.clone(), lib.artist.as_ref() == Some(&a.key)),
             Some(None) => ("…".to_string(), false),
         };
-        put(Pane::Artists, n, on, vec![(0, w, name, art::GREEN)]);
+        put(Pane::Artists, n, on, vec![(0, w, name, skin.ink())]);
     }
     for n in whole(Pane::Albums) {
         let w = g.body(Pane::Albums)[2];
@@ -361,15 +360,15 @@ pub fn render_library(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>
             Some(Some((key, name))) => (name, lib.album == Some(key)),
             Some(None) => ("…".to_string(), false),
         };
-        put(Pane::Albums, n, on, vec![(0, w, name, art::GREEN)]);
+        put(Pane::Albums, n, on, vec![(0, w, name, skin.ink())]);
     }
     let playing = app.current_track().map(|t| t.id.as_str());
     let columns = g.columns();
     for n in whole(Pane::Tracks) {
         let cells = app.pages.tracks.row(n).map_or_else(
-            || vec![(columns[0].0, columns[0].1, "…".to_string(), art::GREEN)],
+            || vec![(columns[0].0, columns[0].1, "…".to_string(), skin.ink())],
             |t| {
-                let color = if playing == Some(t.id.as_str()) { 0xff_ffff } else { art::GREEN };
+                let color = if playing == Some(t.id.as_str()) { skin.playing() } else { skin.ink() };
                 let texts = [t.artist.clone(), t.title.clone(), t.album.clone(), t.primary_genre().to_string(), format_clock(t.duration)];
                 columns.iter().zip(texts).map(|(c, s)| (c.0, c.1, s, color)).collect()
             },
@@ -379,9 +378,9 @@ pub fn render_library(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>
 
     let head = |pane: Pane, key: &'static str| {
         let [x, y, w, _] = g.pane(pane);
-        line([x + 5, y, w - 6, 16], t(loc, key), art::LABEL, p)
+        line([x + 5, y, w - 6, 16], t(loc, key), skin.head(), p)
     };
-    let mut labels = vec![line([g.search()[0] - 46, g.search()[1], 44, 17], t(loc, "nav.search"), art::LABEL, p)];
+    let mut labels = vec![line([g.search()[0] - 46, g.search()[1], 44, 17], t(loc, "nav.search"), skin.label(), p).text_size(p.text(11.0))];
     if g.rows(Pane::Artists) > 0 {
         labels.extend([(Pane::Artists, "smart.f.artist"), (Pane::Albums, "smart.f.album")].map(|(pane, key)| head(pane, key)));
     }
@@ -397,15 +396,15 @@ pub fn render_library(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>
             _ => "",
         };
         let [px0, y, ..] = g.pane(Pane::Tracks);
-        line([px0 + x + 5, y, w - 6, 16], format!("{}{mark}", t(loc, key)), art::LABEL, p)
+        line([px0 + x + 5, y, w - 6, 16], format!("{}{mark}", t(loc, key)), skin.head(), p)
     }));
     if let Some(s) = app.pages.summary(&query) {
         let text = crate::i18n::tf(loc, "amp.items", &[("n", &s.count.to_string()), ("time", &format_clock(s.secs))]);
-        labels.push(line(g.status(), text, art::LABEL, p));
+        labels.push(line(g.status(), text, skin.label(), p));
     }
     let [x, y, w, h] = g.search();
     let search = div().absolute().left(p.px(x as f32 + 4.0)).top(p.px(y as f32)).w(p.px(w as f32 - 8.0)).h(p.px(h as f32));
-    let search = search.flex().items_center().text_size(p.text(11.0)).child(field_text(&lib.search, "", lib.typing, 9.0, p));
+    let search = search.flex().items_center().child(field_text(&lib.search, "", lib.typing, 9.0, p));
 
     let (app_entity, origin) = (cx.entity(), lib.origin.clone());
     div()
@@ -413,10 +412,14 @@ pub fn render_library(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>
         .relative()
         .size_full()
         .overflow_hidden()
+        .text_size(p.text(if skin == Skin::Float { 12.0 } else { 11.0 }))
         .on_mouse_down(MouseButton::Left, cx.listener(|this, ev, _, cx| this.amp_mouse_down(ev, cx)))
         .on_mouse_down(MouseButton::Right, cx.listener(|this, ev, _, cx| this.amp_mouse_down(ev, cx)))
         .on_scroll_wheel(cx.listener(|this, ev, _, cx| this.amp_scroll(ev, cx)))
-        .child(paint(draw(&g, true, lib.down), p.m.zoom))
+        .child(match skin {
+            Skin::Classic => paint(draw(&g, true, lib.down), p.m.zoom).into_any_element(),
+            Skin::Float => float_paint::paint(float::library(&g, lib.down), p.m.zoom, app.amp.sprites.clone()).into_any_element(),
+        })
         .children(rows)
         .children(labels)
         .child(search)

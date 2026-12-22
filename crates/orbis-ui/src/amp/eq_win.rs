@@ -19,14 +19,14 @@ pub enum Hit {
     Band(usize),
 }
 
-const KEYS: [(Hit, Rect); 3] = [(Hit::On, [14, 18, 26, 12]), (Hit::Auto, [40, 18, 32, 12]), (Hit::Presets, [217, 18, 44, 12])];
+pub const KEYS: [(Hit, Rect); 3] = [(Hit::On, [14, 18, 26, 12]), (Hit::Auto, [40, 18, 32, 12]), (Hit::Presets, [217, 18, 44, 12])];
 const TITLE_KEYS: [(Hit, Rect, TitleIcon); 2] = [(Hit::Shade, [254, 3, 9, 9], TitleIcon::Shade), (Hit::Close, [264, 3, 9, 9], TitleIcon::Close)];
-const GRAPH: Rect = [86, 17, 113, 19];
-const TOP: i32 = 38;
+pub const GRAPH: Rect = [86, 17, 113, 19];
+pub const TOP: i32 = 38;
 const TRAVEL: i32 = 63;
 const THUMB: i32 = 11;
 
-fn slot_x(i: usize) -> i32 {
+pub fn slot_x(i: usize) -> i32 {
     78 + i as i32 * 18
 }
 
@@ -64,7 +64,7 @@ pub fn gain_at(y: i32) -> f64 {
 }
 
 /// Thumb offset inside the slider for `db`.
-fn thumb_y(db: f64) -> i32 {
+pub fn thumb_y(db: f64) -> i32 {
     ((RANGE_DB - db.clamp(-RANGE_DB, RANGE_DB)) / (2.0 * RANGE_DB) * f64::from(TRAVEL - THUMB)).round() as i32
 }
 
@@ -140,7 +140,7 @@ pub fn draw(v: &View) -> Art {
 }
 
 /// Catmull-Rom through `g` at `t` (0..1 across all of them).
-fn curve(g: &[f32], t: f32) -> f32 {
+pub fn curve(g: &[f32], t: f32) -> f32 {
     let at = |i: isize| g[i.clamp(0, g.len() as isize - 1) as usize];
     let f = t.clamp(0.0, 1.0) * (g.len() - 1) as f32;
     let (i, u) = (f.floor() as isize, f.fract());

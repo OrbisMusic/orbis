@@ -13,15 +13,10 @@ pub(crate) fn validate_tree(tree: &mut LayoutTree) -> Result<()> {
     if !tree.id.is_empty() && !valid_slug(&tree.id) {
         bail!("invalid layout id {:?}", tree.id);
     }
-    for slug in [&tree.toast_mod, &tree.context_menu_mod, &tree.mini_player_mod].into_iter().flatten() {
+    for slug in [&tree.toast_mod, &tree.context_menu_mod].into_iter().flatten() {
         if !valid_slug(slug) {
             bail!("invalid mod slug {slug:?} in layout root");
         }
-    }
-    if let Some([w, h]) = tree.mini_player_size
-        && (!w.is_finite() || !h.is_finite() || w <= 0.0 || h <= 0.0)
-    {
-        bail!("invalid mini_player_size [{w}, {h}]");
     }
     let mut nodes = tree.floating.len();
     walk_mut(&mut tree.root, &mut |node| {
@@ -163,8 +158,6 @@ pub fn studio_reference_layout_v2() -> LayoutTree {
         window_blur: None,
         toast_mod: None,
         context_menu_mod: None,
-        mini_player_mod: None,
-        mini_player_size: None,
         preview: None,
         root: LayoutNodeV2::Block { props: NodeProps::default(), content: BlockContent::Native { native: NativeSlot::Stage } },
         floating: Vec::new(),

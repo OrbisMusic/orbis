@@ -105,17 +105,6 @@ impl Default for ThemeLayoutRef {
     }
 }
 
-/// Optional `Cmd+Shift+M` Mini Player replacement mod and window size.
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
-pub struct MiniPlayerOverride {
-    #[serde(rename = "mod")]
-    pub mod_name: String,
-    #[serde(default = "empty_obj")]
-    pub props: Value,
-    #[serde(default)]
-    pub size: Option<[f32; 2]>,
-}
-
 /// Theme-level mod enable/disable directives, slot overrides, and per-mod configuration.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
@@ -147,7 +136,6 @@ pub struct ThemePack {
     pub typography: ThemeTypography,
     pub chrome: ThemeChrome,
     pub layout: ThemeLayoutRef,
-    pub mini_player: Option<MiniPlayerOverride>,
     pub widgets: ThemeWidgets,
     pub mods: ThemeModsSpec,
 }
@@ -173,7 +161,6 @@ impl ThemePack {
             typography: ThemeTypography::default(),
             chrome: ThemeChrome::default(),
             layout: ThemeLayoutRef::Named("studio-reference".into()),
-            mini_player: None,
             widgets: ThemeWidgets::default(),
             mods: ThemeModsSpec::default(),
         }
@@ -186,8 +173,4 @@ impl ThemePack {
     pub fn validate(&mut self, fallback_slug: Option<&str>) -> Result<()> {
         crate::theme_pack_de::validate_theme_pack(self, fallback_slug)
     }
-}
-
-fn empty_obj() -> Value {
-    Value::Object(Default::default())
 }

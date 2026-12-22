@@ -9,6 +9,8 @@ This product includes vendored and bundled third-party software:
   See `.github/licenses/LICENSE-TAFFY`.
 - MacAmp (AlexReL) — MIT; window layout and snapping rules of the Classic Amp skin
   See `.github/licenses/LICENSE-MACAMP`.
+- MacAmp Float Orbit (AlexReL, https://github.com/alexrel/macamp-skins) — MIT; artwork of the Float Amp skin
+  See `.github/licenses/LICENSE-MACAMP-SKINS`.
 - Lucide Icons (Lucide Icons and Contributors; Feather-derived icons MIT, Cole Bemis) — ISC
   See `.github/licenses/LICENSE-LUCIDE`.
 

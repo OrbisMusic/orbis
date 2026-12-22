@@ -52,9 +52,7 @@ pub use settings_file::{
 pub use shared_state::{BackgroundWriter, MAX_SHARED_TOTAL_BYTES, MAX_SHARED_VALUE_BYTES, SharedStore, shared_entry_bytes};
 pub use shipped_catalog::{SHIPPED_ASSETS, SHIPPED_THEMES, shipped_bytes};
 pub use shipped_sync::{ShippedAsset, SyncReport, sync_shipped_workspace};
-pub use theme_pack::{
-    MiniPlayerOverride, SemanticColors, ThemeChrome, ThemeLayoutRef, ThemeMode, ThemeModsSpec, ThemePack, ThemePalette, ThemeTypography, ThemeWidgets,
-};
+pub use theme_pack::{SemanticColors, ThemeChrome, ThemeLayoutRef, ThemeMode, ThemeModsSpec, ThemePack, ThemePalette, ThemeTypography, ThemeWidgets};
 pub use theme_tokens::{DeckTheme, ShaderMode, register_custom_font, register_deck_font, resolve_confined_font};
 pub use typings_gen::{ORBIS_DECK_DTS, PREVIEW_STATE_JSON, export_orbis_deck_dts};
 pub use virtual_node::{VirtualNode, is_safe_widget_command};

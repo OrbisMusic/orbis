@@ -132,8 +132,7 @@ pub fn render_titlebar(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp
                                 .hover(|s| s.bg(p.active_glass))
                                 .child(icon_svg("mini-player", 14.0 * p.m.zoom, p.accent))
                                 .on_click(cx.listener(|this, _, _, cx| {
-                                    this.enter_mini_player();
-                                    this.invalidate(Dirty::All, cx);
+                                    this.toggle_mini_player(cx);
                                 })),
                         ),
                 ),

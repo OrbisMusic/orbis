@@ -1339,8 +1339,6 @@
   "settings.hp_planar": "平面駆動",
   "settings.hp_closed": "密閉型",
   "settings.hp_wireless": "ワイヤレス",
-  "mini.mod_failed": "ミニプレーヤーの Mod でエラーが発生しました",
-  "mini.use_native": "標準カプセルを使う",
   "menu.layout_default": "デフォルト",
   "menu.layout_next": "次のレイアウト",
   "toast.workspace_reset_failed": "ワークスペースのリセットに失敗しました: {error}",

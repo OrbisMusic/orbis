@@ -56,9 +56,9 @@ mod macos;
 mod fallback;
 
 #[cfg(not(target_os = "macos"))]
-pub use fallback::{enter_mini_window, exit_mini_window, resize_main_window, resize_mini_window, set_traffic_lights_visible, set_window_sticky};
+pub use fallback::{enter_mini_window, exit_mini_window, resize_main_window, set_traffic_lights_visible, set_window_sticky};
 #[cfg(target_os = "macos")]
-pub use macos::{enter_mini_window, exit_mini_window, resize_main_window, resize_mini_window, set_traffic_lights_visible, set_window_sticky};
+pub use macos::{enter_mini_window, exit_mini_window, resize_main_window, set_traffic_lights_visible, set_window_sticky};
 
 #[cfg(test)]
 #[path = "window_ctl_tests.rs"]

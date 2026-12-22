@@ -1,11 +1,14 @@
-//! The Classic Amp skin: a Winamp-style main window, equalizer and playlist in windows of their own that snap together,
-//! and the library in the app's main window (`NativeSlot::ClassicAmp`). Drawn natively; there are no skin files.
+//! The Classic Amp and Float Amp skins: a Winamp-style main window, equalizer and playlist in windows of their own that snap together,
+//! and the library in the app's main window (a native slot per skin). Drawn natively; there are no skin files.
 //! shortcut: window positions and which windows are open last for the session; save them with the UI state if that is missed.
 
 mod appkit;
 mod art;
 mod dock;
 mod eq_win;
+mod float;
+mod float_art;
+mod float_paint;
 mod host;
 mod lib_win;
 mod library;
@@ -19,15 +22,64 @@ pub use library::render_library;
 use crate::desktop_widgets::manager::close_deferred;
 use crate::mini_player::WindowFrame;
 use crate::region_views::Dirty;
+use crate::render_counters::ViewKey;
 use crate::responsive::{FULL_WIN_MIN_H, FULL_WIN_MIN_W};
 use crate::shell_logic::tree_has_slot;
 use crate::state::{ActiveNav, OrbisApp};
 use art::{Art, Px};
 use gpui::{
-    App, AppContext, Bounds, Context, Entity, EntityId, IntoElement, Styled, WindowBounds, WindowHandle, WindowOptions, canvas, fill, point, px, rgb, size,
+    App, AppContext, Bounds, Context, Entity, EntityId, IntoElement, Styled, WindowBackgroundAppearance, WindowBounds, WindowHandle, WindowOptions, canvas,
+    fill, point, px, rgb, size,
 };
 use host::AmpWindow;
-use orbis_deck::NativeSlot;
+use orbis_deck::{LayoutNodeV2, NativeSlot};
+
+/// The look of the windows; controls and behaviour are the same.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(crate) enum Skin {
+    #[default]
+    Classic,
+    Float,
+}
+
+impl Skin {
+    /// The skin whose slot the layout holds.
+    fn of(root: &LayoutNodeV2) -> Option<Self> {
+        [Self::Classic, Self::Float].into_iter().find(|s| tree_has_slot(root, s.slot()))
+    }
+
+    /// Where its library is drawn.
+    fn slot(self) -> NativeSlot {
+        if self == Self::Classic { NativeSlot::ClassicAmp } else { NativeSlot::FloatAmp }
+    }
+
+    fn backdrop(self) -> WindowBackgroundAppearance {
+        if self == Self::Classic { WindowBackgroundAppearance::Opaque } else { WindowBackgroundAppearance::Transparent }
+    }
+
+    /// Rows of a list.
+    fn ink(self) -> u32 {
+        if self == Self::Classic { art::GREEN } else { float::ROW }
+    }
+
+    fn playing(self) -> u32 {
+        if self == Self::Classic { 0xff_ffff } else { float::CYAN }
+    }
+
+    fn select(self) -> u32 {
+        if self == Self::Classic { art::SELECT } else { float::SELECT }
+    }
+
+    /// Column heads.
+    fn head(self) -> u32 {
+        if self == Self::Classic { art::LABEL } else { float::LIGHT }
+    }
+
+    /// Captions on the window's body.
+    fn label(self) -> u32 {
+        if self == Self::Classic { art::LABEL } else { float::INK_RGB }
+    }
+}
 
 /// The skin's windows; the library is the app's main window.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -51,6 +103,10 @@ struct Drag {
 pub struct AmpState {
     /// The skin's windows are open.
     on: bool,
+    skin: Skin,
+    /// Pictures of the Float skin, once it was used; `loading` while they are made.
+    sprites: Option<float_paint::Sprites>,
+    loading: bool,
     views: Vec<(WindowHandle<AmpWindow>, EntityId)>,
     /// AppKit window numbers in `Win` order.
     numbers: [isize; 4],
@@ -73,6 +129,9 @@ impl Default for AmpState {
     fn default() -> Self {
         Self {
             on: false,
+            skin: Skin::Classic,
+            sprites: None,
+            loading: false,
             views: Vec::new(),
             numbers: [0; 4],
             shaded: [false; 4],
@@ -109,6 +168,11 @@ impl AmpState {
         self.on
     }
 
+    /// What the app window needs behind the skin's library.
+    pub(crate) fn backdrop(&self) -> Option<WindowBackgroundAppearance> {
+        self.on.then(|| self.skin.backdrop())
+    }
+
     fn is_open(&self, win: Win) -> bool {
         appkit::frame(self.numbers[win as usize]).is_some()
     }
@@ -122,8 +186,12 @@ impl AmpState {
 impl OrbisApp {
     /// Opens or closes the skin's windows when the active layout gained or lost the skin's slot.
     pub(crate) fn amp_sync(&mut self, cx: &mut Context<'_, Self>) {
-        let want = !self.mini_player.active && !self.wizard.active && tree_has_slot(&self.shell.workspace.layout.root, NativeSlot::ClassicAmp);
+        let skin = Skin::of(&self.shell.workspace.layout.root);
+        let want = !self.mini_player.active && !self.wizard.active && skin.is_some();
         let mini = self.mini_player.active;
+        if let Some(skin) = skin.filter(|s| want && (!self.amp.on || *s != self.amp.skin)) {
+            self.amp_dress(skin, cx);
+        }
         if want == self.amp.on {
             if !want && !mini {
                 self.amp_restore(cx);
@@ -151,6 +219,7 @@ impl OrbisApp {
         self.shell.traffic_lights = None; // the frame comes back with its buttons showing
         cx.spawn(async move |_, _| {
             appkit::framed(n, true);
+            appkit::shadow(n, true);
             appkit::show(n, true);
         })
         .detach();
@@ -158,6 +227,29 @@ impl OrbisApp {
         if !mini {
             self.amp_restore(cx);
         }
+    }
+
+    /// Takes on another look; windows that are open keep their places.
+    fn amp_dress(&mut self, skin: Skin, cx: &mut Context<'_, Self>) {
+        self.amp.skin = skin;
+        if self.amp.on {
+            let n = self.amp.numbers[Win::Library as usize];
+            Self::amp_after(cx, move || appkit::shadow(n, skin == Skin::Classic));
+        }
+        if skin == Skin::Classic || self.amp.sprites.is_some() || std::mem::replace(&mut self.amp.loading, true) {
+            return;
+        }
+        let svg = cx.svg_renderer();
+        let made = cx.background_executor().spawn(async move { float_paint::rasterize(|i| i.to_image_data(svg.clone())) });
+        cx.spawn(async move |this, cx| {
+            let sprites = made.await;
+            let _ = this.update(cx, |app, cx| {
+                app.amp.sprites = Some(sprites);
+                app.amp_repaint(cx);
+                app.invalidate(Dirty::Local(ViewKey::Slot(NativeSlot::FloatAmp)), cx);
+            });
+        })
+        .detach();
     }
 
     /// Gives the app window back as it was before the skin.
@@ -402,11 +494,12 @@ fn open(app: &Entity<OrbisApp>, cx: &mut App) {
         let sizes = [Win::Main, Win::List].map(|w| app.amp.size(w));
         dock::first_layout(&app.amp.before.unwrap_or(screen), sizes, f64::from(main_win::W * 2), &screen)
     });
-    let on_top = app.read(cx).amp.on_top;
+    let (on_top, shadow) = (app.read(cx).amp.on_top, app.read(cx).amp.skin == Skin::Classic);
     cx.spawn(async move |_| {
         numbers[..3].iter().for_each(|n| appkit::dress(*n));
         numbers.iter().for_each(|n| appkit::float(*n, on_top));
         appkit::framed(library, false);
+        numbers.iter().for_each(|n| appkit::shadow(*n, shadow));
         appkit::set_frames(&[numbers[Win::Main as usize], numbers[Win::List as usize]].into_iter().zip(frames).collect::<Vec<_>>());
         // Hidden until it is asked for (the bolt, or a page opening in it); the equalizer waits for EQ.
         appkit::show(library, false);

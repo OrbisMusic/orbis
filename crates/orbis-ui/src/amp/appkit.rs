@@ -40,7 +40,6 @@ mod sys {
             let responder: id = msg_send![w, firstResponder];
             let _: () = msg_send![w, setStyleMask: 0u64];
             let _: () = msg_send![w, makeFirstResponder: responder];
-            let _: () = msg_send![w, setHasShadow: YES];
             let _: () = msg_send![w, setExcludedFromWindowsMenu: YES];
         }
     }
@@ -83,6 +82,14 @@ mod sys {
         unsafe {
             let _: () = msg_send![w, setLevel: if on { 3i64 } else { 0i64 }];
             let _: () = msg_send![w, setHidesOnDeactivate: NO];
+        }
+    }
+
+    pub fn shadow(number: isize, on: bool) {
+        let Some(w) = find(number) else { return };
+        // SAFETY: `w` is a live NSWindow, on the main thread.
+        unsafe {
+            let _: () = msg_send![w, setHasShadow: if on { YES } else { NO }];
         }
     }
 
@@ -138,6 +145,7 @@ mod sys {
     pub fn set_frames(_: &[(isize, WindowFrame)]) {}
     pub fn show(_: isize, _: bool) {}
     pub fn float(_: isize, _: bool) {}
+    pub fn shadow(_: isize, _: bool) {}
     pub fn framed(_: isize, _: bool) {}
     pub fn mouse() -> ((f64, f64), WindowFrame) {
         ((0.0, 0.0), WindowFrame { x: 0.0, y: 0.0, w: 1440.0, h: 900.0 })
@@ -180,6 +188,11 @@ pub fn show(number: isize, on: bool) {
 /// Keeps the window above those of other apps.
 pub fn float(number: isize, on: bool) {
     sys::float(number, on);
+}
+
+/// Gives the window a shadow or none.
+pub fn shadow(number: isize, on: bool) {
+    sys::shadow(number, on);
 }
 
 /// Gives the app window its macOS frame back or takes it away: square corners like the small windows, and only the skin's own

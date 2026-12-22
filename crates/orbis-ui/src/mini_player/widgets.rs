@@ -39,7 +39,7 @@ pub fn render_mini_titlebar(app: &OrbisApp, hud_label: Option<String>, p: Palett
             MouseButton::Left,
             cx.listener(|this, ev: &MouseDownEvent, _, cx| {
                 if ev.click_count >= 2 {
-                    this.exit_mini_player();
+                    this.toggle_mini_player(cx);
                     cx.stop_propagation();
                     this.invalidate(Dirty::All, cx);
                 }
@@ -104,7 +104,7 @@ pub fn render_mini_titlebar(app: &OrbisApp, hud_label: Option<String>, p: Palett
                         .hover(|s| s.bg(rgba(0x0000001a)))
                         .child(icon_svg("maximize-2", 11.0 * p.m.zoom, ink))
                         .on_click(cx.listener(|this, _, _, cx| {
-                            this.exit_mini_player();
+                            this.toggle_mini_player(cx);
                             this.invalidate(Dirty::All, cx);
                         })),
                 ),

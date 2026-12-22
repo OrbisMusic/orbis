@@ -14,9 +14,6 @@ use std::time::Instant;
 #[path = "shell_replies.rs"]
 mod replies;
 
-/// Mount key of the optional Mini Player replacement mod.
-pub const MINI_MOUNT_KEY: &str = "mini_player";
-
 /// In-flight divider drag on a resizable Layout v2 node.
 #[derive(Debug, Clone)]
 pub struct DividerDrag {
@@ -73,7 +70,6 @@ pub struct ShellHostState {
     pub scroll: RefCell<HashMap<String, ScrollHandle>>,
     pub started: Instant,
     pub drag: Option<DividerDrag>,
-    pub mini_fallback: bool,
     pub(crate) traffic_lights: Option<bool>,
     pub shared_rev: u64,
     pub(crate) snap_cache: Option<orbis_shell::OrbisHostSnapshot>,
@@ -109,7 +105,6 @@ impl ShellHostState {
             scroll: RefCell::new(HashMap::new()),
             started: Instant::now(),
             drag: None,
-            mini_fallback: false,
             traffic_lights: None,
             shared_rev: 0,
             snap_cache: None,
@@ -151,9 +146,6 @@ pub fn mount_specs(ws: &ComposedWorkspace) -> Vec<ModMountSpec> {
     }
     for (_, name) in &ws.auto_docked {
         out.push(spec(format!("dock:{name}"), name, &json!({})));
-    }
-    if let Some(mp) = &ws.theme.mini_player {
-        out.push(spec(MINI_MOUNT_KEY.into(), &mp.mod_name, &mp.props));
     }
     out
 }

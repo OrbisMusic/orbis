@@ -1,15 +1,35 @@
+use super::state::{MINI_HEIGHT, MINI_WIDTH};
 use super::window_ctl;
 use crate::i18n::t;
 use crate::state::OrbisApp;
-use gpui::{Pixels, ScrollWheelEvent, px};
+use gpui::{Context, Pixels, ScrollWheelEvent, px};
+use orbis_deck::{BlockContent, LayoutNodeV2, NativeSlot};
 use orbis_types::format_clock;
 use std::time::Instant;
 
 impl OrbisApp {
-    pub fn enter_mini_player(&mut self) {
-        if self.mini_player.active {
-            return;
+    /// Gives the window the mini player's size while the layout is the mini player, and its own back after.
+    pub(crate) fn mini_sync(&mut self) {
+        let mini = matches!(&self.shell.workspace.layout.root, LayoutNodeV2::Block { content: BlockContent::Native { native: NativeSlot::MiniPlayer }, .. });
+        match (mini && !self.wizard.active, self.mini_player.active) {
+            (true, false) => self.enter_mini_player(),
+            (false, true) => self.exit_mini_player(),
+            _ => {}
         }
+    }
+
+    /// Switches to the mini player layout, or from it to the one before.
+    pub(crate) fn toggle_mini_player(&mut self, cx: &mut Context<'_, Self>) {
+        let id = if self.mini_player.active {
+            // shortcut: the layout before is not saved, so after a restart this is Default; save it with the settings if that is missed.
+            self.mini_player.back.clone().unwrap_or_else(|| "studio-reference".into())
+        } else {
+            "mini-player".into()
+        };
+        self.run_ws_command("theme.switch", serde_json::json!({ "id": id }), cx);
+    }
+
+    fn enter_mini_player(&mut self) {
         self.close_modal();
         self.close_avatar_menu();
         self.close_output_picker();
@@ -25,15 +45,10 @@ impl OrbisApp {
         self.spectro_drawer.set_open(false);
         self.mini_player.active = true;
         self.mini_player.knob_vis = if self.session.muted { 0.0 } else { f32::from(self.session.volume) };
-        self.shell.mini_fallback = false;
-        let (w, h) = self.mini_view().window_size();
-        self.mini_player.saved_window = window_ctl::enter_mini_window(w, h, self.mini_player.sticky);
+        self.mini_player.saved_window = window_ctl::enter_mini_window(MINI_WIDTH, MINI_HEIGHT, self.mini_player.sticky);
     }
 
-    pub fn exit_mini_player(&mut self) {
-        if !self.mini_player.active {
-            return;
-        }
+    fn exit_mini_player(&mut self) {
         self.mini_player.active = false;
         self.mini_player.hud_text = None;
         self.mini_player.hud_until = None;
@@ -41,14 +56,6 @@ impl OrbisApp {
         self.mini_player.knob_drag = None;
         let saved = self.mini_player.saved_window.take();
         window_ctl::exit_mini_window(saved);
-    }
-
-    pub fn toggle_mini_player(&mut self) {
-        if self.mini_player.active {
-            self.exit_mini_player();
-        } else {
-            self.enter_mini_player();
-        }
     }
 
     pub fn toggle_mini_sticky(&mut self) {

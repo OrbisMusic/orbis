@@ -35,9 +35,8 @@ const FACE_LIT: u32 = 0xf2_ffff;
 const FACE_DOWN: u32 = 0x7d_8d9c;
 pub const GLYPH: u32 = 0x2c_3550;
 const GOLD: u32 = 0xec_c574;
-const GOLD_DARK: u32 = 0x6b_5527;
 
-fn mix(a: u32, b: u32, t: f32) -> u32 {
+pub fn mix(a: u32, b: u32, t: f32) -> u32 {
     let ch = |s: u32| {
         let (a, b) = (((a >> s) & 255) as f32, ((b >> s) & 255) as f32);
         ((a + (b - a) * t).round() as u32) << s
@@ -273,7 +272,7 @@ impl Art {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum TitleIcon {
     Menu,
     Minimize,

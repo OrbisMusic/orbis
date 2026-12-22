@@ -1,0 +1,33 @@
+{
+  "id": "float-amp",
+  "name": "Float Amp",
+  "author": "Orbis, after MacAmp Float Orbit by AlexReL",
+  "version": "1.0.0",
+  "mode": "dark",
+  "takeover": true,
+  "palette": {
+    "canvas": "#0b1523",
+    "rail": "#101e2f",
+    "player": "#14263a",
+    "surface": "#0f1b2b",
+    "raised": "#22364b",
+    "card": "#132234",
+    "modal": "#14263a",
+    "hover": "#1b3148",
+    "active_bg": "#114566",
+    "active_glass": "#11456680",
+    "ink": "#edf5ff",
+    "nav_ink": "#d3e2f1",
+    "subtle": "#b4c6d8",
+    "muted": "#92a6bd",
+    "edge": "#35475c",
+    "accent": "#65dfff",
+    "accent_ink": "#072c4a",
+    "primary_btn": "#e6edf4",
+    "primary_ink": "#202832",
+    "badge_bg": "#65dfff22",
+    "badge_border": "#2f6f8f"
+  },
+  "chrome": { "corner_radius": 10, "border_width": 1, "vibrancy_opacity": 1.0, "window_blur": false },
+  "layout": "float-amp"
+}

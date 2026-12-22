@@ -226,7 +226,7 @@ impl OrbisApp {
             resizing_sidebar: false,
             compact_sidebar_open: false,
             layout: LayoutMetrics::default(),
-            applied_blur: true,
+            applied_backdrop: gpui::WindowBackgroundAppearance::Blurred,
             importing: false,
             backup_ui: Default::default(),
             wake_tx,

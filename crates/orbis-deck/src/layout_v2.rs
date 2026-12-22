@@ -123,10 +123,6 @@ pub struct LayoutTree {
     #[serde(default)]
     pub context_menu_mod: Option<String>,
     #[serde(default)]
-    pub mini_player_mod: Option<String>,
-    #[serde(default)]
-    pub mini_player_size: Option<[f32; 2]>,
-    #[serde(default)]
     pub preview: Option<String>,
     pub root: LayoutNodeV2,
     #[serde(default)]

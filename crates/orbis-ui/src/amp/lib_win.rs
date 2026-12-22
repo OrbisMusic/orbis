@@ -4,10 +4,10 @@ use super::art::{Art, GLYPH, LIGHT, Rect, SHADE, TitleIcon, inside};
 
 pub const ROW_H: i32 = 16;
 pub const TITLE_H: i32 = 18;
-const HEAD_H: i32 = 17;
+pub const HEAD_H: i32 = 17;
 const BAR_W: i32 = 13;
-const FOOT_H: i32 = 26;
-const THUMB: i32 = 28;
+pub const FOOT_H: i32 = 26;
+pub const THUMB: i32 = 28;
 pub const MIN_W: i32 = 450;
 /// As low as the main window.
 pub const MIN_H: i32 = 116;
@@ -41,7 +41,7 @@ pub enum Hit {
     Grip,
 }
 
-const KEYS: [(Hit, i32, i32, &str); 4] =
+pub const KEYS: [(Hit, i32, i32, &str); 4] =
     [(Hit::Play, 0, 40, "PLAY"), (Hit::Enqueue, 44, 52, "ENQUEUE"), (Hit::PlayAll, 104, 54, "PLAY ALL"), (Hit::EnqueueAll, 162, 68, "ENQUEUE ALL")];
 
 /// Window size in skin pixels, and the first row shown and row count of each pane.
@@ -81,7 +81,7 @@ impl Geometry {
         [x, y + head, w - BAR_W, (h - head).max(0)]
     }
 
-    fn bar(&self, p: Pane) -> Rect {
+    pub fn bar(&self, p: Pane) -> Rect {
         let [x, y, w, h] = self.body(p);
         [x + w, y, BAR_W, h]
     }
@@ -113,7 +113,7 @@ impl Geometry {
         std::array::from_fn(|i| (edges[i], edges[i + 1] - edges[i]))
     }
 
-    fn key(&self, i: usize) -> Rect {
+    pub fn key(&self, i: usize) -> Rect {
         [self.left() + KEYS[i].1, self.h - 21, KEYS[i].2, 15]
     }
 

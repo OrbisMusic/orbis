@@ -1,0 +1,9 @@
+{
+  "id": "mini-player",
+  "name": "Mini Player",
+  "author": "Orbis",
+  "version": "1.0.0",
+  "mode": "adaptive",
+  "takeover": true,
+  "layout": "mini-player"
+}

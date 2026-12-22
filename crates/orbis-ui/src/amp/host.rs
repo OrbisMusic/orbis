@@ -3,7 +3,7 @@
 
 use super::list_win::{Geometry, Item, ROW_H};
 use super::main_win::Transport;
-use super::{Win, art, eq_win, list_win, main_win, paint};
+use super::{Skin, Win, appkit, art, eq_win, float, float_paint, list_win, main_win, paint};
 use crate::region_views::Dirty;
 use crate::state::{OrbisApp, SettingsTab};
 use gpui::prelude::FluentBuilder;
@@ -30,6 +30,8 @@ enum Press {
 pub struct AmpWindow {
     app: Entity<OrbisApp>,
     win: Win,
+    /// The skin this window was last set up for.
+    skin: Skin,
     focus: FocusHandle,
     down: Option<Press>,
     /// Where the seek thumb is held.
@@ -64,6 +66,7 @@ impl AmpWindow {
         Self {
             app,
             win,
+            skin: Skin::Classic,
             focus,
             down: None,
             seek: None,
@@ -87,7 +90,7 @@ impl AmpWindow {
 
     fn geometry(&self, app: &OrbisApp) -> Geometry {
         let (w, h) = app.amp.list_size;
-        Geometry { w, h, shade: app.amp.shaded[Win::List as usize], top: self.top, len: app.queue.len, menu: self.menu }
+        Geometry { w, h, shade: app.amp.shaded[Win::List as usize], top: self.top, len: app.queue.len, menu: self.menu, float: app.amp.skin == Skin::Float }
     }
 
     fn hit(&self, (x, y): (i32, i32), cx: &Context<'_, Self>) -> Option<Press> {
@@ -317,6 +320,10 @@ impl AmpWindow {
                 self.menu = None;
                 self.pick(item, cx);
             }
+            H::Step(down) => {
+                let max = self.geometry(self.app.read(cx)).max_top();
+                self.top = self.top.saturating_add_signed(if down { 1 } else { -1 }).min(max);
+            }
             H::Title | H::Row(_) | H::Blank | H::Scroll | H::Menu(_) | H::Grip => {}
         }
     }
@@ -490,14 +497,16 @@ impl AmpWindow {
             self.song = (title, Instant::now());
         }
         let shift = if moving { (self.song.1.elapsed().as_secs_f64() / MARQUEE_STEP) as usize } else { 0 };
-        let title = main_win::marquee(&self.song.0, shift);
+        let room = if app.amp.skin == Skin::Float { float::title_room(&self.song.0) } else { main_win::MARQUEE_CHARS };
+        let title = main_win::marquee(&self.song.0, shift, room);
         for (peak, bar) in self.peaks.iter_mut().zip(v.bars) {
             *peak = (*peak - 0.35).max(f32::from(bar));
         }
         v.peaks = if playing { self.peaks.map(|p| p as u8) } else { [0; main_win::BARS] };
         // Titles the pixel font cannot write (Vietnamese, CJK…) use the system one.
+        let (skin, sprites) = (app.amp.skin, app.amp.sprites.clone());
         let pixel = art::has_glyphs(&self.song.0);
-        if pixel {
+        if pixel || skin == Skin::Float {
             v.title.clone_from(&title);
         }
         if moving && !self.ticking {
@@ -511,11 +520,14 @@ impl AmpWindow {
             })
             .detach();
         }
+        if skin == Skin::Float {
+            return vec![float_paint::paint(float::main(&v), s, sprites).into_any_element()];
+        }
         let shade = v.shade;
         let mut out = vec![paint(main_win::draw(&v), s).into_any_element()];
         if !pixel && !shade {
             let [x, y, w, h] = main_win::MARQUEE;
-            out.push(text([x + 2, y, w - 4, h], s, title, art::GREEN).into_any_element());
+            out.push(text([x + 2, y, w - 4, h], s, 9.5, title, art::GREEN).into_any_element());
         }
         out
     }
@@ -531,7 +543,11 @@ impl AmpWindow {
             bands: dsp.bands.iter().take(eq_win::BANDS).map(|b| (b.freq_hz, if b.enabled { b.gain_db } else { 0.0 })).collect(),
             down: self.down.and_then(|d| if let Press::Eq(h) = d { Some(h) } else { None }),
         };
-        vec![paint(eq_win::draw(&v), app.amp.scale(Win::Eq) as f32).into_any_element()]
+        let s = app.amp.scale(Win::Eq) as f32;
+        match app.amp.skin {
+            Skin::Classic => vec![paint(eq_win::draw(&v), s).into_any_element()],
+            Skin::Float => vec![float_paint::paint(float::eq(&v), s, app.amp.sprites.clone()).into_any_element()],
+        }
     }
 
     fn list_picture(&mut self, focused: bool, cx: &Context<'_, Self>) -> Vec<AnyElement> {
@@ -565,19 +581,25 @@ impl AmpWindow {
             clock: app.current_track().map(|_| app.session.elapsed),
             down: self.down.and_then(|d| if let Press::List(h) = d { Some(h) } else { None }),
         };
-        let mut out = vec![paint(list_win::draw(&v), 1.0).into_any_element()];
+        let skin = app.amp.skin;
+        let picture = |classic: fn(&list_win::View) -> art::Art, float: fn(&list_win::View) -> float::Float| match skin {
+            Skin::Classic => paint(classic(&v), 1.0).into_any_element(),
+            Skin::Float => float_paint::paint(float(&v), 1.0, app.amp.sprites.clone()).into_any_element(),
+        };
+        let mut out = vec![picture(list_win::draw, float::list)];
         if !geo.shade {
             let [x, y, w, _] = geo.list();
+            let size = if skin == Skin::Float { 11.0 } else { 9.5 };
             for n in geo.top..(geo.top + geo.rows()).min(geo.len) {
                 let y = y + (n - geo.top) as i32 * ROW_H;
-                let color = if n == app.queue.slot { 0xff_ffff } else { art::GREEN };
+                let color = if n == app.queue.slot { skin.playing() } else { skin.ink() };
                 let (name, len) = track(n).map_or_else(|| ("…".to_string(), String::new()), |t| (song_name(t), format_clock(t.duration)));
                 let row = div().absolute().left(px(x as f32)).top(px(y as f32)).w(px(w as f32)).h(px(ROW_H as f32));
-                out.push(row.when(range.as_ref().is_some_and(|r| r.contains(&n)), |el| el.bg(rgb(art::SELECT))).into_any_element());
-                out.push(text([x + 2, y, w - 46, ROW_H], 1.0, format!("{}. {name}", n + 1), color).into_any_element());
-                out.push(text([x + w - 42, y, 40, ROW_H], 1.0, len, color).text_right().into_any_element());
+                out.push(row.when(range.as_ref().is_some_and(|r| r.contains(&n)), |el| el.bg(rgb(skin.select()))).into_any_element());
+                out.push(text([x + 2, y, w - 46, ROW_H], 1.0, size, format!("{}. {name}", n + 1), color).into_any_element());
+                out.push(text([x + w - 42, y, 40, ROW_H], 1.0, size, len, color).text_right().into_any_element());
             }
-            out.push(paint(list_win::draw_menu(&v), 1.0).into_any_element());
+            out.push(picture(list_win::draw_menu, float::list_menu));
         }
         if app.queue.has_wanted() {
             let _ = app.wake_tx.try_send(());
@@ -587,14 +609,21 @@ impl AmpWindow {
 }
 
 /// One line of system-font text in a skin box.
-fn text([x, y, w, h]: art::Rect, s: f32, line: String, color: u32) -> gpui::Div {
+fn text([x, y, w, h]: art::Rect, s: f32, size: f32, line: String, color: u32) -> gpui::Div {
     let at = |v: i32| px(v as f32 * s);
-    let el = div().absolute().left(at(x)).top(at(y)).w(at(w)).h(at(h)).line_height(at(h)).text_size(px(9.5 * s));
+    let el = div().absolute().left(at(x)).top(at(y)).w(at(w)).h(at(h)).line_height(at(h)).text_size(px(size * s));
     el.overflow_hidden().whitespace_nowrap().text_color(rgb(color)).child(line)
 }
 
 impl Render for AmpWindow {
     fn render(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
+        let skin = self.app.read(cx).amp.skin;
+        if self.skin != skin {
+            self.skin = skin;
+            // Float shows the desktop through its slits and round corners; a shadow would fill them with a rectangle.
+            window.set_background_appearance(skin.backdrop());
+            appkit::shadow(appkit::number(window), skin == Skin::Classic);
+        }
         let focused = window.is_window_active();
         let layers = match self.win {
             Win::Main => self.main_picture(focused, cx),
@@ -607,7 +636,7 @@ impl Render for AmpWindow {
             .relative()
             .size_full()
             .overflow_hidden()
-            .bg(rgb(art::BODY_BOTTOM))
+            .when(skin == Skin::Classic, |el| el.bg(rgb(art::BODY_BOTTOM)))
             .track_focus(&self.focus)
             .on_key_down(cx.listener(|this, ev, _, cx| this.key(ev, cx)))
             .on_mouse_down(MouseButton::Left, cx.listener(Self::mouse_down))

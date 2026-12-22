@@ -1339,8 +1339,6 @@
   "settings.hp_planar": "Planar",
   "settings.hp_closed": "Closed",
   "settings.hp_wireless": "Wireless",
-  "mini.mod_failed": "Mini Player mod failed",
-  "mini.use_native": "Use native capsule",
   "menu.layout_default": "Default",
   "menu.layout_next": "Next Layout",
   "toast.workspace_reset_failed": "Workspace reset failed: {error}",

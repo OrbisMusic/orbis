@@ -1,13 +1,13 @@
-use crate::compose_load::{load_active_layout, load_active_theme, resolve_auto_docked, resolve_enabled_mods, resolve_mini_player, resolve_toast_mod};
+use crate::compose_load::{load_active_layout, load_active_theme, resolve_auto_docked, resolve_enabled_mods, resolve_toast_mod};
 use crate::config_home::OrbisHome;
 use crate::layout_v2::{LayoutTree, load_layout_click_state, studio_reference_layout_v2};
 use crate::mod_manifest::{ModManifest, ModPlace};
 use crate::settings_file::{AppearanceMode, UserSettings};
-use crate::theme_pack::{MiniPlayerOverride, SemanticColors, ThemeChrome, ThemeLayoutRef, ThemePack, ThemeTypography};
+use crate::theme_pack::{SemanticColors, ThemeChrome, ThemeLayoutRef, ThemePack, ThemeTypography};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
-/// Fully resolved theme tokens, typography, chrome, takeover flag, and mini-player override.
+/// Fully resolved theme tokens, typography, chrome, and takeover flag.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct ResolvedTheme {
     pub id: String,
@@ -16,7 +16,6 @@ pub struct ResolvedTheme {
     pub typography: ThemeTypography,
     pub chrome: ThemeChrome,
     pub takeover: bool,
-    pub mini_player: Option<MiniPlayerOverride>,
     #[serde(default)]
     pub widgets_skin: Option<String>,
 }
@@ -55,7 +54,6 @@ impl ComposedWorkspace {
                 typography: theme.typography,
                 chrome: theme.chrome,
                 takeover: false,
-                mini_player: None,
                 widgets_skin: None,
             },
             has_stage_or_settings: layout.has_stage_or_settings(),
@@ -136,7 +134,6 @@ pub fn resolve_workspace(
         chrome.window_blur = blur;
     }
 
-    let mini_player = resolve_mini_player(&theme, &layout, &user_disabled);
     let widgets_skin = theme.widgets.skin.clone();
     let mounted = layout.mounted_mod_names();
     let auto_docked = if theme.takeover { Vec::new() } else { resolve_auto_docked(&enabled_mods, &mounted, installed_mods) };
@@ -145,7 +142,7 @@ pub fn resolve_workspace(
     let has_stage_or_settings = layout.has_stage_or_settings();
 
     ComposedWorkspace {
-        theme: ResolvedTheme { id: theme.id, name: theme.name, colors, typography, chrome, takeover: theme.takeover, mini_player, widgets_skin },
+        theme: ResolvedTheme { id: theme.id, name: theme.name, colors, typography, chrome, takeover: theme.takeover, widgets_skin },
         layout,
         enabled_mods,
         auto_docked,

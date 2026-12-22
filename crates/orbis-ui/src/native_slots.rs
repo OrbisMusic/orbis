@@ -54,9 +54,18 @@ pub fn classify_slot(slot: NativeSlot) -> SlotSurface {
         S::ListenLater => SlotSurface::Page(ActiveNav::ListenLater),
         S::Settings => SlotSurface::Page(ActiveNav::Settings),
         S::Playlist => SlotSurface::Playlist,
-        S::Hero | S::Shelf | S::UpNext | S::VuRack | S::Spectrum | S::Waveform | S::Peq | S::LensDrawer | S::FidelityPill | S::MiniPlayer | S::ClassicAmp => {
-            SlotSurface::Widget
-        }
+        S::Hero
+        | S::Shelf
+        | S::UpNext
+        | S::VuRack
+        | S::Spectrum
+        | S::Waveform
+        | S::Peq
+        | S::LensDrawer
+        | S::FidelityPill
+        | S::MiniPlayer
+        | S::ClassicAmp
+        | S::FloatAmp => SlotSurface::Widget,
         S::Empty => SlotSurface::Empty,
     }
 }
@@ -101,7 +110,7 @@ pub fn render_native_slot(app: &OrbisApp, slot: NativeSlot, p: Palette, live_met
             Some(pill("slot-fidelity", t(app.session.locale, "widgets.kind_fidelity"), p, cx, |a| a.modal = Some(ModalKind::FidelityLedger)))
         }
         NativeSlot::MiniPlayer => Some(render_mini_player(app, p, Instant::now(), cx)),
-        NativeSlot::ClassicAmp => Some(crate::amp::render_library(app, p, cx)),
+        NativeSlot::ClassicAmp | NativeSlot::FloatAmp => Some(crate::amp::render_library(app, p, cx)),
         _ => None,
     }
 }

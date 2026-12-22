@@ -59,7 +59,7 @@ impl OrbisApp {
                 }
             }
             "app.command_palette" => self.open_command_palette(),
-            "app.mini_player" => self.toggle_mini_player(),
+            "app.mini_player" => self.toggle_mini_player(cx),
             "app.visualizer" => {
                 if crate::visualizer::VisualizerState::AVAILABLE && !self.audio.is_remote() {
                     self.toggle_visualizer()

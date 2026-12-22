@@ -136,7 +136,6 @@ fn views_that_draw_another_views_content_follow_it() {
     let mirrored = |k: ViewKey| of(k).with_mirrors();
     assert!(mirrored(ViewKey::Slot(NativeSlot::Sidebar)).contains(&ViewKey::Layer(LayerKind::Drawers)));
     assert!(mirrored(ViewKey::Slot(NativeSlot::Settings)).contains(&ViewKey::Layer(LayerKind::SettingsModal)));
-    assert!(Region::MOD_ALL.with_mirrors().contains(&ViewKey::Slot(NativeSlot::MiniPlayer)));
     assert!(mirrored(ViewKey::Layer(LayerKind::MiniPlayer)).contains(&ViewKey::Slot(NativeSlot::MiniPlayer)));
     // Nothing else is drawn twice.
     for k in [ViewKey::Slot(NativeSlot::Stage), ViewKey::PlayerClock, ViewKey::Layer(LayerKind::Toast), ViewKey::Layer(LayerKind::Modal)] {

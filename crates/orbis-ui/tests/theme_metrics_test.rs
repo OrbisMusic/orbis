@@ -20,7 +20,6 @@ fn resolved_with(
         typography: ThemeTypography { ui_font: ui_font.map(str::to_string), mono_font: mono_font.map(str::to_string), base_size },
         chrome: ThemeChrome { corner_radius, border_width, ..ThemeChrome::default() },
         takeover: false,
-        mini_player: None,
         widgets_skin: None,
     }
 }

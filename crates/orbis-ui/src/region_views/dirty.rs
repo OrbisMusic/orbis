@@ -7,12 +7,12 @@ use gpui::SharedString;
 use orbis_deck::NativeSlot;
 use std::ops::{BitOr, BitOrAssign};
 
-// Bits 0..26 are the native slots in `NativeSlot` order, then the root, the player bar and its four parts, the ten
+// Bits 0..27 are the native slots in `NativeSlot` order, then the root, the player bar and its four parts, the ten
 // layers, and one bit for every mod block.
-const ROOT: u32 = 26;
-const PLAYER_BAR: u32 = 27;
-const LAYER0: u32 = 32;
-const MODS: u32 = 42;
+const ROOT: u32 = 27;
+const PLAYER_BAR: u32 = 28;
+const LAYER0: u32 = 33;
+const MODS: u32 = 43;
 const _: () = assert!(NativeSlot::ALL.len() == ROOT as usize, "one region bit per native slot");
 
 /// A set of views ([`ViewKey`]s), one bit each.
@@ -52,16 +52,18 @@ impl Region {
         Self(self.0 & !other.0)
     }
 
-    /// Every slot that shows a page: the stage router, the fixed pages, the playlist and the Classic Amp library.
+    /// Every slot that shows a page: the stage router, the fixed pages, the playlist and the library of the amp skins.
     #[must_use]
     pub fn stage() -> Self {
-        let page =
-            |s: &&NativeSlot| matches!(classify_slot(**s), SlotSurface::Stage | SlotSurface::Page(_) | SlotSurface::Playlist) || **s == NativeSlot::ClassicAmp;
+        let page = |s: &&NativeSlot| {
+            matches!(classify_slot(**s), SlotSurface::Stage | SlotSurface::Page(_) | SlotSurface::Playlist)
+                || matches!(s, NativeSlot::ClassicAmp | NativeSlot::FloatAmp)
+        };
         NativeSlot::ALL.iter().filter(page).fold(Self::NONE, |r, s| r | Self::of(&ViewKey::Slot(*s)))
     }
 
     /// Adds the views that draw another view's content: the compact sidebar drawer (the sidebar), the settings modal
-    /// (the Settings page), a mini player block (the mini player), and the mini player's mod override (mods).
+    /// (the Settings page), and a mini player block (the mini player).
     #[must_use]
     pub fn with_mirrors(self) -> Self {
         let of = |k: ViewKey| Self::of(&k);
@@ -69,7 +71,6 @@ impl Region {
         let mini = of(ViewKey::Layer(LayerKind::MiniPlayer));
         let r = mirror(self, of(ViewKey::Slot(NativeSlot::Sidebar)), of(ViewKey::Layer(LayerKind::Drawers)));
         let r = mirror(r, of(ViewKey::Slot(NativeSlot::Settings)), of(ViewKey::Layer(LayerKind::SettingsModal)));
-        let r = mirror(r, Self::MOD_ALL, mini);
         mirror(r, mini, of(ViewKey::Slot(NativeSlot::MiniPlayer)))
     }
 }

@@ -1,7 +1,7 @@
 use crate::config_home::valid_slug;
 use crate::error::{Result, bail};
 use crate::layout_v2::BlockContent;
-use crate::theme_pack::{MiniPlayerOverride, SemanticColors, ThemeChrome, ThemeLayoutRef, ThemeMode, ThemeModsSpec, ThemePack, ThemePalette, ThemeTypography};
+use crate::theme_pack::{SemanticColors, ThemeChrome, ThemeLayoutRef, ThemeMode, ThemeModsSpec, ThemePack, ThemePalette, ThemeTypography};
 use serde::{Deserialize, Deserializer};
 use std::collections::BTreeMap;
 
@@ -26,7 +26,6 @@ struct RawThemePack {
     typography: ThemeTypography,
     chrome: ThemeChrome,
     layout: ThemeLayoutRef,
-    mini_player: Option<MiniPlayerOverride>,
     widgets: crate::theme_pack::ThemeWidgets,
     mods: ThemeModsSpec,
 }
@@ -45,7 +44,6 @@ impl Default for RawThemePack {
             typography: ThemeTypography::default(),
             chrome: ThemeChrome::default(),
             layout: ThemeLayoutRef::default(),
-            mini_player: None,
             widgets: Default::default(),
             mods: ThemeModsSpec::default(),
         }
@@ -81,7 +79,6 @@ impl<'de> Deserialize<'de> for ThemePack {
             typography: raw.typography,
             chrome: raw.chrome,
             layout: raw.layout,
-            mini_player: raw.mini_player,
             widgets: raw.widgets,
             mods: raw.mods,
         })
@@ -113,16 +110,6 @@ pub(crate) fn validate_theme_pack(pack: &mut ThemePack, fallback_slug: Option<&s
             && !valid_slug(mod_name)
         {
             bail!("invalid mod slug {mod_name:?} in slot_overrides");
-        }
-    }
-    if let Some(ref mp) = pack.mini_player {
-        if !valid_slug(&mp.mod_name) {
-            bail!("invalid mini_player mod slug {:?}", mp.mod_name);
-        }
-        if let Some([w, h]) = mp.size
-            && (!w.is_finite() || !h.is_finite() || w <= 0.0 || h <= 0.0)
-        {
-            bail!("invalid mini_player size [{w}, {h}]");
         }
     }
     match &mut pack.layout {

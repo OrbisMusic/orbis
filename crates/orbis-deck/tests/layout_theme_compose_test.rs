@@ -71,7 +71,7 @@ fn adaptive_palette_switches_and_user_color_overrides_win() {
     assert_eq!(over.theme.colors.danger, "#ef4444");
     assert_eq!(over.theme.typography.ui_font.as_deref(), Some("Inter"));
     assert_eq!(over.theme.chrome.corner_radius, 8.0);
-    assert_eq!((NativeSlot::ALL.len(), SemanticColors::TOKENS.len()), (26, 33));
+    assert_eq!((NativeSlot::ALL.len(), SemanticColors::TOKENS.len()), (27, 33));
     let _ = fs::remove_dir_all(&root);
 }
 
@@ -79,7 +79,7 @@ fn adaptive_palette_switches_and_user_color_overrides_win() {
 fn tristate_mods_takeover_suppression_and_slot_overrides_compose() {
     let (root, home) = fresh_home("compose");
     fs::write(home.paths().layouts.join("base-layout.json"), r#"{"id":"base-layout","name":"Base","titlebar":"none","traffic_lights":[12,14],"root":{"kind":"row","id":"root","children":[{"kind":"block","id":"left-bar","content":{"native":"sidebar"}},{"kind":"block","id":"main-stage","content":{"native":"stage"}}]}}"#).unwrap();
-    let theme_base = r#"{"id":"normal-pack","name":"Normal","mode":"dark","takeover":false,"layout":"base-layout","mini_player":{"mod":"mini-viz","props":{"compact":true},"size":[360,96]},"mods":{"enable":["status-bar","lyrics-panel","custom-toast"],"disable":["eq-drawer"],"slot_overrides":{"left-bar":{"mod":"retro-nav","props":{"role":"nav"}}}}}"#;
+    let theme_base = r#"{"id":"normal-pack","name":"Normal","mode":"dark","takeover":false,"layout":"base-layout","mods":{"enable":["status-bar","lyrics-panel","custom-toast"],"disable":["eq-drawer"],"slot_overrides":{"left-bar":{"mod":"retro-nav","props":{"role":"nav"}}}}}"#;
     let theme_path = home.paths().themes.join("normal-pack.json");
     fs::write(&theme_path, theme_base).unwrap();
 
@@ -98,7 +98,6 @@ fn tristate_mods_takeover_suppression_and_slot_overrides_compose() {
     assert_eq!(ws.auto_docked, [(ModPlace::Top, "status-bar".into()), (ModPlace::Bottom, "eq-drawer".into())]);
     assert_eq!(ws.active_toast_mod.as_deref(), Some("custom-toast"));
     assert!(ws.has_stage_or_settings);
-    assert_eq!(ws.theme.mini_player.as_ref().map(|m| &*m.mod_name), Some("mini-viz"));
 
     fs::write(&theme_path, theme_base.replace("false", "true")).unwrap();
     let tk = resolve_workspace(&home, &settings, false, &installed, None);

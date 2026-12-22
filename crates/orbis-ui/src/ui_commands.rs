@@ -16,6 +16,7 @@ impl OrbisApp {
             // Keep the View ▸ Layout tick in sync however the theme changed.
             crate::app_menus::set_localized_menus(cx, self.session.locale);
             // The root render does it too, but the main window may be hidden behind the skin's small ones.
+            self.mini_sync();
             self.amp_sync(cx);
         }
         if cmd.starts_with("widgets.") {
@@ -30,6 +31,9 @@ impl OrbisApp {
 
     fn run_command(&mut self, cmd: &str, a: &Value) -> Result<Value, String> {
         let snap = self.shell_snapshot();
+        if cmd == "theme.switch" && !self.mini_player.active {
+            self.mini_player.back = Some(self.shell.workspace.theme.id.clone());
+        }
         if let Some(out) = self.shell.run_workspace_command(cmd, a, &snap) {
             self.sync_theme_metrics();
             return out;

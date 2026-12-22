@@ -251,7 +251,7 @@ pub struct OrbisApp {
     pub resizing_sidebar: bool,
     pub compact_sidebar_open: bool,
     pub layout: LayoutMetrics,
-    pub(crate) applied_blur: bool,
+    pub(crate) applied_backdrop: gpui::WindowBackgroundAppearance,
     pub importing: bool,
     pub backup_ui: crate::device_actions::BackupUiState,
     pub wake_tx: async_channel::Sender<()>,
