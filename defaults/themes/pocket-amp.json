@@ -1,0 +1,9 @@
+{
+  "id": "pocket-amp",
+  "name": "Pocket Amp",
+  "author": "Orbis",
+  "version": "1.0.0",
+  "mode": "adaptive",
+  "takeover": true,
+  "layout": "pocket-amp"
+}

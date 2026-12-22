@@ -2,18 +2,18 @@
 //! and the library in the app's main window (a native slot per skin). Drawn natively; there are no skin files.
 //! shortcut: window positions and which windows are open last for the session; save them with the UI state if that is missed.
 
-mod appkit;
-mod art;
+pub(crate) mod appkit;
+pub(crate) mod art;
 mod dock;
 mod eq_win;
 mod float;
 mod float_art;
 mod float_paint;
-mod host;
+pub(crate) mod host;
 mod lib_win;
 mod library;
 mod list_win;
-mod main_win;
+pub(crate) mod main_win;
 #[cfg(test)]
 mod tests;
 
@@ -28,8 +28,8 @@ use crate::shell_logic::tree_has_slot;
 use crate::state::{ActiveNav, OrbisApp};
 use art::{Art, Px};
 use gpui::{
-    App, AppContext, Bounds, Context, Entity, EntityId, IntoElement, Styled, WindowBackgroundAppearance, WindowBounds, WindowHandle, WindowOptions, canvas,
-    fill, point, px, rgb, size,
+    App, AppContext, Bounds, Context, Entity, EntityId, IntoElement, Styled, Window, WindowBackgroundAppearance, WindowBounds, WindowHandle, WindowOptions,
+    canvas, fill, point, px, rgb, size,
 };
 use host::AmpWindow;
 use orbis_deck::{LayoutNodeV2, NativeSlot};
@@ -217,9 +217,10 @@ impl OrbisApp {
         let n = self.amp.numbers[Win::Library as usize];
         self.amp.numbers = [0, 0, 0, n];
         self.shell.traffic_lights = None; // the frame comes back with its buttons showing
+        let framed = !self.mini_player.is_shaped();
         cx.spawn(async move |_, _| {
-            appkit::framed(n, true);
-            appkit::shadow(n, true);
+            appkit::framed(n, framed);
+            appkit::shadow(n, framed);
             appkit::show(n, true);
         })
         .detach();
@@ -434,6 +435,12 @@ impl OrbisApp {
         });
     }
 
+    /// Starts dragging the app window itself, for a player without a title bar.
+    pub(crate) fn amp_drag_window(&mut self, window: &Window) {
+        let n = appkit::number(window);
+        self.amp.drag = appkit::last_frame(n).map(|f| Drag { mouse: appkit::mouse().0, moving: vec![(n, f)], fixed: Vec::new() });
+    }
+
     pub(crate) fn amp_drag_move(&mut self, cx: &mut Context<'_, Self>) {
         let Some(d) = &self.amp.drag else { return };
         let (at, screen) = appkit::mouse();
@@ -451,6 +458,22 @@ impl OrbisApp {
         let to = dock::stretch(f, &d.fixed, &screen, x - d.mouse.0, d.mouse.1 - y, min);
         self.amp.lib_size = Some((to.w, to.h));
         cx.spawn(async move |_, _| appkit::set_frames(&[(n, to)])).detach();
+    }
+
+    /// Pauses at the start of the track.
+    pub(crate) fn stop_playback(&mut self) {
+        if self.is_playing() {
+            self.toggle_play();
+        }
+        self.seek_to(0.0);
+    }
+
+    /// Switches every equalizer band on, or all of them off.
+    pub(crate) fn toggle_eq(&mut self) {
+        let mut cfg = self.session.dsp.clone();
+        let on = !cfg.bands.iter().any(|b| b.enabled);
+        cfg.bands.iter_mut().for_each(|b| b.enabled = on);
+        self.apply_dsp_silent(cfg);
     }
 
     pub(crate) fn amp_drag_end(&mut self) {
@@ -509,12 +532,13 @@ fn open(app: &Entity<OrbisApp>, cx: &mut App) {
     .detach();
 }
 
-/// Draws `art` at `scale`, edges rounded to whole points so neighbouring rectangles leave no seams.
-fn paint(art: Art, scale: f32) -> impl IntoElement {
+/// Draws `art` at `scale`, edges rounded to whole screen pixels so neighbouring rectangles leave no seams.
+pub(crate) fn paint(art: Art, scale: f32) -> impl IntoElement {
     canvas(
         |_, _, _| {},
         move |bounds, _, window, _| {
-            let at = |v: i32| (v as f32 * scale).round();
+            let dots = window.scale_factor();
+            let at = |v: i32| (v as f32 * scale * dots).round() / dots;
             for Px { x, y, w, h, c } in art.0 {
                 let origin = point(bounds.origin.x + px(at(x)), bounds.origin.y + px(at(y)));
                 window.paint_quad(fill(Bounds::new(origin, size(px(at(x + w) - at(x)), px(at(y + h) - at(y)))), rgb(c)));

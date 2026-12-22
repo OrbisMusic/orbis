@@ -1,6 +1,7 @@
 // Drives the main NSWindow through AppKit (objc) and libdispatch.
 #![allow(unsafe_code)]
 use super::*;
+use crate::amp::appkit;
 use cocoa::appkit::{NSApp, NSScreen, NSWindow, NSWindowButton, NSWindowCollectionBehavior, NSWindowStyleMask};
 use cocoa::base::{BOOL, NO, YES, id, nil};
 use cocoa::foundation::{NSAutoreleasePool, NSInteger, NSPoint, NSRect, NSSize};
@@ -147,7 +148,8 @@ unsafe fn apply_sticky_level(win: id, sticky: bool, restored_behavior: u64) {
     }
 }
 
-pub fn enter_mini_window(target_w: f32, target_h: f32, sticky: bool) -> Option<SavedWindowState> {
+/// `shaped` takes the window's frame and shadow away, for a player that is not a rectangle.
+pub fn enter_mini_window(target_w: f32, target_h: f32, sticky: bool, shaped: bool) -> Option<SavedWindowState> {
     // SAFETY: returns before any AppKit call off the main thread; the window comes from `active_window`.
     let saved = unsafe {
         if !is_main_thread() {
@@ -165,11 +167,21 @@ pub fn enter_mini_window(target_w: f32, target_h: f32, sticky: bool) -> Option<S
         if style_mask.contains(NSWindowStyleMask::NSFullScreenWindowMask) {
             let _: () = msg_send![win, toggleFullScreen: nil];
         }
+        set_framed(win, !shaped);
         set_zoom_enabled(win, false);
         apply_mini_frame(win, target_w, target_h);
         apply_sticky_level(win, sticky, orig_behavior);
     });
     saved
+}
+
+unsafe fn set_framed(win: id, on: bool) {
+    // SAFETY: `win` is a live NSWindow (caller contract), on the main thread.
+    let (mask, number): (u64, isize) = unsafe { (msg_send![win, styleMask], msg_send![win, windowNumber]) };
+    if (mask & NSWindowStyleMask::NSTitledWindowMask.bits() != 0) != on {
+        appkit::framed(number, on);
+        appkit::shadow(number, on);
+    }
 }
 
 unsafe fn apply_mini_frame(win: id, target_w: f32, target_h: f32) {
@@ -225,6 +237,7 @@ pub fn exit_mini_window(saved: Option<SavedWindowState>) {
     // SAFETY: runs on the main queue; `active_window` yields a live NSWindow for the AppKit calls.
     defer_on_main_queue(move || unsafe {
         let Some(win) = active_window() else { return };
+        set_framed(win, true);
         apply_sticky_level(win, false, saved.map(|s| s.collection_behavior).unwrap_or(0));
         set_zoom_enabled(win, true);
         win.setMinSize_(NSSize::new(FULL_MIN_W, FULL_MIN_H));

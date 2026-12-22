@@ -1,4 +1,5 @@
 mod actions;
+mod boombox;
 mod faceplate;
 mod lcd;
 mod state;
@@ -7,7 +8,7 @@ mod tests;
 mod widgets;
 mod window_ctl;
 
-pub use state::{MINI_HEIGHT, MINI_WIDTH, MiniPlayerState};
+pub use state::{Look, MINI_HEIGHT, MINI_WIDTH, MiniPlayerState};
 pub use window_ctl::{WindowFrame, resize_main_window, set_traffic_lights_visible};
 
 use crate::assets::icon_svg;
@@ -26,6 +27,9 @@ use std::time::Instant;
 use widgets::{render_mini_titlebar, render_volume_knob};
 
 pub fn render_mini_player(app: &OrbisApp, p: Palette, now: Instant, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
+    if app.mini_player.look != Look::Steel {
+        return boombox::render(app, p, now, cx);
+    }
     let cur = app.current_track().cloned();
     let hud_label = if app.wave_dragging {
         cur.as_ref().map(|tr| format!("{} / {}", format_clock(app.session.elapsed), format_clock(tr.duration)))

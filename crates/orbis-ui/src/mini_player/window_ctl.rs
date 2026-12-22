@@ -33,7 +33,7 @@ fn finite_or(v: f64, fallback: f64) -> f64 {
 /// Computes a top-left-anchored frame in AppKit bottom-left screen coordinates,
 /// clamped so the window never slides off the visible desktop.
 pub fn anchor_top_left_frame(current: WindowFrame, target_w: f64, target_h: f64, screen: WindowFrame) -> WindowFrame {
-    let tw = finite_or(target_w, MINI_MIN_W).clamp(MINI_MIN_W, FULL_MAX_DIM);
+    let tw = finite_or(target_w, MINI_MIN_W).clamp(240.0, FULL_MAX_DIM);
     let th = finite_or(target_h, MINI_MIN_H).clamp(MINI_MIN_H, FULL_MAX_DIM);
     let (sx, sy) = (finite_or(screen.x, 0.0), finite_or(screen.y, 0.0));
     let sw = finite_or(screen.w, 1440.0).max(tw + SCREEN_EDGE_PAD * 2.0);

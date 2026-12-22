@@ -16,7 +16,7 @@ use std::time::{Duration, Instant};
 
 const FRAME: Duration = Duration::from_millis(33);
 /// One character of the scrolling title.
-const MARQUEE_STEP: f64 = 0.18;
+pub(crate) const MARQUEE_STEP: f64 = 0.18;
 /// Beyond this many rows the playlist shows `?` as the length of the selection instead of reading them all.
 const SUM_ROWS: u64 = 256;
 
@@ -54,7 +54,7 @@ pub struct AmpWindow {
 }
 
 /// `Artist - Title`, or the title alone.
-fn song_name(t: &Track) -> String {
+pub(crate) fn song_name(t: &Track) -> String {
     if t.artist.is_empty() { t.title.clone() } else { format!("{} - {}", t.artist, t.title) }
 }
 
@@ -278,12 +278,7 @@ impl AmpWindow {
             H::Prev => app.move_track(-1, false),
             H::Next => app.move_track(1, false),
             H::Play if app.is_playing() => app.seek_to(0.0),
-            H::Stop => {
-                if app.is_playing() {
-                    app.toggle_play();
-                }
-                app.seek_to(0.0);
-            }
+            H::Stop => app.stop_playback(),
             _ => app.toggle_play(),
         });
     }
@@ -294,10 +289,7 @@ impl AmpWindow {
             H::Shade => self.app.update(cx, |app, cx| app.amp_shade(Win::Eq, cx)),
             H::Close => self.app.update(cx, |app, cx| app.amp_show(Win::Eq, false, cx)),
             H::On => self.act([Dirty::Fidelity], cx, |app, _| {
-                let mut cfg = app.session.dsp.clone();
-                let on = !cfg.bands.iter().any(|b| b.enabled);
-                cfg.bands.iter_mut().for_each(|b| b.enabled = on);
-                app.apply_dsp_silent(cfg);
+                app.toggle_eq();
             }),
             H::Presets => self.in_library(cx, |app, _| app.open_settings_tab(SettingsTab::Audio)),
             // The core recalls the equalizer of each output by itself: the lamp only says so.
@@ -468,7 +460,7 @@ impl AmpWindow {
         let moving = playing || notice.is_some();
         let title = track.map_or_else(|| "Orbis Music".to_string(), |t| format!("{}. {} ({})", app.queue.slot + 1, song_name(t), format_clock(t.duration)));
         let title = notice.unwrap_or(title);
-        let bars = if playing { main_win::bars(&app.audio.meter_snapshot().spectrum_64) } else { [0; main_win::BARS] };
+        let bars = if playing { main_win::bars(&app.audio.meter_snapshot().spectrum_64, main_win::LEVELS) } else { [0; main_win::BARS] };
         let s = app.amp.scale(Win::Main) as f32;
         let mut v = main_win::View {
             shade: app.amp.shaded[Win::Main as usize],

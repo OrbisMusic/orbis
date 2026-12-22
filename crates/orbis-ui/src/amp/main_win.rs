@@ -201,12 +201,12 @@ pub fn marquee(text: &str, shift: usize, room: usize) -> String {
     text.chars().chain(gap.chars()).cycle().skip(shift % total).take(room + 12).collect()
 }
 
-/// Folds the 64 meter bins (0..=255) into the display's bars.
-pub fn bars(spectrum: &[u8]) -> [u8; BARS] {
+/// Folds the 64 meter bins (0..=255) into a display's `N` bars of up to `levels`.
+pub fn bars<const N: usize>(spectrum: &[u8], levels: u8) -> [u8; N] {
     std::array::from_fn(|i| {
-        let (a, b) = (i * spectrum.len() / BARS, (i + 1) * spectrum.len() / BARS);
+        let (a, b) = (i * spectrum.len() / N, (i + 1) * spectrum.len() / N);
         let top = spectrum.get(a..b.max(a + 1)).and_then(|s| s.iter().max()).copied().unwrap_or(0);
-        (u16::from(top) * u16::from(LEVELS) / 255) as u8
+        (u16::from(top) * u16::from(levels) / 255) as u8
     })
 }
 
@@ -288,7 +288,7 @@ pub fn draw(v: &View) -> Art {
             a.fill(39, 32, 5, 1, GREEN);
         }
         for (x, n) in [(48, hi / 10), (60, hi), (78, lo / 10), (90, lo)] {
-            a.digit(x, 26, n);
+            a.digit(x, 26, n, GREEN, Some(0x00_2200));
         }
         a.fill(72, 29, 2, 2, GREEN);
         a.fill(72, 35, 2, 2, GREEN);

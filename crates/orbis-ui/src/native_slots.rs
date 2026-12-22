@@ -65,7 +65,9 @@ pub fn classify_slot(slot: NativeSlot) -> SlotSurface {
         | S::FidelityPill
         | S::MiniPlayer
         | S::ClassicAmp
-        | S::FloatAmp => SlotSurface::Widget,
+        | S::FloatAmp
+        | S::BoomboxAmp
+        | S::PocketAmp => SlotSurface::Widget,
         S::Empty => SlotSurface::Empty,
     }
 }
@@ -109,7 +111,7 @@ pub fn render_native_slot(app: &OrbisApp, slot: NativeSlot, p: Palette, live_met
         NativeSlot::FidelityPill => {
             Some(pill("slot-fidelity", t(app.session.locale, "widgets.kind_fidelity"), p, cx, |a| a.modal = Some(ModalKind::FidelityLedger)))
         }
-        NativeSlot::MiniPlayer => Some(render_mini_player(app, p, Instant::now(), cx)),
+        NativeSlot::MiniPlayer | NativeSlot::BoomboxAmp | NativeSlot::PocketAmp => Some(render_mini_player(app, p, Instant::now(), cx)),
         NativeSlot::ClassicAmp | NativeSlot::FloatAmp => Some(crate::amp::render_library(app, p, cx)),
         _ => None,
     }

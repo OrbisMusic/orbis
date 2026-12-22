@@ -1,0 +1,6 @@
+{
+  "id": "pocket-amp",
+  "name": "Pocket Amp",
+  "titlebar": "none",
+  "root": { "kind": "block", "id": "pocket", "content": { "native": "pocket_amp" } }
+}

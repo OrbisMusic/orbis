@@ -1,0 +1,9 @@
+{
+  "id": "boombox-amp",
+  "name": "Boombox Amp",
+  "author": "Orbis",
+  "version": "1.0.0",
+  "mode": "adaptive",
+  "takeover": true,
+  "layout": "boombox-amp"
+}

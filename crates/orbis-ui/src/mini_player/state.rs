@@ -1,5 +1,37 @@
+use super::boombox::Grab;
 use super::window_ctl::SavedWindowState;
+use orbis_deck::{BlockContent, LayoutNodeV2, NativeSlot};
 use std::time::{Duration, Instant};
+
+/// Which of the small players the layout shows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Look {
+    #[default]
+    Steel,
+    Boombox,
+    Pocket,
+}
+
+impl Look {
+    /// The player that is the whole layout.
+    pub fn of(root: &LayoutNodeV2) -> Option<Self> {
+        let LayoutNodeV2::Block { content: BlockContent::Native { native }, .. } = root else { return None };
+        match native {
+            NativeSlot::MiniPlayer => Some(Self::Steel),
+            NativeSlot::BoomboxAmp => Some(Self::Boombox),
+            NativeSlot::PocketAmp => Some(Self::Pocket),
+            _ => None,
+        }
+    }
+
+    pub fn window_size(self) -> (f32, f32) {
+        match self {
+            Self::Steel => (MINI_WIDTH, MINI_HEIGHT),
+            Self::Boombox => (654.0, 324.0),
+            Self::Pocket => (255.0, 297.0),
+        }
+    }
+}
 
 pub const MINI_WIDTH: f32 = 488.0;
 pub const MINI_HEIGHT: f32 = 181.0;
@@ -10,6 +42,14 @@ const KNOB_LABEL_TTL: Duration = Duration::from_millis(1200);
 pub struct MiniPlayerState {
     /// The layout in use is the mini player and the window has its size (`OrbisApp::mini_sync`).
     pub active: bool,
+    /// The player shown while `active`.
+    pub look: Look,
+    /// What the pointer holds on the Boombox and Pocket players.
+    pub grab: Option<Grab>,
+    /// Their clock shows the time played instead of the time left.
+    pub count_up: bool,
+    /// How far the two speaker cones are out, 0..=1.
+    pub cones: std::cell::Cell<[f32; 2]>,
     /// The theme to go back to.
     pub back: Option<String>,
     pub sticky: bool,
@@ -43,6 +83,11 @@ pub struct MiniPlayerState {
 }
 
 impl MiniPlayerState {
+    /// The window has the outline of its picture.
+    pub fn is_shaped(&self) -> bool {
+        self.active && self.look != Look::Steel
+    }
+
     pub fn saved_behavior(&self) -> Option<u64> {
         self.saved_window.map(|s| s.collection_behavior)
     }

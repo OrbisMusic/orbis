@@ -1,0 +1,6 @@
+{
+  "id": "boombox-amp",
+  "name": "Boombox Amp",
+  "titlebar": "none",
+  "root": { "kind": "block", "id": "boombox", "content": { "native": "boombox_amp" } }
+}

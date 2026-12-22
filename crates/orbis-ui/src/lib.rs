@@ -169,6 +169,8 @@ fn root_mouse_move(this: &mut OrbisApp, ev: &MouseMoveEvent, zoom: f32, window: 
         let max_w = (this.layout.win_w * 0.34).clamp(SIDEBAR_MIN_WIDTH, SIDEBAR_MAX_WIDTH);
         this.sidebar_width = (f32::from(ev.position.x) / zoom).clamp(SIDEBAR_MIN_WIDTH, max_w);
         this.invalidate(Dirty::All, cx);
+    } else if this.mini_player.grab.is_some() {
+        this.boombox_drag(ev, cx);
     } else if this.mini_player.knob_drag.is_some() {
         this.drag_mini_knob(f32::from(ev.position.x), f32::from(ev.position.y));
         this.invalidate_each([Dirty::Volume, Dirty::Toast], cx);
@@ -220,6 +222,9 @@ fn finish_drag(this: &mut OrbisApp, cx: &mut Context<'_, OrbisApp>) {
     if this.carousel_drag.is_some() {
         this.finish_carousel_drag();
         this.invalidate_each(CAROUSELS, cx);
+    }
+    if this.mini_player.grab.take().is_some() {
+        this.amp_drag_end();
     }
     if this.mini_player.knob_drag.is_some() {
         this.release_mini_knob();
@@ -290,7 +295,8 @@ impl Render for OrbisApp {
         self.layout = LayoutMetrics::compute_zoomed(vw, vh, zoom, frame.has_sidebar, self.sidebar_width, self.compact_sidebar_open);
         let blur_on = self.mini_player.active || (self.layout.sidebar_shown() && slots.sidebar_blur);
         let plain = if blur_on { WindowBackgroundAppearance::Blurred } else { WindowBackgroundAppearance::Opaque };
-        let backdrop = self.amp.backdrop().unwrap_or(plain);
+        let shaped = self.mini_player.is_shaped().then_some(WindowBackgroundAppearance::Transparent);
+        let backdrop = self.amp.backdrop().or(shaped).unwrap_or(plain);
         if self.applied_backdrop != backdrop {
             self.applied_backdrop = backdrop;
             window.set_background_appearance(backdrop);

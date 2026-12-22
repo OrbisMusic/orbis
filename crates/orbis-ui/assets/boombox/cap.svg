@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="42" height="42" viewBox="-14 -14 28 28">
+<defs>
+<radialGradient id="cap" cx=".4" cy=".38" r=".62"><stop offset="0" stop-color="#d6d6d6"/><stop offset=".6" stop-color="#777"/><stop offset="1" stop-color="#3c3c3c"/></radialGradient>
+<pattern id="holes" width="3.2" height="5.4" patternUnits="userSpaceOnUse"><circle cx=".8" cy="1.35" r=".95" fill="#fff"/><circle cx="2.4" cy="4.05" r=".95" fill="#fff"/></pattern>
+<mask id="mesh" maskUnits="userSpaceOnUse" x="-14" y="-14" width="28" height="28"><rect x="-14" y="-14" width="28" height="28" fill="url(#holes)"/></mask>
+</defs>
+<circle r="13" fill="#303030"/><circle cx="-1.500" cy="-1" r="10.500" fill="url(#cap)" mask="url(#mesh)"/>
+<path d="M-9 9.400A13 13 0 0 0 12 -5" fill="none" stroke="#7c7c7c" stroke-width="1.200" opacity=".8"/>
+</svg>

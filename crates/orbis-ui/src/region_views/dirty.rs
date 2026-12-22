@@ -7,12 +7,12 @@ use gpui::SharedString;
 use orbis_deck::NativeSlot;
 use std::ops::{BitOr, BitOrAssign};
 
-// Bits 0..27 are the native slots in `NativeSlot` order, then the root, the player bar and its four parts, the ten
+// Bits 0..29 are the native slots in `NativeSlot` order, then the root, the player bar and its four parts, the ten
 // layers, and one bit for every mod block.
-const ROOT: u32 = 27;
-const PLAYER_BAR: u32 = 28;
-const LAYER0: u32 = 33;
-const MODS: u32 = 43;
+const ROOT: u32 = 29;
+const PLAYER_BAR: u32 = 30;
+const LAYER0: u32 = 35;
+const MODS: u32 = 45;
 const _: () = assert!(NativeSlot::ALL.len() == ROOT as usize, "one region bit per native slot");
 
 /// A set of views ([`ViewKey`]s), one bit each.
@@ -63,7 +63,7 @@ impl Region {
     }
 
     /// Adds the views that draw another view's content: the compact sidebar drawer (the sidebar), the settings modal
-    /// (the Settings page), and a mini player block (the mini player).
+    /// (the Settings page), and the blocks of the small players (the mini player layer).
     #[must_use]
     pub fn with_mirrors(self) -> Self {
         let of = |k: ViewKey| Self::of(&k);
@@ -71,7 +71,7 @@ impl Region {
         let mini = of(ViewKey::Layer(LayerKind::MiniPlayer));
         let r = mirror(self, of(ViewKey::Slot(NativeSlot::Sidebar)), of(ViewKey::Layer(LayerKind::Drawers)));
         let r = mirror(r, of(ViewKey::Slot(NativeSlot::Settings)), of(ViewKey::Layer(LayerKind::SettingsModal)));
-        mirror(r, mini, of(ViewKey::Slot(NativeSlot::MiniPlayer)))
+        [NativeSlot::MiniPlayer, NativeSlot::BoomboxAmp, NativeSlot::PocketAmp].into_iter().fold(r, |r, s| mirror(r, mini, of(ViewKey::Slot(s))))
     }
 }
 
@@ -209,6 +209,7 @@ impl OrbisApp {
                     | self.page_views(&[N::Home, N::Settings])
                     | slot(S::FidelityPill)
                     | slot(S::Peq)
+                    | layer(L::MiniPlayer)
                     | layer(L::Modal)
                     | layer(L::SettingsModal)
                     | layer(L::Menus)
