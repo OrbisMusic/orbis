@@ -446,6 +446,11 @@ impl MacWindowState {
                     standardWindowButton: NSWindowButton::NSWindowZoomButton
                 ];
 
+                // A window that lost its title bar after it was opened has no buttons.
+                if close_button == nil || min_button == nil || zoom_button == nil {
+                    return;
+                }
+
                 let mut close_button_frame: CGRect = msg_send![close_button, frame];
                 let mut min_button_frame: CGRect = msg_send![min_button, frame];
                 let mut zoom_button_frame: CGRect = msg_send![zoom_button, frame];
