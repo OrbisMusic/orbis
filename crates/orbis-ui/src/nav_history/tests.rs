@@ -117,13 +117,16 @@ fn history_preserves_scroll_offset_on_back_and_forward() {
     let mut h = NavHistory::default();
     h.record(loc(ActiveNav::Albums, None));
     h.current_scroll().set_offset(gpui::point(gpui::px(0.0), gpui::px(-420.0)));
+    h.current_base().set(7);
 
     h.record(loc(ActiveNav::Albums, Some("album-a")));
     assert_eq!(h.current_scroll().offset(), gpui::Point::default());
+    assert_eq!(h.current_base().get(), 0);
     h.current_scroll().set_offset(gpui::point(gpui::px(0.0), gpui::px(-150.0)));
 
     assert_eq!(back(&mut h), Some(loc(ActiveNav::Albums, None)));
     assert_eq!(h.current_scroll().offset(), gpui::point(gpui::px(0.0), gpui::px(-420.0)));
+    assert_eq!(h.current_base().get(), 7);
 
     let fwd = h.find(false, |_| true).and_then(|i| h.jump(i));
     assert_eq!(fwd, Some(loc(ActiveNav::Albums, Some("album-a"))));

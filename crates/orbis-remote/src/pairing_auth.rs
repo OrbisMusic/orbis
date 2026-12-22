@@ -1,7 +1,8 @@
 mod tokens;
 
 pub use crate::pairing_crypto::{build_qr_matrix, hash_token};
-pub(crate) use crate::pairing_crypto::{ct_eq, random_hex, random_six_digit_pin};
+pub(crate) use crate::pairing_crypto::{random_hex, random_six_digit_pin};
+use orbis_control::secrets::ct_eq;
 use orbis_db::OrbisDb;
 use orbis_types::PairedDevice;
 use std::collections::{HashMap, VecDeque};

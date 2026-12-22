@@ -210,12 +210,12 @@ fn range_to_ask(top: f32, view: f32, row: f32, count: usize, has: Range<usize>) 
 const STRETCH: f32 = 4_000_000.0;
 
 /// How many rows of `row` px are laid out at once: enough that the rows a mod makes fit in a quarter of them.
-fn stretch_rows(row: f32) -> usize {
+pub(crate) fn stretch_rows(row: f32) -> usize {
     ((STRETCH / row.max(1.0)) as usize).max(4 * MAX_ROWS as usize)
 }
 
 /// The first row to lay out when the list is `top` px below row `base`: another one only near an end of the stretch.
-fn stretch_base(base: usize, top: f32, row: f32, span: usize, count: usize) -> usize {
+pub(crate) fn stretch_base(base: usize, top: f32, row: f32, span: usize, count: usize) -> usize {
     let (last, at) = (count.saturating_sub(span), (top / row.max(1.0)) as usize);
     let near_end = (at < span / 4 && base > 0) || (at > span / 4 * 3 && base < last);
     if near_end { (base + at).saturating_sub(span / 2).min(last) } else { base.min(last) }

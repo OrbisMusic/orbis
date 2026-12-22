@@ -1,10 +1,10 @@
-use super::keychain;
+use super::{get_secret, set_secret};
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use std::io::{Read, Write};
-use std::net::TcpListener;
+use std::io::{BufRead, BufReader, Read, Write};
+use std::net::{TcpListener, TcpStream};
 use std::time::{Duration, Instant};
 
 pub(super) const GDRIVE_TOKEN_KEY: &str = "gdrive-oauth-token";
@@ -47,13 +47,8 @@ pub fn connect_oauth(client_id: &str) -> Result<Option<String>, String> {
         .append_pair("access_type", "offline")
         .append_pair("prompt", "consent");
 
-    let _ = std::process::Command::new("open").arg(auth_url.as_str()).spawn();
-    let mut stream = wait_for_loopback(&listener, Duration::from_secs(120))?;
-    let mut buf = [0_u8; 4096];
-    let n = stream.read(&mut buf).map_err(|e| e.to_string())?;
-    let req = String::from_utf8_lossy(&buf[..n]);
-    let path = req.lines().next().and_then(|l| l.split_whitespace().nth(1)).unwrap_or("/");
-    let parsed = url::Url::parse(&format!("http://127.0.0.1{path}")).map_err(|e| e.to_string())?;
+    std::process::Command::new("open").arg(auth_url.as_str()).spawn().map_err(|e| format!("open the browser: {e}"))?;
+    let (mut stream, parsed) = wait_for_callback(&listener, Duration::from_secs(120))?;
     let got_state = parsed.query_pairs().find(|(k, _)| k == "state").map(|(_, v)| v.into_owned());
     let code = parsed.query_pairs().find(|(k, _)| k == "code").map(|(_, v)| v.into_owned()).filter(|_| got_state.as_deref() == Some(state.as_str()));
     let html = if code.is_some() {
@@ -69,12 +64,12 @@ pub fn connect_oauth(client_id: &str) -> Result<Option<String>, String> {
         None,
     )?;
     let email = super::gdrive::fetch_email(&token.access_token);
-    keychain::set_secret(GDRIVE_TOKEN_KEY, &serde_json::to_string(&token).map_err(|e| e.to_string())?)?;
+    set_secret(GDRIVE_TOKEN_KEY, &serde_json::to_string(&token).map_err(|e| e.to_string())?)?;
     Ok(email)
 }
 
 pub(super) fn valid_access_token(client_id: &str) -> Result<String, String> {
-    let raw = keychain::get_secret(GDRIVE_TOKEN_KEY).ok_or_else(|| "Google Drive not connected".to_string())?;
+    let raw = get_secret(GDRIVE_TOKEN_KEY).ok_or_else(|| "Google Drive not connected".to_string())?;
     let mut blob: TokenBlob = serde_json::from_str(&raw).map_err(|e| e.to_string())?;
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
     if now + 60 < blob.expires_unix {
@@ -84,27 +79,36 @@ pub(super) fn valid_access_token(client_id: &str) -> Result<String, String> {
     let updated = post_token(&[("client_id", client_id.trim()), ("refresh_token", &refresh), ("grant_type", "refresh_token")], Some(refresh.clone()))?;
     blob.access_token = updated.access_token.clone();
     blob.expires_unix = updated.expires_unix;
-    keychain::set_secret(GDRIVE_TOKEN_KEY, &serde_json::to_string(&blob).map_err(|e| e.to_string())?)?;
+    set_secret(GDRIVE_TOKEN_KEY, &serde_json::to_string(&blob).map_err(|e| e.to_string())?)?;
     Ok(blob.access_token)
 }
 
-fn wait_for_loopback(listener: &TcpListener, timeout: Duration) -> Result<std::net::TcpStream, String> {
+/// Waits for the browser to ask for `/callback`. Browsers also open connections they send nothing on, or ask for an icon:
+/// those are dropped, each after at most two seconds.
+fn wait_for_callback(listener: &TcpListener, timeout: Duration) -> Result<(TcpStream, url::Url), String> {
     let start = Instant::now();
-    loop {
+    while start.elapsed() < timeout {
         match listener.accept() {
             Ok((stream, _)) => {
-                let _ = stream.set_nonblocking(false);
-                return Ok(stream);
-            }
-            Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
-                if start.elapsed() >= timeout {
-                    return Err("Google OAuth timed out after 120s".into());
+                if let Some(url) = read_callback(&stream) {
+                    return Ok((stream, url));
                 }
-                std::thread::sleep(Duration::from_millis(50));
             }
+            Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => std::thread::sleep(Duration::from_millis(50)),
             Err(e) => return Err(format!("oauth callback: {e}")),
         }
     }
+    Err("Google OAuth timed out after 120s".into())
+}
+
+/// The address asked for, when it is the callback.
+fn read_callback(stream: &TcpStream) -> Option<url::Url> {
+    stream.set_nonblocking(false).ok()?;
+    stream.set_read_timeout(Some(Duration::from_secs(2))).ok()?;
+    let mut line = String::new();
+    BufReader::new(stream.take(8192)).read_line(&mut line).ok()?;
+    let url = url::Url::parse(&format!("http://127.0.0.1{}", line.split_whitespace().nth(1)?)).ok()?;
+    (url.path() == "/callback").then_some(url)
 }
 
 fn post_token(params: &[(&str, &str)], fallback_refresh: Option<String>) -> Result<TokenBlob, String> {
@@ -116,7 +120,7 @@ fn post_token(params: &[(&str, &str)], fallback_refresh: Option<String>) -> Resu
     let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().map_err(|e| e.to_string())?;
     let val: serde_json::Value = rt.block_on(async move {
         let _ = rustls::crypto::ring::default_provider().install_default();
-        let client = reqwest::Client::new();
+        let client = reqwest::Client::builder().timeout(Duration::from_secs(60)).build().map_err(|e| e.to_string())?;
         let resp = client
             .post("https://oauth2.googleapis.com/token")
             .header("Content-Type", "application/x-www-form-urlencoded")
@@ -131,4 +135,24 @@ fn post_token(params: &[(&str, &str)], fallback_refresh: Option<String>) -> Resu
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
     let refresh = val.get("refresh_token").and_then(|v| v.as_str()).map(str::to_owned).or(fallback_refresh);
     Ok(TokenBlob { access_token: access, refresh_token: refresh, expires_unix: now + expires_in })
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sign_in_waits_past_silent_and_unrelated_connections() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        listener.set_nonblocking(true).unwrap();
+        let addr = listener.local_addr().unwrap();
+        let _silent = TcpStream::connect(addr).unwrap();
+        let mut icon = TcpStream::connect(addr).unwrap();
+        icon.write_all(b"GET /favicon.ico HTTP/1.1\r\n\r\n").unwrap();
+        let mut real = TcpStream::connect(addr).unwrap();
+        real.write_all(b"GET /callback?state=s&code=c HTTP/1.1\r\n\r\n").unwrap();
+        let (_, url) = wait_for_callback(&listener, Duration::from_secs(30)).unwrap();
+        assert_eq!(url.query(), Some("state=s&code=c"));
+    }
 }

@@ -4,7 +4,10 @@ use crate::artists::artist_grid_metrics;
 use crate::region_views::Dirty;
 use crate::state::{ActiveNav, OrbisApp};
 use crate::theme::Palette;
-use crate::tracks::{TableScope, TrackSortColumn, page_rows::TABLE_ROW_H};
+use crate::tracks::{
+    TableScope, TrackSortColumn,
+    page_rows::{TABLE_ROW_H, stretch_around},
+};
 use gpui::{Context, Rgba, ScrollHandle, Styled, point, px};
 use orbis_types::Track;
 use orbis_types::alpha::{AlphaTarget, alpha_bucket};
@@ -23,6 +26,8 @@ pub(super) struct AlphaContext {
     pub grid_window: crate::tracks::page_rows::RowWindow,
     pub active_bucket: Option<usize>,
     pub offsets: [Option<u64>; 27],
+    /// Rows of a list that lays out a stretch of them at a time (the tracks table).
+    pub stretched: Option<usize>,
 }
 
 fn hash_target(target: &AlphaTarget) -> u64 {
@@ -82,17 +87,19 @@ pub(super) fn alpha_context(app: &OrbisApp, scroll: &ScrollHandle, p: Palette) -
     let scroll_key = hash_target(&target);
     let offsets = app.pages.alpha_index(&target).map_or([None; 27], |a| a.offsets);
     let active_bucket = app.alpha_bar.active_pinned(scroll_key, scroll_y).or_else(|| active_alpha_bucket(first_idx, item_bucket, &offsets));
-    Some(AlphaContext { target, asc, scroll_key, cols, row_h, grid_top, grid_window, active_bucket, offsets })
+    let stretched = (app.nav == ActiveNav::Tracks).then(|| app.pages.tracks.total().and_then(|n| usize::try_from(n).ok()).unwrap_or(0));
+    Some(AlphaContext { target, asc, scroll_key, cols, row_h, grid_top, grid_window, active_bucket, offsets, stretched })
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 pub(super) struct AlphaJump {
     pub(super) asc: bool,
     pub(super) offsets: [Option<u64>; 27],
     pub(super) scroll_key: u64,
     pub(super) cols: usize,
     pub(super) row_h: f32,
-    pub(super) grid_top: f32,
+    pub(super) grid_window: crate::tracks::page_rows::RowWindow,
+    pub(super) stretched: Option<usize>,
 }
 
 pub(super) fn jump_to_slot(app: &mut OrbisApp, slot: usize, jump: &AlphaJump, scroll: &ScrollHandle, cx: &mut Context<'_, OrbisApp>) {
@@ -100,9 +107,11 @@ pub(super) fn jump_to_slot(app: &mut OrbisApp, slot: usize, jump: &AlphaJump, sc
     let Some(item_idx) = jump.offsets[target_b] else { return };
     let scroll_top = f32::from(scroll.bounds().origin.y);
     let scroll_y = f32::from(scroll.offset().y);
-    let header_h = (jump.grid_top - scroll_top - scroll_y).max(0.0);
+    let header_h = (jump.grid_window.laid_top() - scroll_top - scroll_y).max(0.0);
     let max_off = f32::from(scroll.max_offset().height);
-    let target_y = jump_scroll_y(item_idx, jump.cols, jump.row_h, header_h, max_off);
+    let base = jump.stretched.map_or(0, |count| stretch_around(item_idx as usize, jump.row_h, count));
+    app.nav_history.current_base().set(base);
+    let target_y = jump_scroll_y(item_idx - base as u64, jump.cols, jump.row_h, header_h, max_off);
     scroll.set_offset(point(px(0.0), px(target_y)));
     app.alpha_bar.scroll_track.set(Some((jump.scroll_key, target_y)));
     app.alpha_bar.pin_bucket(jump.scroll_key, target_y, target_b);

@@ -1,7 +1,7 @@
 //! S3 / S3-compatible (AWS S3, Cloudflare R2, MinIO) streaming client using AWS Signature V4.
 
-use super::keychain;
 use super::s3_sig::{hex_lower, normalized_prefix, pct_encode, sign_request};
+use super::{get_secret, set_secret};
 use orbis_types::{BackupConfig, BackupLocation, BackupScope, BackupVersionEntry};
 use sha2::{Digest, Sha256};
 use std::io::{Read, Write};
@@ -10,15 +10,15 @@ use std::path::Path;
 const S3_SECRET_KEY: &str = "s3-secret-key";
 
 pub fn save_secret(secret: &str) -> Result<(), String> {
-    keychain::set_secret(S3_SECRET_KEY, secret)
+    set_secret(S3_SECRET_KEY, secret)
 }
 
 pub fn has_secret() -> bool {
-    keychain::get_secret(S3_SECRET_KEY).is_some()
+    get_secret(S3_SECRET_KEY).is_some()
 }
 
 pub(super) fn list_backups(cfg: &BackupConfig) -> Result<Vec<BackupVersionEntry>, String> {
-    let secret = keychain::get_secret(S3_SECRET_KEY).ok_or_else(|| "S3 secret key not configured".to_string())?;
+    let secret = get_secret(S3_SECRET_KEY).ok_or_else(|| "S3 secret key not configured".to_string())?;
     let prefix = normalized_prefix(&cfg.s3_prefix);
     let query = format!("list-type=2&prefix={}", pct_encode(&prefix));
     let xml = run_bytes_request(cfg, &secret, "GET", "", &query, b"")?;
@@ -48,7 +48,7 @@ pub(super) fn list_backups(cfg: &BackupConfig) -> Result<Vec<BackupVersionEntry>
 }
 
 pub(super) fn upload(cfg: &BackupConfig, file_path: &Path, file_name: &str) -> Result<String, String> {
-    let secret = keychain::get_secret(S3_SECRET_KEY).ok_or_else(|| "S3 secret key not configured".to_string())?;
+    let secret = get_secret(S3_SECRET_KEY).ok_or_else(|| "S3 secret key not configured".to_string())?;
     let key = format!("{}{file_name}", normalized_prefix(&cfg.s3_prefix));
     let size = std::fs::metadata(file_path).map_err(|e| format!("stat archive: {e}"))?.len();
     const PART: usize = 5 * 1024 * 1024;
@@ -79,7 +79,7 @@ pub(super) fn upload(cfg: &BackupConfig, file_path: &Path, file_name: &str) -> R
 }
 
 pub(super) fn download(cfg: &BackupConfig, key: &str, dest: &Path) -> Result<(), String> {
-    let secret = keychain::get_secret(S3_SECRET_KEY).ok_or_else(|| "S3 secret key not configured".to_string())?;
+    let secret = get_secret(S3_SECRET_KEY).ok_or_else(|| "S3 secret key not configured".to_string())?;
     let payload_hash = hex_lower(&Sha256::digest(b""));
     let (url, amz_date, auth) = sign_request(cfg, &secret, "GET", key, "", &payload_hash)?;
     let dest = dest.to_path_buf();
@@ -117,7 +117,7 @@ pub(super) fn download(cfg: &BackupConfig, key: &str, dest: &Path) -> Result<(),
 }
 
 pub(super) fn delete(cfg: &BackupConfig, key: &str) -> Result<(), String> {
-    let secret = keychain::get_secret(S3_SECRET_KEY).ok_or_else(|| "S3 secret key not configured".to_string())?;
+    let secret = get_secret(S3_SECRET_KEY).ok_or_else(|| "S3 secret key not configured".to_string())?;
     run_bytes_request(cfg, &secret, "DELETE", key, "", b"").map(|_| ())
 }
 

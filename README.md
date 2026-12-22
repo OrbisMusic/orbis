@@ -125,7 +125,7 @@ Orbis is developed by one maintainer working with AI coding agents (Claude). Mos
 The architecture and checks that hold that work to a standard are in the repository:
 
 - [AGENTS.md](AGENTS.md) holds the binding rules: the 17-crate dependency graph (with `orbis-ui` decoupled from audio/DB/library crates), single-writer SQLite (`OrbisDb`) with keyset-paged `Listing`s (`PageSource` / `TrackCache`), on-demand utility-QoS scanning, targeted rendering (`Dirty` regions, cached leaf views, `RenderCounters`), the dedicated `orbis-shell` QuickJS mod thread with per-VM and global budgets, and 1,000,000-track performance budgets (`< 500 MB` peak RAM, `< 50%` of one core, `<= 8.3 ms` frame time).
-- CI runs `cargo fmt` (configured by [rustfmt.toml](rustfmt.toml)), `cargo clippy -D warnings`, the workspace tests (including the conformance ratchets in `crates/orbis-cli/tests/conformance.rs` and `.github/conformance/oversize.txt`), and `cargo deny` on every push and pull request; a release is tagged only after they pass.
+- A release tag runs `cargo fmt` (configured by [rustfmt.toml](rustfmt.toml)), `cargo clippy -D warnings`, the workspace tests (including the conformance ratchets in `crates/orbis-cli/tests/conformance.rs`), and `cargo deny`; the release is published only after they pass. Pushes and pull requests run none of them.
 - The workspace has more than 800 tests, and the audio, DSP and library crates do not depend on the UI, so they are tested without a window.
 - The Fidelity Ledger reports what the audio path did for each track, so you can check a bit-perfect claim on your own DAC.
 

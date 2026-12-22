@@ -15,8 +15,6 @@ pub use downloader::{CatalogDownloader, DownloadRequest};
 pub use error::{Error, Result};
 pub use live_stream::{LiveStreamReader, open_live_stream};
 pub use providers::{fetch_release_tracks, search_all};
-#[allow(deprecated)]
-pub use security::read_response_bounded;
 pub use security::{
     USER_AGENT, build_download_path, default_downloads_dir, ensure_tls_provider, is_allowed_host, read_body_bounded, sanitize_component, validate_allowed_url,
 };

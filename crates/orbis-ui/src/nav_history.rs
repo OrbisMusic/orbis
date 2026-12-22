@@ -1,6 +1,8 @@
 //! Browser-style page history (back / forward), "up to parent" and the route strings bookmarks persist.
 
 use crate::state::ActiveNav;
+use std::cell::Cell;
+use std::rc::Rc;
 
 mod app_nav;
 mod focus;
@@ -100,6 +102,8 @@ impl NavLocation {
 struct NavEntry {
     loc: NavLocation,
     scroll: gpui::ScrollHandle,
+    /// First laid out row of the page's track table, which `scroll` counts from (see `tracks::page_rows`).
+    base: Rc<Cell<usize>>,
 }
 
 /// Linear back/forward stack; visiting a new page drops the forward branch (browser semantics).
@@ -124,7 +128,7 @@ impl NavHistory {
         if !self.stack.is_empty() {
             self.stack.truncate(self.idx + 1);
         }
-        self.stack.push(NavEntry { loc, scroll: gpui::ScrollHandle::new() });
+        self.stack.push(NavEntry { loc, scroll: gpui::ScrollHandle::new(), base: Rc::default() });
         if self.stack.len() > MAX_HISTORY {
             self.stack.remove(0);
         }
@@ -134,6 +138,11 @@ impl NavHistory {
     /// Scroll handle for the active history entry so leaving and returning via Back/Forward keeps the scroll offset.
     pub fn current_scroll(&self) -> gpui::ScrollHandle {
         self.stack.get(self.idx).map(|e| e.scroll.clone()).unwrap_or_default()
+    }
+
+    /// The row the active entry's scroll offset counts from.
+    pub fn current_base(&self) -> Rc<Cell<usize>> {
+        self.stack.get(self.idx).map(|e| Rc::clone(&e.base)).unwrap_or_default()
     }
 
     /// Whether `loc` is the page the history cursor (and so the titlebar's arrows and star) last saw.

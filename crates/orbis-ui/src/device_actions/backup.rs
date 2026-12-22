@@ -171,15 +171,21 @@ impl OrbisApp {
     }
 
     pub fn disconnect_gdrive_backup(&mut self, cx: &mut Context<'_, Self>) {
-        cx.background_executor()
-            .spawn(async {
-                let _ = backup::gdrive::disconnect();
-            })
-            .detach();
-        self.backup_ui.gdrive_connected = false;
-        self.session.backup.gdrive_email = None;
-        self.persist();
-        self.invalidate_each([Dirty::settings_page()], cx);
+        cx.spawn(async move |this, cx| {
+            let res = cx.background_executor().spawn(async { backup::gdrive::disconnect() }).await;
+            let _ = this.update(cx, |app, cx| {
+                match res {
+                    Ok(()) => {
+                        app.backup_ui.gdrive_connected = false;
+                        app.session.backup.gdrive_email = None;
+                        app.persist();
+                    }
+                    Err(e) => app.toast_error(e),
+                }
+                app.invalidate_each([Dirty::settings_page(), Dirty::Toast], cx);
+            });
+        })
+        .detach();
     }
 
     pub fn save_s3_backup_config(&mut self, cx: &mut Context<'_, Self>) {
@@ -229,12 +235,16 @@ impl OrbisApp {
         let packs_dir = self.shell.home.as_ref().map(|h| h.paths().root.clone()).unwrap_or_else(orbis_deck::resolve_home_dir);
         cx.spawn(async move |this, cx| {
             let res = cx.background_executor().spawn(async move { backup::create_backup(&core, &cfg, &sess, &packs_dir, "auto") }).await;
-            if res.is_ok() {
-                let _ = this.update(cx, |app, _| {
+            let _ = this.update(cx, |app, cx| match res {
+                Ok(_) => {
                     app.session.backup.last_auto_backup_unix = now;
                     app.persist();
-                });
-            }
+                }
+                Err(e) => {
+                    app.toast_error(format!("Automatic backup failed: {e}"));
+                    app.invalidate(Dirty::Toast, cx);
+                }
+            });
         })
         .detach();
     }

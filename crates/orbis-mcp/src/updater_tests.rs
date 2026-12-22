@@ -33,6 +33,7 @@ fn parses_release_prefers_macos_asset_checks_hosts_and_swaps_atomically() {
     // Valid source swaps cleanly without leaving staging/backup dirs.
     swap_app_dir_atomic(&new_src, &dst).unwrap();
     assert_eq!(std::fs::read_to_string(dst.join("Contents/ver")).unwrap(), "0.2.0");
+    assert_eq!(std::fs::read_dir(&tmp).unwrap().count(), 2, "only the app and the source are left");
     let _ = std::fs::remove_dir_all(&tmp);
 }
 

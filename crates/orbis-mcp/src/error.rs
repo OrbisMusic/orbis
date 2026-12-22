@@ -2,7 +2,7 @@ use reqwest::StatusCode;
 use std::net::SocketAddr;
 use std::path::PathBuf;
 
-/// Errors from the AI engine, metadata generation, the updater, Keychain, voice input and the MCP transports.
+/// Errors from the AI engine, metadata generation, the updater, voice input and the MCP transports.
 /// The texts are shown to the user (toasts, AI replies) and stay exactly as they were.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
@@ -142,14 +142,6 @@ pub enum Error {
     CannotReplace,
     #[error("swap failed: {0}")]
     Swap(#[source] std::io::Error),
-
-    // Keychain.
-    #[error("{0} too long")]
-    KeychainFieldTooLong(&'static str),
-    #[error("macOS Keychain {op} failed (OSStatus {status})")]
-    Keychain { op: &'static str, status: i32 },
-    #[error("Keychain storage is only supported on macOS")]
-    KeychainUnsupported,
 
     // Voice input.
     #[error("No isolated non-Bluetooth microphone found (Bluetooth HFP inputs are blocked to protect DAC/A2DP)")]

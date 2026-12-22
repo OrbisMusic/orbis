@@ -1,5 +1,5 @@
-use crate::pairing_auth::ct_eq;
 use crate::tls_cert::sha256_hex;
+use orbis_control::secrets::ct_eq;
 use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
 use rustls::pki_types::{CertificateDer, ServerName, UnixTime};
 use rustls::{CertificateError, DigitallySignedStruct, SignatureScheme};

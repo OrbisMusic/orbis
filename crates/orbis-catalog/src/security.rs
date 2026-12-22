@@ -77,12 +77,6 @@ pub async fn read_body_bounded(mut resp: reqwest::Response, max_bytes: usize) ->
     Ok(out)
 }
 
-/// [`read_body_bounded`] with the error as text, for callers in other lanes (removed in wave C).
-#[deprecated(note = "removed in wave C: use read_body_bounded")]
-pub async fn read_response_bounded(resp: reqwest::Response, max_bytes: usize) -> std::result::Result<Vec<u8>, String> {
-    read_body_bounded(resp, max_bytes).await.map_err(|e| e.to_string())
-}
-
 /// Returns a lazily initialized shared `reqwest::Client` reusing TLS roots and HTTP connection pools.
 /// Callers should apply per-request `.timeout(...)` on each request built from this client.
 ///

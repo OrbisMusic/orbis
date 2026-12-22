@@ -5,6 +5,11 @@ use orbis_control::{CoreHandle, TokioRuntimeHost, UdsDaemon, default_socket_path
 use orbis_remote::RemoteServer;
 use orbis_types::{CoreEvent, CoreSnapshot, FidelityLedger, MeterTapSnapshot, OrbisCommand, OrbisResponse};
 use std::path::PathBuf;
+use std::time::Duration;
+
+/// After an update the old app still holds the sockets while it quits: the new one asks again this often, this many times.
+pub(crate) const SOCKET_TRIES: u32 = 10;
+pub(crate) const SOCKET_RETRY: Duration = Duration::from_secs(1);
 
 pub struct TagJobDoneUi {
     pub job_id: u64,
@@ -129,15 +134,16 @@ impl RemoteBridge {
         std::thread::Builder::new()
             .name("orbis-uds-boot".into())
             .spawn(move || {
-                let sock = default_socket_path();
-                #[cfg(unix)]
-                if std::os::unix::net::UnixStream::connect(&sock).is_ok() {
-                    return;
-                }
-                if let Ok(rt) = TokioRuntimeHost::start()
-                    && let Ok(uds) = UdsDaemon::start(&rt, core, &sock)
-                {
-                    let _ = tx.send_blocking((rt, uds));
+                let Ok(rt) = TokioRuntimeHost::start() else { return };
+                for left in (0..SOCKET_TRIES).rev() {
+                    match UdsDaemon::start(&rt, core.clone(), &default_socket_path()) {
+                        Ok(uds) => {
+                            let _ = tx.send_blocking((rt, uds));
+                            return;
+                        }
+                        Err(orbis_control::Error::AlreadyRunning(_)) if left > 0 => std::thread::sleep(SOCKET_RETRY),
+                        Err(_) => return,
+                    }
                 }
             })
             .ok();

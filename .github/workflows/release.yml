@@ -14,18 +14,30 @@ env: # keep identical to cache-warm.yml: rust-cache hashes CARGO_* into the key
   CARGO_TERM_COLOR: always
   CARGO_PROFILE_DEV_DEBUG: "0" # test binaries without debug info link much faster; dist is unaffected
 
-# test and build run in parallel; publish waits for both, so a failing test still blocks the release.
+# test, deny and build run in parallel; publish waits for all three, so a failing check still blocks the release.
 jobs:
   test:
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
       - uses: Swatinem/rust-cache@v2
         with:
           shared-key: macos-dist # same key as cache-warm.yml
           save-if: false # tag-only workflow: a tag's cache is invisible to the next tag
-      - run: cargo test --workspace
+      - run: cargo fmt --all -- --check
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - run: cargo test --workspace --locked
+
+  deny:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          arguments: --all-features --config .github/deny.toml
 
   build:
     runs-on: macos-15 # Apple Silicon; arm64-only keeps the download smallest
@@ -82,7 +94,7 @@ jobs:
           if-no-files-found: error
 
   publish:
-    needs: [test, build]
+    needs: [test, deny, build]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4

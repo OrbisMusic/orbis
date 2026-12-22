@@ -4,6 +4,7 @@
 #[path = "window_shot.rs"]
 pub mod window_shot;
 
+use crate::remote_bridge::{SOCKET_RETRY, SOCKET_TRIES};
 use crate::state::OrbisApp;
 use async_channel::{Receiver, Sender};
 use gpui::Context;
@@ -129,11 +130,23 @@ pub fn parse_request(line: &str) -> Result<(String, Value), String> {
 impl OrbisApp {
     /// Binds `ui.sock` and serves it from the GPUI thread; `None` when headless or already taken.
     pub(crate) fn start_ui_socket(&mut self, cx: &mut Context<'_, Self>) {
+        self.try_ui_socket(SOCKET_TRIES, cx);
+    }
+
+    fn try_ui_socket(&mut self, tries: u32, cx: &mut Context<'_, Self>) {
         let Some(path) = self.shell.home.as_ref().map(|h| h.paths().ui_sock.clone()) else {
             return;
         };
         let (server, rx) = match UiSocketServer::start(&path) {
             Ok(pair) => pair,
+            Err(e) if e.kind() == io::ErrorKind::AddrInUse && tries > 1 => {
+                cx.spawn(async move |this, cx| {
+                    gpui::Timer::after(SOCKET_RETRY).await;
+                    let _ = this.update(cx, |app, cx| app.try_ui_socket(tries - 1, cx));
+                })
+                .detach();
+                return;
+            }
             Err(e) => {
                 eprintln!("orbis: ui.sock disabled: {e}");
                 return;

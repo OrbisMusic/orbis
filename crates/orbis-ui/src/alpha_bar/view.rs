@@ -63,7 +63,9 @@ pub(crate) fn render_alpha_bar(app: &OrbisApp, scroll: &ScrollHandle, p: Palette
     let zoom = app.alpha_bar.hover_zoom;
     let focus = app.alpha_bar.anim_focus.or(app.alpha_bar.hover_pos);
     let bar_bounds = app.alpha_bar.bar_bounds.clone();
-    let jump = AlphaJump { asc: ctx.asc, offsets: ctx.offsets, scroll_key, cols: ctx.cols, row_h: ctx.row_h, grid_top: ctx.grid_top };
+    let jump =
+        AlphaJump { asc: ctx.asc, offsets: ctx.offsets, scroll_key, cols: ctx.cols, row_h: ctx.row_h, grid_window: ctx.grid_window, stretched: ctx.stretched };
+    let jump_move = jump.clone();
     let scroll_move = scroll.clone();
     let scroll_click = scroll.clone();
 
@@ -97,7 +99,7 @@ pub(crate) fn render_alpha_bar(app: &OrbisApp, scroll: &ScrollHandle, p: Palette
             this.alpha_bar.hover_pos = Some(pos);
             if ev.pressed_button == Some(MouseButton::Left) {
                 let slot = (pos.round() as usize).min(26);
-                jump_to_slot(this, slot, &jump, &scroll_move, cx);
+                jump_to_slot(this, slot, &jump_move, &scroll_move, cx);
             } else {
                 this.invalidate(Dirty::stage_page(), cx);
             }
@@ -132,7 +134,7 @@ pub(crate) fn render_alpha_bar(app: &OrbisApp, scroll: &ScrollHandle, p: Palette
         } else {
             0.48 + 0.52 * w
         };
-        let scroll_btn = scroll_click.clone();
+        let (scroll_btn, jump_btn) = (scroll_click.clone(), jump.clone());
         let row = div()
             .id(("alpha-bucket", slot))
             .w_full()
@@ -149,7 +151,7 @@ pub(crate) fn render_alpha_bar(app: &OrbisApp, scroll: &ScrollHandle, p: Palette
                 el.cursor_pointer().on_mouse_down(
                     MouseButton::Left,
                     cx.listener(move |this, _, _, cx| {
-                        jump_to_slot(this, slot, &jump, &scroll_btn, cx);
+                        jump_to_slot(this, slot, &jump_btn, &scroll_btn, cx);
                     }),
                 )
             })

@@ -70,7 +70,7 @@ Design every data path for 1,000,000 tracks from the start:
 
 ## Verification
 
-All four must pass in CI before every merge (`cargo-deny` is required; see `justfile` recipes `just lint`, `just test`, `just deny`):
+All four run on every release tag (`.github/workflows/release.yml`), and a release is published only when they pass (see `justfile` recipes `just lint`, `just test`, `just deny`). No workflow runs them on a push or pull request:
 
 ```bash
 cargo fmt --all -- --check

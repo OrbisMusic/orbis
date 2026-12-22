@@ -4,11 +4,10 @@ mod archive;
 pub mod gdrive;
 mod gdrive_oauth;
 mod helpers;
-pub mod keychain;
 pub mod s3;
 mod s3_sig;
 
-use crate::CoreHandle;
+use crate::{CoreHandle, secrets};
 use helpers::{
     apply_user_data, collect_pack_files, copy_dir_all, copy_user_data_into, enforce_retention, snapshot_user_data, staged_archive_path,
     strip_user_data_from_settings,
@@ -19,6 +18,23 @@ use orbis_types::{
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
+
+const KEYCHAIN_SERVICE: &str = "app.orbis.music.backup";
+
+fn set_secret(account: &str, value: &str) -> Result<(), String> {
+    if value.is_empty() {
+        return delete_secret(account);
+    }
+    secrets::set_secret(KEYCHAIN_SERVICE, account, value).map_err(|e| e.to_string())
+}
+
+fn get_secret(account: &str) -> Option<String> {
+    secrets::get_secret(KEYCHAIN_SERVICE, account)
+}
+
+fn delete_secret(account: &str) -> Result<(), String> {
+    secrets::delete_secret(KEYCHAIN_SERVICE, account).map(|_| ()).map_err(|e| e.to_string())
+}
 
 /// Result of restoring a `.orbisbackup` archive.
 #[derive(Debug, Clone)]

@@ -5,8 +5,8 @@ Follow [AGENTS.md](../AGENTS.md) for architecture rules and verification command
 ## Releasing
 
 1. Add `## [x.y.z] - YYYY-MM-DD` with release notes at the top of [CHANGELOG.md](../CHANGELOG.md); that heading sets the version of the app, CLI, bundle and update checker.
-2. Push to `main` and wait for **CI** and **Cache warm** to pass.
-3. Push tag `vx.y.z`; it must match the top CHANGELOG heading. If the release workflow fails on the tag, delete and re-push the tag after fixing.
+2. Push to `main` and wait for **Cache warm** to pass.
+3. Push tag `vx.y.z`; it must match the top CHANGELOG heading. The release workflow runs fmt, clippy, tests and cargo-deny first. If it fails on the tag, delete and re-push the tag after fixing.
 
 ## License
 

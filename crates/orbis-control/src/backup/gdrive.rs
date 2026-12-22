@@ -1,7 +1,7 @@
 //! Google Drive streaming REST API v3 sync.
 
 use super::gdrive_oauth::{GDRIVE_TOKEN_KEY, valid_access_token};
-use super::keychain;
+use super::{delete_secret, get_secret};
 use orbis_types::{BackupConfig, BackupLocation, BackupScope, BackupVersionEntry};
 use std::io::Write;
 use std::path::Path;
@@ -10,11 +10,11 @@ use std::time::Duration;
 pub use super::gdrive_oauth::connect_oauth;
 
 pub fn is_connected() -> bool {
-    keychain::get_secret(GDRIVE_TOKEN_KEY).is_some()
+    get_secret(GDRIVE_TOKEN_KEY).is_some()
 }
 
 pub fn disconnect() -> Result<(), String> {
-    keychain::delete_secret(GDRIVE_TOKEN_KEY)
+    delete_secret(GDRIVE_TOKEN_KEY)
 }
 
 pub(super) fn safe_backup_name(name: &str) -> bool {
@@ -145,7 +145,7 @@ fn http_json(method: &str, url: &str, token: &str, body: Option<String>) -> Resu
     let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().map_err(|e| e.to_string())?;
     rt.block_on(async move {
         let _ = rustls::crypto::ring::default_provider().install_default();
-        let client = reqwest::Client::new();
+        let client = reqwest::Client::builder().timeout(Duration::from_secs(60)).build().map_err(|e| e.to_string())?;
         let m = reqwest::Method::from_bytes(method.as_bytes()).map_err(|e| e.to_string())?;
         let mut req = client.request(m, url).bearer_auth(token);
         if let Some(b) = body {

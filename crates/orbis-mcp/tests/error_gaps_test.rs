@@ -184,10 +184,13 @@ fn updater_swap_covers_invalid_bundle_name_and_cannot_replace() {
     let _ = std::fs::remove_dir_all(&dir);
     let src = dir.join("New.app");
     let dst = dir.join("Old.app");
-    let backup = dir.join(format!(".Old.app.backup-{}", std::process::id()));
     std::fs::create_dir_all(&src).unwrap();
     std::fs::create_dir_all(&dst).unwrap();
-    std::fs::create_dir_all(backup.join("keep")).unwrap();
-    assert!(matches!(swap_app_dir_atomic(&src, &dst), Err(Error::CannotReplace)));
+    let chflags = |flag: &str| assert!(std::process::Command::new("chflags").arg(flag).arg(&dst).status().unwrap().success());
+    chflags("uchg");
+    let refused = swap_app_dir_atomic(&src, &dst);
+    chflags("nouchg");
+    assert!(matches!(refused, Err(Error::CannotReplace)));
+    assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 2, "the old app stays and no staging folder is left");
     let _ = std::fs::remove_dir_all(&dir);
 }

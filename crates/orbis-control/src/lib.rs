@@ -15,6 +15,7 @@ mod local_work;
 mod preview;
 mod queue_ops;
 mod scan_job;
+pub mod secrets;
 pub mod slash_parser;
 mod tag_inspect;
 mod tag_job;

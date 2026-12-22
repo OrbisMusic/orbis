@@ -88,7 +88,7 @@ impl OrbisMcpServer {
                     "resources": { "subscribe": true, "listChanged": false },
                     "prompts": { "listChanged": false }
                 },
-                "serverInfo": { "name": "orbis-music", "version": "0.1.0" }
+                "serverInfo": { "name": "orbis-music", "version": orbis_types::APP_VERSION }
             })),
             "notifications/initialized" => return None,
             "ping" => Ok(json!({})),
@@ -180,9 +180,11 @@ impl OrbisMcpServer {
                         continue;
                     };
                     if raw.trim().is_empty() { continue; }
-                    if let Ok(req) = serde_json::from_str::<Value>(&raw)
-                        && let Some(resp) = self.handle_rpc(req).await
-                    {
+                    let resp = match serde_json::from_str::<Value>(&raw) {
+                        Ok(req) => self.handle_rpc(req).await,
+                        Err(e) => Some(json!({ "jsonrpc": "2.0", "id": null, "error": { "code": -32700, "message": format!("parse error: {e}") } })),
+                    };
+                    if let Some(resp) = resp {
                         write_json_line(&stdout, &resp).await?;
                     }
                 }

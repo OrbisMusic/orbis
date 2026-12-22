@@ -1,4 +1,8 @@
+#![allow(unsafe_code)] // `renamex_np`, the only way to swap two folders in one step
+
 use crate::Error;
+use std::ffi::{CString, c_char, c_int, c_uint};
+use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -84,31 +88,32 @@ fn replace_and_launch_app(app_src: &Path, dst: &Path, ver: &str) -> crate::Resul
     Ok((format!("Installed Orbis Music v{ver} into {}", dst.display()), true))
 }
 
-/// Atomically swap `app_src` into `dst`; restores backup on failure.
+/// Puts `app_src` in the place of `dst`. The two apps change places in one step, so `dst` is a whole app at every moment.
 pub fn swap_app_dir_atomic(app_src: &Path, dst: &Path) -> crate::Result<()> {
     let parent = dst.parent().ok_or(Error::InvalidInstallTarget)?;
     let name = dst.file_name().and_then(|s| s.to_str()).ok_or(Error::InvalidBundleName)?;
     let staging = parent.join(format!(".{name}.staging-{}", std::process::id()));
-    let backup = parent.join(format!(".{name}.backup-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&staging);
-    if !Command::new("ditto").arg(app_src).arg(&staging).status().is_ok_and(|s| s.success()) {
-        let _ = std::fs::remove_dir_all(&staging);
-        return Err(Error::StageFailed);
+    let done = if !Command::new("ditto").arg(app_src).arg(&staging).status().is_ok_and(|s| s.success()) {
+        Err(Error::StageFailed)
+    } else if dst.exists() {
+        exchange(&staging, dst).map_err(|_| Error::CannotReplace)
+    } else {
+        std::fs::rename(&staging, dst).map_err(Error::Swap)
+    };
+    // The old app after a swap, the unused new one after a failure.
+    let _ = std::fs::remove_dir_all(&staging);
+    done
+}
+
+/// Makes two paths of one volume change places atomically (APFS and HFS+).
+fn exchange(a: &Path, b: &Path) -> std::io::Result<()> {
+    const RENAME_SWAP: c_uint = 2;
+    // SAFETY: this declaration matches the C signature in <stdio.h>.
+    unsafe extern "C" {
+        fn renamex_np(from: *const c_char, to: *const c_char, flags: c_uint) -> c_int;
     }
-    let had_old = dst.exists();
-    if had_old && std::fs::rename(dst, &backup).is_err() {
-        let _ = std::fs::remove_dir_all(&staging);
-        return Err(Error::CannotReplace);
-    }
-    if let Err(e) = std::fs::rename(&staging, dst) {
-        if had_old {
-            let _ = std::fs::rename(&backup, dst);
-        }
-        let _ = std::fs::remove_dir_all(&staging);
-        return Err(Error::Swap(e));
-    }
-    if had_old {
-        let _ = std::fs::remove_dir_all(&backup);
-    }
-    Ok(())
+    let (a, b) = (CString::new(a.as_os_str().as_bytes())?, CString::new(b.as_os_str().as_bytes())?);
+    // SAFETY: both arguments are NUL-terminated strings that outlive the call.
+    if unsafe { renamex_np(a.as_ptr(), b.as_ptr(), RENAME_SWAP) } == 0 { Ok(()) } else { Err(std::io::Error::last_os_error()) }
 }
