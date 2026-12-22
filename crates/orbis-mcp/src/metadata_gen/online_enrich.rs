@@ -7,7 +7,7 @@ use super::identity::identify_release;
 use super::merge::{apply_release, apply_tag_facts, catalog_credits};
 use super::{AlbumIdentity, AlbumMetadataBundle, now_unix};
 use crate::Error;
-use crate::lyrics_fetch::fetch_lrclib_lyrics;
+use crate::lyrics_fetch::lyrics_for;
 use crate::metadata_online::download_image;
 use crate::metadata_parse::fallback_album_metadata;
 use futures_util::future::join_all;
@@ -15,17 +15,10 @@ use orbis_types::{AlbumMetadata, ArtistMetadata, Track, TrackMetadata};
 use std::collections::HashMap;
 use std::path::Path;
 
-async fn fetch_lyrics_batch(tracks: &[Track], local_lyrics: &HashMap<String, (String, String)>) -> HashMap<String, (String, String)> {
-    join_all(tracks.iter().map(|tr| async move {
-        match local_lyrics.get(&tr.id) {
-            Some(found) => (tr.id.clone(), Some(found.clone())),
-            None => (tr.id.clone(), fetch_lrclib_lyrics(&tr.artist, &tr.title, &tr.album, tr.duration).await),
-        }
-    }))
-    .await
-    .into_iter()
-    .filter_map(|(id, v)| v.map(|x| (id, x)))
-    .collect()
+/// Lyrics by track id, from the files (`local_lyrics`) and LRCLIB.
+pub(super) async fn fetch_lyrics_batch(tracks: &[Track], local_lyrics: &HashMap<String, (String, String)>) -> HashMap<String, (String, String)> {
+    let found = join_all(tracks.iter().map(|tr| async move { Some((tr.id.clone(), lyrics_for(tr, local_lyrics.get(&tr.id)).await?)) })).await;
+    found.into_iter().flatten().collect()
 }
 
 /// Enriches an album and its tracks from free online catalogs + LRCLIB without calling an LLM.

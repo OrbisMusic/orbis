@@ -18,8 +18,8 @@ pub fn norm(s: &str) -> String {
     out
 }
 
-/// "03 - Title" / "1-03 Title" -> "Title": a track number, not "Title - 2011 Remaster", so it goes before the suffix cut.
-fn strip_track_prefix(s: &str) -> &str {
+/// "03 - Title" / "1-03 Title" / "03 Title" -> "Title": a track number, not "Title - 2011 Remaster", so it goes before the suffix cut.
+pub(crate) fn strip_track_prefix(s: &str) -> &str {
     let lead = |x: &str| x.chars().take_while(char::is_ascii_digit).count();
     let t = s.trim_start();
     let digits = lead(t);
@@ -31,6 +31,9 @@ fn strip_track_prefix(s: &str) -> &str {
         if (1..=3).contains(&d2) && after[d2..].starts_with(' ') {
             return after[d2..].trim_start();
         }
+    }
+    if digits == 2 && t.starts_with('0') && t[digits..].starts_with(' ') && !t[digits..].trim_start().starts_with(['-', '.', '_']) {
+        return t[digits..].trim_start();
     }
     t[digits..].trim_start().strip_prefix(['-', '.', '_']).map_or(s, str::trim_start)
 }
@@ -51,6 +54,23 @@ fn fold_accent(c: char) -> char {
         return c;
     }
     GROUPS.iter().find(|(set, _)| set.contains(c)).map_or(c, |&(_, base)| base)
+}
+
+/// The words of a text, lower-case and without accents.
+pub(crate) fn words(s: &str) -> Vec<String> {
+    let mut out = vec![String::new()];
+    for c in s.chars() {
+        if c.is_alphanumeric() {
+            if let Some(w) = out.last_mut() {
+                w.extend(c.to_lowercase().map(fold_accent));
+            }
+        } else if !('\u{300}'..='\u{36F}').contains(&c) {
+            // A combining accent belongs to the letter before it.
+            out.push(String::new());
+        }
+    }
+    out.retain(|w| !w.is_empty());
+    out
 }
 
 /// 2 = same, 1 = one contains the other, 0 = different.

@@ -79,6 +79,9 @@ fn album_and_track_metadata_hold_rich_audiophile_fields() {
     track.lyrics_lrc = Some("[00:01.00] First vocal line".into());
     track.lyrics_source = Some("Local .lrc".into());
     assert!(track.has_lyrics());
+    assert!(!track.wants_lyrics());
+    track.lyrics_source = Some("AI Synced LRC".into());
+    assert!(track.wants_lyrics(), "an AI's times are a guess");
 }
 
 #[test]

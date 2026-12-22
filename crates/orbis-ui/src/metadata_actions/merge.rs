@@ -73,11 +73,11 @@ pub(super) fn merge_track_rerun(mut new: TrackMetadata, old: Option<&TrackMetada
     new
 }
 
-/// A rerun that found no lyrics keeps the ones the track had: album prompts never ask the AI for lyrics,
+/// A rerun that found no lyrics, or untimed ones for timed ones, keeps those the track had: album prompts never ask the AI for lyrics,
 /// so AI lyrics from a single-track run would otherwise be wiped. Same for lyricists, which album runs often miss.
 pub(super) fn keep_known_lyrics(new: &mut TrackMetadata, old: Option<&TrackMetadata>) {
     let Some(old) = old else { return };
-    if !new.has_lyrics() && old.has_lyrics() {
+    if old.has_lyrics() && (!new.has_lyrics() || (old.has_timed_lyrics() && !new.has_timed_lyrics())) {
         new.lyrics_lrc.clone_from(&old.lyrics_lrc);
         new.lyrics_source.clone_from(&old.lyrics_source);
     }
@@ -129,6 +129,7 @@ pub(super) fn enriched_track(mut new: TrackMetadata, old: Option<&TrackMetadata>
         new.generated_by.clone_from(&o.generated_by);
     }
     let found_lyrics = new.has_lyrics();
+    keep_known_lyrics(&mut new, old);
     let mut merged = merge_track_rerun(new, old);
     fill_gaps(&mut merged, o);
     merged.is_instrumental &= !found_lyrics;
@@ -247,6 +248,9 @@ mod tests {
         let mut found = TrackMetadata { lyrics_lrc: Some("[00:01.00] LRCLIB".into()), ..Default::default() };
         keep_known_lyrics(&mut found, Some(&old));
         assert_eq!(found.lyrics_lrc.as_deref(), Some("[00:01.00] LRCLIB"), "new lyrics win");
+        let mut untimed = TrackMetadata { lyrics_lrc: Some("LRCLIB".into()), ..Default::default() };
+        keep_known_lyrics(&mut untimed, Some(&old));
+        assert_eq!(untimed.lyrics_lrc.as_deref(), Some("[00:01.00] Quên"), "unless they cannot run as karaoke and the old ones can");
     }
 
     const PLACEHOLDER: &str = "Configure an AI Engine in Settings";

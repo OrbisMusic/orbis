@@ -1,13 +1,12 @@
 use super::identity::{identify_release, local_track_count};
 use super::merge::{apply_online_track, apply_release, apply_tag_facts, catalog_credits, link_ai_tracklist, stamp_ai_album, stamp_ai_track};
+use super::online_enrich::fetch_lyrics_batch;
 use super::{AlbumIdentity, AlbumMetadataBundle, META_SYSTEM, TRACK_SCHEMA, now_unix, run_json_llm};
 use crate::Error;
 use crate::ai_engine::DetectedCli;
-use crate::lyrics_fetch::fetch_lrclib_lyrics;
 use crate::metadata_online::{download_image, lookup_release_with_credits, match_tracks};
 use crate::metadata_parse::{clean_json_slice, fallback_album_metadata, fallback_track_metadata, finalize_track_meta};
 use crate::metadata_parse::{parse_album_bundle_json, parse_album_tracks_json};
-use futures_util::future::join_all;
 use orbis_types::{AiEngineConfig, AlbumMetadata, MatchConfidence, Track, TrackMetadata, format_clock};
 use serde_json::Value;
 use std::collections::HashMap;
@@ -63,12 +62,7 @@ pub async fn generate_album_bundle(
             "{header}\n\nReturn STRICT JSON with \"album\" and \"tracks\" (one entry per track id in {ids:?}, set lyrics_lrc to null; track_number/disc_number are its position on that release, null if unsure). If the artist is a group, list every member in the album \"personnel\" and in each track's \"performers\" with role and instrument:\n{{\"album\":{album_schema},\"tracks\":[{TRACK_SCHEMA}]}}"
         )
     };
-    let lyrics_fut = join_all(tracks_needing_meta.iter().map(|tr| async move {
-        match local_lyrics.get(&tr.id) {
-            Some(found) => (tr.id.clone(), Some(found.clone())),
-            None => (tr.id.clone(), fetch_lrclib_lyrics(&tr.artist, &tr.title, &tr.album, tr.duration).await),
-        }
-    }));
+    let lyrics_fut = fetch_lyrics_batch(tracks_needing_meta, local_lyrics);
     let online_fut = async {
         let Some((rel, conf)) = identify_release(tracks, ident).await? else { return Ok(None) };
         let cover = match rel.cover_url.as_deref() {
@@ -77,7 +71,7 @@ pub async fn generate_album_bundle(
         };
         Ok::<_, Error>(Some((rel, cover, conf)))
     };
-    let (llm_res, lyrics_vec, online) = tokio::join!(run_json_llm(cfg, clis, system, &prompt), lyrics_fut, online_fut);
+    let (llm_res, lyrics_map, online) = tokio::join!(run_json_llm(cfg, clis, system, &prompt), lyrics_fut, online_fut);
     // A pinned release that no longer resolves fails the run, so the caller keeps the old record.
     let online = online?;
     // Tags missed the catalog: retry with the release the AI recognised, accepted only if its
@@ -97,7 +91,6 @@ pub async fn generate_album_bundle(
         }
         (found, _) => found,
     };
-    let lyrics_map: HashMap<String, (String, String)> = lyrics_vec.into_iter().filter_map(|(id, v)| v.map(|x| (id, x))).collect();
     let ts = now_unix();
     let (mut album, raw_tracks, backend) = match llm_res {
         Some((backend, Ok(raw))) => {
@@ -145,14 +138,8 @@ pub async fn generate_album_tracks(
     let prompt = format!(
         "Album: {title}\nArtist: {artist}\nReleased: {year}\nTracks:\n{lines}\n\nReturn STRICT JSON {{\"tracks\":[...]}} with one entry per track id above (track_number/disc_number are its position on this album, null if unsure; set lyrics_lrc to null). If the artist is a group, list every member in \"performers\" with role and instrument. Entry shape:\n{TRACK_SCHEMA}"
     );
-    let lyrics_fut = join_all(batch.iter().map(|tr| async move {
-        match local_lyrics.get(&tr.id) {
-            Some(found) => (tr.id.clone(), Some(found.clone())),
-            None => (tr.id.clone(), fetch_lrclib_lyrics(&tr.artist, &tr.title, &tr.album, tr.duration).await),
-        }
-    }));
-    let (llm_res, lyrics_vec) = tokio::join!(run_json_llm(cfg, clis, META_SYSTEM, &prompt), lyrics_fut);
-    let lyrics_map: HashMap<String, (String, String)> = lyrics_vec.into_iter().filter_map(|(id, v)| v.map(|x| (id, x))).collect();
+    let lyrics_fut = fetch_lyrics_batch(batch, local_lyrics);
+    let (llm_res, lyrics_map) = tokio::join!(run_json_llm(cfg, clis, META_SYSTEM, &prompt), lyrics_fut);
     let (raw_tracks, backend) = match llm_res {
         Some((backend, Ok(raw))) => {
             (parse_album_tracks_json(&raw).map_err(|source| Error::ParseMetadata { what: "track metadata", backend: backend.clone(), source })?, backend)

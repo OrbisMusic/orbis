@@ -11,11 +11,11 @@ mod track;
 
 pub use artist::lookup_artist;
 pub use discogs::{discogs_candidates, discogs_release_by_id};
+pub(crate) use http::get_json;
 pub use http::{acoustid_refused, download_image, download_image_bytes, in_background};
-pub(crate) use http::{is_no_answer, note_failure};
 pub use release::{itunes_release_by_id, lookup_release, lookup_release_with_credits, mb_release_by_id, release_candidates};
 pub use text::norm;
-pub(crate) use text::similarity;
+pub(crate) use text::{similarity, strip_track_prefix, words};
 pub use track::{lookup_track, lookup_track_acoustic, match_tracks};
 
 #[cfg(test)]

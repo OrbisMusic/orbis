@@ -86,6 +86,16 @@ pub struct TrackMetadata {
 }
 
 impl TrackMetadata {
+    /// Whether better lyrics are worth looking for: none, untimed ones, or an AI's, whose words and times are from memory.
+    pub fn wants_lyrics(&self) -> bool {
+        self.lyrics_source.as_deref().is_some_and(|s| s.starts_with("AI")) || !self.has_timed_lyrics()
+    }
+
+    /// Whether the lyrics can run as karaoke.
+    pub fn has_timed_lyrics(&self) -> bool {
+        self.lyrics_lrc.as_deref().is_some_and(|l| crate::parse_lrc(l).synced)
+    }
+
     pub fn has_lyrics(&self) -> bool {
         self.lyrics_lrc.as_deref().is_some_and(|s| !s.trim().is_empty())
     }

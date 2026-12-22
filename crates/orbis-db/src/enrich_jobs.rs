@@ -28,6 +28,11 @@ const FAILED_RETRY_SECS: [i64; 3] = [60, 3_600, 24 * 3_600];
 const BACKFILL_ROWS: i64 = 2_000;
 /// `kv_state` key of the last `track_row` the backfill reached.
 const BACKFILL_KEY: &str = "enrich:backfill";
+/// `kv_state` key of the last album looked at by the pass that asks again for settled ones. A new key when lookups learn
+/// to find more (2: karaoke times by word, songs under the names of downloads) makes every library ask once more.
+const AGAIN_KEY: &str = "enrich:again:2";
+/// Sorts after every album key: the pass is over, and albums added later were looked up the new way.
+const AGAIN_DONE: &str = "\u{10FFFF}";
 /// shortcut: an album of more tracks is looked up by its first ones, page the lookup when such albums matter.
 const MAX_JOB_TRACKS: i64 = 500;
 
@@ -106,8 +111,35 @@ fn next_jobs(conn: &Connection, first: &[(EnrichKind, String)], limit: usize, no
     Ok(out)
 }
 
+/// One batch of the pass that queues settled albums anew; `false` at the end.
+fn ask_again(conn: &mut Connection) -> Result<bool> {
+    let tx = conn.transaction()?;
+    let after: String = tx.query_row("SELECT val FROM kv_state WHERE key = ?1", [AGAIN_KEY], |r| r.get(0)).optional()?.unwrap_or_default();
+    if after == AGAIN_DONE {
+        return Ok(false);
+    }
+    let album = kind_code(EnrichKind::Album);
+    let last: Option<String> = tx.query_row(
+        "SELECT MAX(id) FROM (SELECT id FROM enrich_jobs WHERE kind = ?1 AND id > ?2 ORDER BY id LIMIT ?3)",
+        params![album, after, BACKFILL_ROWS],
+        |r| r.get(0),
+    )?;
+    if let Some(last) = &last {
+        tx.execute(
+            "UPDATE enrich_jobs SET state = 0, due = ?4, tries = 0 WHERE kind = ?1 AND id > ?2 AND id <= ?3 AND state IN (2, 3)",
+            params![album, after, last, -now_ms()],
+        )?;
+    }
+    tx.execute("INSERT OR REPLACE INTO kv_state (key, val) VALUES (?1, ?2)", params![AGAIN_KEY, last.as_deref().unwrap_or(AGAIN_DONE)])?;
+    tx.commit()?;
+    Ok(last.is_some())
+}
+
 /// One batch of the first-time pass that queues the tracks imported before the queue existed; `false` at the end.
 pub(crate) fn backfill(conn: &mut Connection) -> Result<bool> {
+    if ask_again(conn)? {
+        return Ok(true);
+    }
     let tx = conn.transaction()?;
     let after: i64 = tx.query_row("SELECT CAST(val AS INTEGER) FROM kv_state WHERE key = ?1", [BACKFILL_KEY], |r| r.get(0)).optional()?.unwrap_or(0);
     let rows: Vec<(i64, String, String, String)> = tx

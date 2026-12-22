@@ -148,9 +148,14 @@ pub fn parse_lrc(raw: &str) -> ParsedLyrics {
         for i in 0..timed.len().saturating_sub(1) {
             let next_start = timed[i + 1].start_sec;
             timed[i].end_sec = Some(next_start);
-            if let Some(last_w) = timed[i].words.last_mut() {
+            if let Some(last_w) = timed[i].words.last_mut()
+                && last_w.end_sec.is_infinite()
+            {
                 last_w.end_sec = next_start.max(last_w.start_sec + 0.15);
             }
+        }
+        if let Some(w) = timed.last_mut().and_then(|l| l.words.last_mut()).filter(|w| w.end_sec.is_infinite()) {
+            w.end_sec = w.start_sec + 0.45;
         }
         ParsedLyrics { synced: true, offset_sec, lines: timed }
     } else {
@@ -180,6 +185,7 @@ fn extract_line_timestamps(mut s: &str) -> (Vec<f64>, &str) {
     (stamps, s.trim())
 }
 
+/// A closing stamp (`word<mm:ss.xx>`) ends the last word; without one its end stays infinite, for the caller to set.
 fn parse_enhanced_words(body: &str) -> (String, Vec<LyricWord>) {
     if !body.contains('<') {
         return (body.trim().to_string(), Vec::new());
@@ -199,14 +205,15 @@ fn parse_enhanced_words(body: &str) -> (String, Vec<LyricWord>) {
         let next_open = after_close.find('<').unwrap_or(after_close.len());
         let chunk = after_close[..next_open].trim();
         if let Some(ts) = parse_mm_ss(tag)
-            && !chunk.is_empty()
             && words.len() < MAX_WORDS_PER_LINE
         {
-            if let Some(prev) = words.last_mut() {
+            if let Some(prev) = words.last_mut().filter(|w| w.end_sec.is_infinite()) {
                 prev.end_sec = ts.max(prev.start_sec + 0.08);
             }
-            words.push(LyricWord { start_sec: ts, end_sec: ts + 0.45, text: chunk.to_string() });
-            clean_parts.push(chunk.to_string());
+            if !chunk.is_empty() {
+                words.push(LyricWord { start_sec: ts, end_sec: f64::INFINITY, text: chunk.to_string() });
+                clean_parts.push(chunk.to_string());
+            }
         }
         rest = &after_close[next_open..];
     }

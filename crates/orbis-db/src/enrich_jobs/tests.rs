@@ -85,11 +85,28 @@ fn the_backfill_walks_every_track_once_and_leaves_settled_jobs_alone() {
     queue(&c, "k1");
     let job = next_jobs(&c, &[], 1, 1).unwrap().remove(0);
     settle_at(&c, &job, EnrichOutcome::Done, 1).unwrap();
+    c.execute("INSERT INTO kv_state VALUES (?1, ?2)", [AGAIN_KEY, AGAIN_DONE]).unwrap();
     assert!(backfill(&mut c).unwrap());
     assert!(backfill(&mut c).unwrap(), "a second batch holds the last row");
     assert!(!backfill(&mut c).unwrap());
     let count = |state: i64| c.query_row("SELECT COUNT(*) FROM enrich_jobs WHERE state = ?1", [state], |r| r.get::<_, i64>(0)).unwrap();
     assert_eq!((count(DONE), count(PENDING)), (1, rows - 1));
+}
+
+#[test]
+fn settled_albums_are_asked_again_once() {
+    let mut c = conn();
+    let rows = BACKFILL_ROWS + 1;
+    c.execute("WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ?1) INSERT INTO enrich_jobs SELECT 0, 'k' || i, '', '', 2 + i % 2, 5, 0 FROM n", [rows])
+        .unwrap();
+    c.execute("INSERT INTO enrich_jobs VALUES (1, 'bond', 'Bond', '', 3, 5, 0), (0, 'failed', '', '', 1, 9, 2)", []).unwrap();
+    let pending = |c: &Connection| c.query_row("SELECT COUNT(*) FROM enrich_jobs WHERE state = 0", [], |r| r.get::<_, i64>(0)).unwrap();
+    while backfill(&mut c).unwrap() {}
+    assert_eq!(pending(&c), rows, "every settled album, no artist, and a failed one keeps its wait");
+    let job = next_jobs(&c, &[], 1, 1).unwrap().remove(0);
+    settle_at(&c, &job, EnrichOutcome::Done, 1).unwrap();
+    assert!(!backfill(&mut c).unwrap());
+    assert_eq!(pending(&c), rows - 1, "only once");
 }
 
 #[test]

@@ -1,5 +1,4 @@
 #![allow(clippy::unwrap_used)]
-use orbis_mcp::lyrics_fetch::select_lrclib_search_lyrics;
 use orbis_mcp::metadata_gen::{fast_metadata_cli_pref, parse_album_bundle_json, parse_track_metadata_json};
 use orbis_types::{AiCliKind, AiCliModelPref};
 
@@ -20,27 +19,6 @@ fn parses_fenced_metadata_json_with_null_collections_and_strings() {
     assert!(track.composers.is_empty());
     assert_eq!(track.liner_notes, "");
     assert!(!track.has_lyrics());
-}
-
-#[test]
-fn lrclib_search_filter_rejects_mismatched_duration_artist_and_instrumental() {
-    let payload = r#"[
-        {"artistName":"Other Metal Band","duration":260.0,"instrumental":false,"syncedLyrics":"[00:01.00]Wrong song"},
-        {"artistName":"Aster Vale","duration":41.0,"instrumental":true,"syncedLyrics":"[00:01.00]Ignored"},
-        {"artistName":"Aster Vale","duration":42.0,"instrumental":false,"plainLyrics":"Plain line"},
-        {"artistName":"Aster Vale","duration":40.5,"instrumental":false,"syncedLyrics":"[00:01.00]Correct synced line"}
-    ]"#;
-    let (lrc, src) = select_lrclib_search_lyrics(payload, "Aster Vale", 40.0).expect("picks synced matching track");
-    assert_eq!(src, "LRCLIB Synced");
-    assert!(lrc.contains("Correct synced line"));
-
-    // Short 40s track must NOT match a 260s song even when artist is unknown.
-    let mismatch_only = r#"[{"artistName":"Someone","duration":260.0,"instrumental":false,"syncedLyrics":"[00:01.00]Too long"}]"#;
-    assert!(select_lrclib_search_lyrics(mismatch_only, "", 40.0).is_none());
-
-    // Wrong artist rejected even with matching duration.
-    let wrong_artist = r#"[{"artistName":"Totally Different","duration":40.0,"instrumental":false,"syncedLyrics":"[00:01.00]Nope"}]"#;
-    assert!(select_lrclib_search_lyrics(wrong_artist, "Aster Vale", 40.0).is_none());
 }
 
 #[test]

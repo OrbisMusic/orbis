@@ -37,6 +37,14 @@ fn catalogs_are_asked_only_for_an_album_not_identified_yet() {
 }
 
 #[test]
+fn a_track_with_untimed_lyrics_is_asked_for_again_later() {
+    let with = |lrc: &str| TrackMetadata { lyrics_lrc: Some(lrc.into()), ..Default::default() };
+    assert_eq!(lyrics_outcome(true, &[with("[00:01.00]La"), TrackMetadata::default()]), EnrichOutcome::Done);
+    assert_eq!(lyrics_outcome(true, &[with("[00:01.00]La"), with("La")]), EnrichOutcome::NoMatch);
+    assert_eq!(lyrics_outcome(false, &[]), EnrichOutcome::NoMatch);
+}
+
+#[test]
 fn failures_in_a_row_rest_longer_up_to_ten_minutes() {
     let secs: Vec<u64> = [1, 2, 3, 8, u32::MAX].into_iter().map(|n| rest_after(n).as_secs()).collect();
     assert_eq!(secs, [5, 10, 20, 600, 600]);

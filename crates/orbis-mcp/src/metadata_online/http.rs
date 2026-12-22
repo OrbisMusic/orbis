@@ -22,6 +22,7 @@ fn host_allowed(host: &str) -> bool {
         "api.acoustid.org",
         "api.discogs.com",
         "i.discogs.com",
+        "lrclib.net",
     ];
     exact.contains(&h.as_str()) || [".mzstatic.com", ".archive.org", ".wikipedia.org", ".wikimedia.org"].iter().any(|s| h.ends_with(s))
 }
@@ -59,7 +60,7 @@ pub async fn in_background<T>(lookup: impl Future<Output = T>) -> (T, bool) {
         .await
 }
 
-pub(crate) fn note_failure() {
+fn note_failure() {
     let _ = UNANSWERED.try_with(|f| f.set(true));
 }
 
@@ -110,13 +111,15 @@ impl Pace {
     }
 }
 
-static PACES: [Pace; 4] = [
+static PACES: [Pace; 5] = [
     // Apple documents about 20 calls a minute.
     Pace::new("itunes.apple.com", 3_000),
     // At most one request per second per client.
     Pace::new("musicbrainz.org", 1_050),
     Pace::new("api.acoustid.org", 334),
     Pace::new("api.discogs.com", 1_050),
+    // Four at a time get refused, three a second do not.
+    Pace::new("lrclib.net", 334),
 ];
 
 /// Waits for the caller's turn at `p`; `None` while the host is paused.
@@ -132,7 +135,7 @@ async fn turn(p: &Pace) -> Option<()> {
 }
 
 /// Statuses that say "not now" rather than "I do not have it".
-pub(crate) fn is_no_answer(status: reqwest::StatusCode) -> bool {
+fn is_no_answer(status: reqwest::StatusCode) -> bool {
     status.is_server_error() || status == reqwest::StatusCode::TOO_MANY_REQUESTS
 }
 
@@ -204,7 +207,7 @@ async fn fetch_once(url: reqwest::Url, max: usize) -> Result<Vec<u8>, bool> {
     })
 }
 
-pub(super) async fn get_json(base: &str, query: &[(&str, &str)]) -> Option<Value> {
+pub(crate) async fn get_json(base: &str, query: &[(&str, &str)]) -> Option<Value> {
     let url = reqwest::Url::parse_with_params(base, query).ok()?;
     serde_json::from_slice(&get_bytes(url, MAX_JSON_BYTES).await?).ok()
 }

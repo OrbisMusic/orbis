@@ -265,6 +265,12 @@ fn what_to_ask(lead: &Track, saved: Option<&AlbumMetadata>, needs_lyrics: bool, 
     }
 }
 
+/// Settled for good only when `identified` and no track is left with untimed lyrics: someone may time those later.
+fn lyrics_outcome(identified: bool, found: &[TrackMetadata]) -> EnrichOutcome {
+    let untimed = found.iter().any(|t| t.has_lyrics() && !t.has_timed_lyrics());
+    if identified && !untimed { EnrichOutcome::Done } else { EnrichOutcome::NoMatch }
+}
+
 async fn look_up_album(job: &EnrichJob, busy: &HashSet<String>, queries: &QueryHandle, media_dir: &Path) -> Answer {
     let cluster_key = job.id.as_str();
     let Some(tracks) = queries.ask(|r| QueryRequest::EnrichTracks(cluster_key.to_string(), r)).await else { return (None, EnrichOutcome::Failed) };
@@ -273,7 +279,7 @@ async fn look_up_album(job: &EnrichJob, busy: &HashSet<String>, queries: &QueryH
     let saved = saved_album(queries, cluster_key).await;
     let saved_tracks = queries.ask(|r| QueryRequest::TrackMeta(ids.clone(), r)).await.unwrap_or_default();
     let without_lyrics: Vec<Track> =
-        tracks.iter().filter(|t| !busy.contains(&t.id) && !saved_tracks.get(&t.id).is_some_and(TrackMetadata::has_lyrics)).cloned().collect();
+        tracks.iter().filter(|t| !busy.contains(&t.id) && saved_tracks.get(&t.id).is_none_or(TrackMetadata::wants_lyrics)).cloned().collect();
     let ask = what_to_ask(lead, saved.as_ref(), !without_lyrics.is_empty(), job.tries > 0);
     if ask == Ask::Nothing {
         return (None, EnrichOutcome::Done);
@@ -288,7 +294,7 @@ async fn look_up_album(job: &EnrichJob, busy: &HashSet<String>, queries: &QueryH
             ..Default::default()
         });
         let mut found = enrich_missing_tracks_lyrics(&album, &without_lyrics, &local_lyrics).await;
-        let outcome = if identified || !found.is_empty() { EnrichOutcome::Done } else { EnrichOutcome::NoMatch };
+        let outcome = lyrics_outcome(identified || !found.is_empty(), &found);
         with_measured(queries, &mut found).await;
         return (Some(Found::Tracks(found, saved_tracks)), outcome);
     }
@@ -298,7 +304,7 @@ async fn look_up_album(job: &EnrichJob, busy: &HashSet<String>, queries: &QueryH
     let ident = AlbumIdentity { facts, pinned, acoustid_keys: orbis_mcp::keychain::acoustid_keys(), year };
     match enrich_album_online(cluster_key, &tracks, &without_lyrics, &local_lyrics, media_dir, &ident).await {
         Ok(Some(mut bundle)) => {
-            let outcome = if bundle.album.online_source.is_some() { EnrichOutcome::Done } else { EnrichOutcome::NoMatch };
+            let outcome = lyrics_outcome(bundle.album.online_source.is_some(), &bundle.tracks);
             with_measured(queries, &mut bundle.tracks).await;
             (Some(Found::Album(Box::new((bundle, saved)), saved_tracks)), outcome)
         }

@@ -3,7 +3,7 @@ use super::merge::{apply_online_track, stamp_ai_track};
 use super::{now_unix, run_json_llm, year_of};
 use crate::Error;
 use crate::ai_engine::DetectedCli;
-use crate::lyrics_fetch::fetch_lrclib_lyrics;
+use crate::lyrics_fetch::lyrics_for;
 use crate::metadata_online::{MatchHints, OnlineRelease, download_image, lookup_release, lookup_track, lookup_track_acoustic};
 use crate::metadata_parse::{clean_json_slice, fallback_track_metadata, finalize_track_meta, parse_track_metadata_json};
 use orbis_types::{AiEngineConfig, AlbumMetadata, MatchConfidence, OnlineTrackInfo, Track, TrackMetadata, format_clock};
@@ -20,12 +20,7 @@ pub async fn generate_track_metadata(
     album: Option<&AlbumMetadata>,
     acoustid_keys: Option<&crate::keychain::AcoustIdKeys>,
 ) -> crate::Result<TrackMetadata> {
-    let lyrics_fut = async {
-        match local_lyrics {
-            Some(found) => Some(found),
-            None => fetch_lrclib_lyrics(&track.artist, &track.title, &track.album, track.duration).await,
-        }
-    };
+    let lyrics_fut = lyrics_for(track, local_lyrics.as_ref());
     let online_fut = async {
         if let Some((ot, rel, conf)) = album.and_then(|a| album_track_match(a, &track.id)) {
             let cover = album.and_then(|a| a.cover_path.clone()).map(std::path::PathBuf::from);

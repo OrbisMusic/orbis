@@ -9,7 +9,7 @@ pub mod deck_tool;
 mod error;
 pub mod http_transport;
 pub mod keychain;
-pub mod lyrics_fetch;
+mod lyrics_fetch;
 pub mod mcp_server;
 pub mod metadata_gen;
 pub mod metadata_online;
