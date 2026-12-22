@@ -6,7 +6,7 @@ use orbis_deck::{
     ComposedWorkspace, HomeChangeKind, OrbisHome, SHIPPED_ASSETS, UserSettings, load_keymap_or_last_good, load_settings_or_last_good, migrate_legacy_theme_id,
     register_custom_font, resolve_home_dir, resolve_workspace, save_settings_atomic, sync_shipped_workspace, write_agent_docs,
 };
-use orbis_shell::{ModMountSpec, OrbisHostSnapshot, ShellRequest, ShellThread};
+use orbis_shell::{LibraryReader, ModMountSpec, OrbisHostSnapshot, ShellRequest, ShellThread};
 use serde_json::json;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -86,7 +86,13 @@ pub fn reset_workspace_safe(home: &OrbisHome, layout_slug: &str) -> Result<Vec<P
 impl ShellHostState {
     /// Loads settings, keys, and the composed workspace from `home` (built-in when `None`).
     pub fn open(home: Option<OrbisHome>, is_light: bool) -> Self {
+        Self::open_with(home, is_light, None)
+    }
+
+    /// [`Self::open`], with what answers mods' `library()`.
+    pub(crate) fn open_with(home: Option<OrbisHome>, is_light: bool, library: Option<LibraryReader>) -> Self {
         let mut st = Self::with(ComposedWorkspace::studio_reference(is_light), home, is_light);
+        st.library = library;
         if st.home.is_some() {
             st.reload(&OrbisHostSnapshot::default());
         }
@@ -147,11 +153,20 @@ impl ShellHostState {
             && let Some(home) = self.home.clone()
         {
             self.runtime = ShellThread::spawn(home, self.settings.clone(), crate::bg_cache::wake_ui).ok();
+            if let Some(library) = &self.library {
+                self.send(ShellRequest::Library(library.clone()));
+            }
         }
         self.send_snapshot(snap);
         self.send(ShellRequest::Mounts(specs.clone()));
-        self.trees.retain(|k, _| specs.iter().any(|s| &s.mount_key == k));
-        self.errors.retain(|k, _| specs.iter().any(|s| &s.mount_key == k));
+        let stays = |k: &str| specs.iter().any(|s| s.mount_key == k);
+        // Mounted there again, a mod starts anew.
+        self.mounts.iter().filter(|m| !stays(&m.mount_key)).for_each(|m| self.drawn.forget(&m.mount_key));
+        self.drawn.retain(stays);
+        self.trees.retain(|k, _| stays(k));
+        self.errors.retain(|k, _| stays(k));
+        self.motion.retain(|k, _| stays(k));
+        self.capture = self.capture.take().filter(|c| stays(&c.key));
         self.mounts = specs;
         self.refresh_tree_facts();
     }

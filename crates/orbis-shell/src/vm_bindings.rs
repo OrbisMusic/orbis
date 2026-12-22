@@ -1,4 +1,5 @@
 use crate::host_bridge::{HostBridgeState, ModTimer};
+use crate::snapshot_sections::SHARED;
 use crate::vm_async::{push_host_action, start_host_async};
 use rquickjs::{Ctx, Function, Object, Result as JsResult};
 use std::cell::RefCell;
@@ -19,9 +20,9 @@ pub(crate) fn register_host_bindings<'js>(ctx: &Ctx<'js>, bridge: &Rc<RefCell<Ho
 
 fn bind_readers_and_actions<'js>(ctx: &Ctx<'js>, host: &Object<'js>, bridge: &Rc<RefCell<HostBridgeState>>) -> JsResult<()> {
     let b = Rc::clone(bridge);
-    host.set("snapshotRevision", Function::new(ctx.clone(), move || b.borrow().snapshot.revision)?)?;
+    host.set("partRev", Function::new(ctx.clone(), move |name: String| b.borrow_mut().parts.rev(&name))?)?;
     let b = Rc::clone(bridge);
-    host.set("snapshotJson", Function::new(ctx.clone(), move || b.borrow().snapshot_json.clone())?)?;
+    host.set("partJson", Function::new(ctx.clone(), move |name: String| b.borrow().parts.json(&name))?)?;
     let b = Rc::clone(bridge);
     host.set("propsJson", Function::new(ctx.clone(), move || b.borrow().props_json.clone())?)?;
     let b = Rc::clone(bridge);
@@ -32,7 +33,8 @@ fn bind_readers_and_actions<'js>(ctx: &Ctx<'js>, host: &Object<'js>, bridge: &Rc
     host.set(
         "sharedGet",
         Function::new(ctx.clone(), move |key: String| -> Option<String> {
-            let st = b.borrow();
+            let mut st = b.borrow_mut();
+            st.parts.rev(SHARED);
             if let Some(val) = st.shared_overrides.get(&key) {
                 return serde_json::to_string(val).ok();
             }
@@ -41,7 +43,7 @@ fn bind_readers_and_actions<'js>(ctx: &Ctx<'js>, host: &Object<'js>, bridge: &Rc
             {
                 return serde_json::to_string(val).ok();
             }
-            let val = st.snapshot.shared.get(&key)?;
+            let val = st.parts.snap.shared.get(&key)?;
             serde_json::to_string(val).ok()
         })?,
     )?;

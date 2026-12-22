@@ -15,6 +15,9 @@ impl OrbisApp {
             let page = self.mini_player.active && self.nav == ActiveNav::Settings && settings_as_modal(&self.shell.workspace.layout);
             if page != std::mem::replace(&mut self.mini_player.page, page) {
                 self.shell.traffic_lights = None;
+            }
+            // The page came or went, or its zoom changed.
+            if self.mini_player.active && self.mini_player.fitted != self.mini_player.window_size(self.shell.zoom) {
                 self.fit_mini_window();
             }
             return;
@@ -67,8 +70,9 @@ impl OrbisApp {
     }
 
     /// Gives the window the size and frame of what the player shows now; answers what it was before.
-    fn fit_mini_window(&self) -> Option<SavedWindowState> {
+    fn fit_mini_window(&mut self) -> Option<SavedWindowState> {
         let (w, h) = self.mini_player.window_size(self.shell.zoom);
+        self.mini_player.fitted = (w, h);
         window_ctl::enter_mini_window(w, h, self.mini_player.sticky, self.mini_player.is_shaped())
     }
 

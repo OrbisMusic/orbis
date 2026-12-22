@@ -1,4 +1,5 @@
 use crate::host_bridge::ModActionRequest;
+use crate::thread_cpu::thread_cpu;
 use crate::vm_exec::{collect_due_timers, drain_completions, js_err, run_with_budget};
 use crate::vm_instance::{ModVmInstance, SHELL_CLOSE_BUDGET_MS, SHELL_RENDER_BUDGET_MS};
 use rquickjs::function::This;
@@ -15,7 +16,7 @@ impl ModVmInstance {
             return Vec::new();
         };
         let payload_json = serde_json::to_string(&payload).unwrap_or_else(|_| "{}".into());
-        let t0 = Instant::now();
+        let t0 = thread_cpu();
         let res = run_with_budget(&self.rt, &ctx, SHELL_RENDER_BUDGET_MS, |c, flag| {
             let b = SHELL_RENDER_BUDGET_MS;
             let invoke: Function<'_> = js_err(c, c.globals().get("__orbis_invoke_handler"), flag, b)?;
@@ -42,7 +43,7 @@ impl ModVmInstance {
         let Some(ctx) = self.ctx.clone() else {
             return Vec::new();
         };
-        let t0 = Instant::now();
+        let t0 = thread_cpu();
         let res = run_with_budget(&self.rt, &ctx, SHELL_RENDER_BUDGET_MS, |c, flag| {
             let b = SHELL_RENDER_BUDGET_MS;
             let invoke: Function<'_> = js_err(c, c.globals().get("__orbis_invoke_timer"), flag, b)?;
@@ -71,7 +72,7 @@ impl ModVmInstance {
         let Some(ctx) = self.ctx.clone() else {
             return Vec::new();
         };
-        let t0 = Instant::now();
+        let t0 = thread_cpu();
         let res = run_with_budget(&self.rt, &ctx, SHELL_RENDER_BUDGET_MS, |c, flag| {
             let b = SHELL_RENDER_BUDGET_MS;
             if !completed.is_empty() {
@@ -133,7 +134,7 @@ impl ModVmInstance {
         {
             // Budgeted like every other entry: the mod can override `__orbis_set_input`, and an
             // unbudgeted infinite loop here would hang the UI thread on each keystroke.
-            let t0 = Instant::now();
+            let t0 = thread_cpu();
             let res = run_with_budget(&self.rt, &ctx, SHELL_RENDER_BUDGET_MS, |c, flag| {
                 let b = SHELL_RENDER_BUDGET_MS;
                 let f: Function<'_> = js_err(c, c.globals().get("__orbis_set_input"), flag, b)?;

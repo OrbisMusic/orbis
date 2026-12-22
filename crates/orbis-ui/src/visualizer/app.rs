@@ -178,7 +178,8 @@ impl OrbisApp {
     }
 
     pub(crate) fn toggle_visualizer(&mut self) {
-        if !self.session.visualizer_enabled && !self.visualizer.open {
+        // A small player has no room for it: `sync_visualizer` draws nothing there.
+        if !self.visualizer.open && (!self.session.visualizer_enabled || self.mini_player.active) {
             return;
         }
         self.visualizer.open = !self.visualizer.open;

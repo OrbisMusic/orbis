@@ -14,5 +14,5 @@ change. `orbis check ~/.config/orbis-music/mods/js-boombox` reports mistakes, pi
 | something that moves with the music | `.level(prop, { source, from, to })`; it runs without JavaScript |
 | a case the user can drag | `.window_drag()` |
 
-`theme.next`, `theme.back`, `window.close`, `window.minimize` and `app.add_folder` run only from a control the user pressed, once
-per press. `app.settings` opens Settings in a panel under the player. Turning the volume up goes in steps of at most 10.
+`theme.next`, `theme.back`, `window.close`, `window.minimize` and `app.add_folder` run only within a second of the user
+pressing a control, once per press. `app.settings` opens Settings in a panel under the player. Turning the volume up goes in steps of at most 10.

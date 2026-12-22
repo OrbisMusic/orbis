@@ -1,4 +1,4 @@
-use crate::host_bridge::{AsyncCompletion, AsyncOpKind, HostBridgeState, ModActionRequest, PendingAsyncCall};
+use crate::host_bridge::{AsyncCompletion, AsyncOpKind, HostBridgeState, LibraryReader, ModActionRequest, PendingAsyncCall};
 use crate::io_backend::{AsyncIoBackend, ExecOptions, FetchOptions};
 use orbis_deck::{MAX_SHARED_TOTAL_BYTES, MAX_SHARED_VALUE_BYTES, ModManifest, UserSettings, shared_entry_bytes};
 use serde::Deserialize;
@@ -130,6 +130,7 @@ pub(crate) fn start_host_async(st: &mut HostBridgeState, id: u64, op: &str, payl
     if payload_json.len() > MAX_ASYNC_PAYLOAD_BYTES {
         return Err("async payload exceeds 2 MiB limit".into());
     }
+    let library = st.services.library.clone();
     let Some(io) = st.services.io.clone() else {
         return Err("async I/O backend is not configured".into());
     };
@@ -138,6 +139,7 @@ pub(crate) fn start_host_async(st: &mut HostBridgeState, id: u64, op: &str, payl
         "read_text" => AsyncOpKind::ReadText,
         "write_text" => AsyncOpKind::WriteText,
         "exec" => AsyncOpKind::Exec,
+        "library" => AsyncOpKind::Library,
         _ => return Err(format!("unknown async op '{op}'")),
     };
     let tx = st.completion_tx.clone();
@@ -149,12 +151,22 @@ pub(crate) fn start_host_async(st: &mut HostBridgeState, id: u64, op: &str, payl
     let rt = io.runtime().clone();
 
     let handle = rt.spawn(async move {
-        let result = run_async_op(io, kind, mod_name, manifest, shipped, settings, payload).await;
+        let result = if kind == AsyncOpKind::Library {
+            read_library(library, &payload).await
+        } else {
+            run_async_op(io, kind, mod_name, manifest, shipped, settings, payload).await
+        };
         let _ = tx.send(AsyncCompletion { id, result });
     });
 
     st.pending_async.insert(id, PendingAsyncCall { id, kind, started_at: Instant::now(), task: Some(handle) });
     Ok(())
+}
+
+async fn read_library(library: Option<LibraryReader>, payload: &str) -> Result<String, String> {
+    let library = library.ok_or("the library is not open")?;
+    let query = serde_json::from_str(payload).map_err(|e| e.to_string())?;
+    Ok(library.read(query).await?.to_string())
 }
 
 async fn run_async_op(
@@ -187,5 +199,6 @@ async fn run_async_op(
             let out = io.exec_async(&mod_name, &manifest, shipped, &settings, &p.bin, &p.args, p.opts).await.map_err(|e| e.to_string())?;
             serde_json::to_string(&out).map_err(|e| e.to_string())
         }
+        AsyncOpKind::Library => Err("the library is read elsewhere".into()),
     }
 }

@@ -1,18 +1,20 @@
 const native = () => globalThis.__orbis_native;
 
-let cachedRev = -1;
-let cachedSnap = null;
+/** Parts of the host snapshot as last read: `[times changed, value]`. */
+const held = new Map();
 let cachedProps = null;
 const pendingAsync = new Map();
 let nextAsyncId = 1;
 
-function snap() {
-  const rev = native().snapshotRevision();
-  if (cachedSnap === null || rev !== cachedRev) {
-    cachedSnap = JSON.parse(native().snapshotJson());
-    cachedRev = rev;
+/** Reading a part also makes the mod render again when that part changes, and only then. */
+function part(name) {
+  const rev = native().partRev(name);
+  let entry = held.get(name);
+  if (!entry || entry[0] !== rev) {
+    entry = [rev, JSON.parse(native().partJson(name))];
+    held.set(name, entry);
   }
-  return cachedSnap;
+  return entry[1];
 }
 
 globalThis.__orbis_settle_async = (id, ok, payloadJson) => {
@@ -53,21 +55,21 @@ function startAsync(op, payload) {
   });
 }
 
-export const playback = () => snap().playback;
-export const currentTrack = () => snap().currentTrack ?? null;
-export const queue = () => snap().queue;
-export const playlists = () => snap().playlists || [];
-export const ledger = () => snap().ledger || [];
-export const dsp = () => snap().dsp;
-export const targets = () => snap().targets || [];
-export const theme = () => snap().theme;
-export const themes = () => snap().themes || [];
-export const mods = () => snap().mods || [];
-export const settings = () => snap().settings;
-export const layout = () => snap().layout;
-export const placement = () => snap().placement;
-export const window = () => snap().window;
-export const keys = () => snap().keys || {};
+export const playback = () => part("playback");
+export const currentTrack = () => part("currentTrack") ?? null;
+export const queue = () => part("queue");
+export const playlists = () => part("playlists") || [];
+export const ledger = () => part("ledger") || [];
+export const dsp = () => part("dsp");
+export const targets = () => part("targets") || [];
+export const theme = () => part("theme");
+export const themes = () => part("themes") || [];
+export const mods = () => part("mods") || [];
+export const settings = () => part("settings");
+export const layout = () => part("layout");
+export const placement = () => part("placement");
+export const window = () => part("window");
+export const keys = () => part("keys") || {};
 export const checking = () => Boolean(native().isChecking());
 
 export function props() {
@@ -76,7 +78,7 @@ export function props() {
 }
 
 export function tracks(filter) {
-  let list = snap().tracks || [];
+  let list = part("tracks") || [];
   if (filter && typeof filter === "object") {
     if (filter.likedOnly) list = list.filter((t) => Boolean(t.liked));
     if (filter.genre) {
@@ -97,7 +99,7 @@ export function tracks(filter) {
 }
 
 export function albums(filter) {
-  let list = snap().albums || [];
+  let list = part("albums") || [];
   if (filter && typeof filter === "object") {
     if (filter.artist) {
       const a = String(filter.artist).toLowerCase();
@@ -177,6 +179,11 @@ function normOpts(opts) {
 }
 
 export const fetch = (url, opts) => startAsync("fetch", { url: String(url ?? ""), opts: normOpts(opts) });
+/**
+ * Reads the whole library, a page at a time: `{ of: "tracks" | "albums" | "artists", query, genre, album, artist, liked, sort, desc, offset, limit }`
+ * gives `{ total, rows }`.
+ */
+export const library = (query) => startAsync("library", query && typeof query === "object" ? query : {});
 export const readTextFile = (path) => startAsync("read_text", { path: String(path ?? "") });
 export const writeTextFile = (path, content) =>
   startAsync("write_text", { path: String(path ?? ""), content: String(content ?? "") });

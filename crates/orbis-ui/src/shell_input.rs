@@ -77,8 +77,10 @@ impl OrbisApp {
     /// Dispatches a window-level mod event (`window_mouse_*`, `size_change`, `key_down`),
     /// optionally limited to one mount key.
     pub(crate) fn shell_window_event(&self, only: Option<&str>, name: &str, payload: Value) {
+        let moves = name == "window_mouse_move";
         for (key, _, id) in self.shell.listeners.iter().filter(|(k, n, _)| *n == name && only.is_none_or(|o| o == k)) {
-            self.shell_dispatch(key, *id, payload.clone());
+            let (mount_key, handler, payload) = (key.clone(), *id, payload.clone());
+            self.shell.send(if moves { ShellRequest::Move { mount_key, handler, payload } } else { ShellRequest::Event { mount_key, handler, payload } });
         }
     }
 }

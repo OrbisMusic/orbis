@@ -55,6 +55,8 @@ pub struct MiniPlayerState {
     pub look: Look,
     /// Settings is open under the player, in a window grown for it (`page`).
     pub page: bool,
+    /// The size last given to the window.
+    pub fitted: (f32, f32),
     /// What the pointer holds on the Boombox and Pocket players.
     pub grab: Option<Grab>,
     /// Their clock shows the time played instead of the time left.

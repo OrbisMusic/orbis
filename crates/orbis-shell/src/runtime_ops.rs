@@ -1,5 +1,5 @@
 use crate::capabilities::is_shipped_mod_verified;
-use crate::host_bridge::{ModActionRequest, ModVmServices, OrbisHostSnapshot};
+use crate::host_bridge::{LibraryReader, ModActionRequest, ModVmServices, OrbisHostSnapshot};
 use crate::io_backend::AsyncIoBackend;
 use crate::runtime::ModMountSpec;
 use crate::shell_budget::mount_refusal;
@@ -10,19 +10,21 @@ use serde_json::Value;
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
+use std::sync::Arc;
 
 pub(crate) struct MountEnv<'a> {
     pub home: &'a OrbisHome,
     pub io: Option<&'a AsyncIoBackend>,
     pub settings: &'a UserSettings,
     pub shared_store: Option<&'a Rc<RefCell<SharedStore>>>,
+    pub library: Option<&'a LibraryReader>,
 }
 
 pub(crate) struct MountedMod {
     pub mod_name: String,
     pub props: Value,
     pub vm: Option<ModVmInstance>,
-    pub last_good_tree: UiNodeSpec,
+    pub last_good_tree: Arc<UiNodeSpec>,
     pub error: Option<String>,
 }
 
@@ -59,7 +61,7 @@ pub(crate) fn sync_mounts_impl(
                 err_mods.insert(spec.mod_name.clone());
                 set_mod_error(env.home, &spec.mod_name, Some(&err));
                 let card = UiNodeSpec::error_card(format!("Mod Error ({})", spec.mod_name), &err);
-                (None, card, Some(err))
+                (None, card.into(), Some(err))
             }
         };
         let entry = MountedMod { mod_name: spec.mod_name.clone(), props: spec.props.clone(), vm, last_good_tree, error };
@@ -115,7 +117,7 @@ pub(crate) fn reload_mod_impl(
     Ok(())
 }
 
-fn mount_fresh_vm(env: &MountEnv<'_>, mod_name: &str, props: &Value, snap: &OrbisHostSnapshot) -> Result<(ModVmInstance, UiNodeSpec), String> {
+fn mount_fresh_vm(env: &MountEnv<'_>, mod_name: &str, props: &Value, snap: &OrbisHostSnapshot) -> Result<(ModVmInstance, Arc<UiNodeSpec>), String> {
     if !valid_slug(mod_name) {
         return Err(format!("invalid mod slug {mod_name:?}"));
     }
@@ -129,6 +131,7 @@ fn mount_fresh_vm(env: &MountEnv<'_>, mod_name: &str, props: &Value, snap: &Orbi
         settings: env.settings.clone(),
         shipped_verified: is_shipped_mod_verified(env.home, mod_name),
         shared_store: env.shared_store.cloned(),
+        library: env.library.cloned(),
     };
     let mut vm = ModVmInstance::mount_with_services(&mod_dir, manifest, props.clone(), false, snap, services).map_err(|e| e.to_string())?;
     if vm.is_tripped() {
@@ -136,7 +139,8 @@ fn mount_fresh_vm(env: &MountEnv<'_>, mod_name: &str, props: &Value, snap: &Orbi
         vm.shutdown();
         return Err(msg);
     }
-    let tree = vm.render_if_dirty(snap).clone();
+    vm.render_if_dirty(snap);
+    let tree = Arc::clone(&vm.last_tree);
     if vm.is_tripped() || matches!(tree.kind, UiNodeKind::ErrorCard { .. }) {
         let msg = vm.error_message().map(str::to_string).unwrap_or_else(|| match &tree.kind {
             UiNodeKind::ErrorCard { detail, .. } => detail.clone(),
@@ -178,7 +182,7 @@ pub(crate) fn record_runtime_trip(home: &OrbisHome, entry: &mut MountedMod, was_
     {
         let msg = vm.error_message().unwrap_or("mod runtime error").to_string();
         set_mod_error(home, &entry.mod_name, Some(&msg));
-        entry.last_good_tree = vm.current_tree().clone();
+        entry.last_good_tree = Arc::clone(&vm.last_tree);
         entry.error = Some(msg);
     }
 }

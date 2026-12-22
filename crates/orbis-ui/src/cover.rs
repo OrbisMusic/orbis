@@ -9,6 +9,41 @@ mod cache;
 mod tests;
 mod thumbs;
 
+/// How a picture is turned (clockwise) and scaled about its middle.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Turn {
+    pub degrees: f32,
+    pub scale: f32,
+}
+
+impl Default for Turn {
+    fn default() -> Self {
+        Self { degrees: 0.0, scale: 1.0 }
+    }
+}
+
+/// How a picture fills a box of another shape.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Fit {
+    /// Cut to the box.
+    #[default]
+    Cover,
+    /// Whole, with room around it.
+    Contain,
+    /// Stretched.
+    Fill,
+}
+
+/// How a picture is shown.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Look {
+    pub radii: Corners<Pixels>,
+    pub fit: Fit,
+    pub turn: Turn,
+    /// A turned picture is never grey.
+    pub grayscale: bool,
+}
+
 const COVER_GRADIENTS: &[(u32, u32)] = &[
     (0xddd6ee, 0xeae5f6),
     (0xd2e5de, 0xe2efe9),
@@ -86,16 +121,28 @@ fn cover_fill(cover_path: Option<&FsPath>, seed: &str, radius: Pixels, grayscale
     rounded_cover(src, Corners::all(radius), grayscale).size_full().into_any_element()
 }
 
-/// A mod `image` node: cover-fit with the node's own corner radius; nothing until it is ready.
-pub fn render_cover_image(path: PathBuf, radius: Pixels) -> Option<AnyElement> {
+/// A mod's picture file. `None` until its thumbnail is there.
+pub fn render_cover_image(path: PathBuf, look: Look) -> Option<AnyElement> {
     // Scaled off the UI thread like every cover: a mod's path is never opened or decoded during paint.
     let thumb = crate::thumb_cache::resolve_thumbnail(&path, true)?;
-    Some(rounded_cover(CoverSrc::File(thumb), Corners::all(radius), false).size_full().into_any_element())
+    Some(cache::picture(CoverSrc::File(thumb), look).size_full().into_any_element())
 }
 
-/// A mod `drawing` node. `place` names the element, and `zoom` the UI's scale there.
-pub fn render_drawing(place: SharedString, zoom: f32, svg: &SvgMarkup) -> AnyElement {
-    cache::drawing(place, zoom, svg.clone()).size_full().into_any_element()
+/// The cover of `track` as a mod shows it; the pattern when there is no track or it has none.
+pub fn render_mod_cover(track: Option<&orbis_types::Track>, look: Look) -> AnyElement {
+    let thumb = track.and_then(|t| crate::thumb_cache::resolve_thumbnail(t.cover_path.as_deref()?, false));
+    let src = match (thumb, track) {
+        (Some(path), _) => CoverSrc::File(path),
+        // A cover still on its way shows the pattern every other list shows meanwhile.
+        (None, Some(t)) if t.cover_path.is_none() => pattern_src(&track_cover_seed(t), PATTERN_SIDE),
+        (None, t) => pattern_src(if t.is_some() { "" } else { "orbis" }, PATTERN_SIDE),
+    };
+    cache::picture(src, look).size_full().into_any_element()
+}
+
+/// Paints a mod's own drawing centred in its box, as large as fits; `place` is the element that shows it.
+pub fn render_drawing(place: SharedString, zoom: f32, svg: &SvgMarkup, turn: Turn) -> AnyElement {
+    cache::drawing(place, zoom, svg.clone(), turn).size_full().into_any_element()
 }
 
 /// `true` once after a drawing was finished: the mods must be painted again.

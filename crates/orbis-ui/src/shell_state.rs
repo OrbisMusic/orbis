@@ -1,15 +1,17 @@
 //! Retained Layout v2 workspace + the `orbis-shell` thread's mod mounts owned by `OrbisApp`.
 
-use gpui::ScrollHandle;
+use crate::shell_motion::Motion;
+use crate::shell_tree::DrawnTrees;
+use gpui::{Bounds, Pixels, Point, ScrollHandle, SharedString};
 use orbis_deck::{
     BlockContent, ComposedWorkspace, HomeChangeKind, HomeHotWatcher, KeymapConfig, LayoutNodeV2, ModManifest, OrbisHome, UserSettings, load_mod_manifest,
 };
-use orbis_shell::{ModMountSpec, ShellThread, UiNodeSpec};
+use orbis_shell::{LibraryReader, ModMountSpec, ShellThread, UiNodeSpec};
 use serde_json::{Value, json};
 use std::cell::{Cell, RefCell};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 #[path = "shell_replies.rs"]
 mod replies;
@@ -32,6 +34,17 @@ pub struct FocusedInput {
     pub state_id: String,
     pub buf: String,
     pub key_down: Option<u32>,
+}
+
+/// A press on a mod's `on_drag` element: that element hears the pointer until it is let go.
+#[derive(Debug, Clone)]
+pub(crate) struct Capture {
+    /// The element's id and its mod's mount key.
+    pub place: SharedString,
+    pub key: String,
+    pub handler: u32,
+    pub bounds: Bounds<Pixels>,
+    pub from: Point<Pixels>,
 }
 
 /// Window-level mod listener: (mount key, event name, handler id).
@@ -58,9 +71,15 @@ pub struct ShellHostState {
     pub(crate) sent_rev: Option<u64>,
     pub listeners: Vec<WindowListener>,
     pub tree_anims: bool,
-    /// The longest transition in the mounted trees: frames run until `started` plus this.
-    pub tree_transition_ms: u32,
     pub tree_meters: bool,
+    /// Mounts whose tree moves with the clock or the music.
+    pub(crate) lively: HashSet<String>,
+    /// The transitions of each mount.
+    pub(crate) motion: HashMap<String, Motion>,
+    pub(crate) drawn: DrawnTrees,
+    pub(crate) capture: Option<Capture>,
+    /// What answers mods' `library()`.
+    pub(crate) library: Option<LibraryReader>,
     pub input: Option<FocusedInput>,
     pub focused_mod: Option<String>,
     pub viewport: (f32, f32),
@@ -72,8 +91,10 @@ pub struct ShellHostState {
     pub drag: Option<DividerDrag>,
     pub(crate) traffic_lights: Option<bool>,
     pub shared_rev: u64,
-    /// The last press was on a control of a mod, not on its `window_drag` element (see `needs_a_press`).
+    /// An element of a mod took the press under way, so the `window_drag` elements around it leave it alone.
     pub(crate) press_taken: bool,
+    /// When a control of a mod was last pressed, until `take_press`.
+    pub(crate) pressed_at: Option<Instant>,
     /// The levels mods last drew, and when (`fall_back`).
     levels: Cell<Option<([[f32; 2]; 2], Instant)>>,
     pub(crate) snap_cache: Option<orbis_shell::OrbisHostSnapshot>,
@@ -98,8 +119,12 @@ impl ShellHostState {
             sent_rev: None,
             listeners: Vec::new(),
             tree_anims: false,
-            tree_transition_ms: 0,
             tree_meters: false,
+            lively: HashSet::new(),
+            motion: HashMap::new(),
+            drawn: DrawnTrees::default(),
+            capture: None,
+            library: None,
             input: None,
             focused_mod: None,
             viewport: (0.0, 0.0),
@@ -112,6 +137,7 @@ impl ShellHostState {
             traffic_lights: None,
             shared_rev: 0,
             press_taken: false,
+            pressed_at: None,
             levels: Cell::new(None),
             snap_cache: None,
             snap_tracks_key: (0, 0, 0),
@@ -127,6 +153,11 @@ impl ShellHostState {
         self.errors.get(key).map(String::as_str)
     }
 
+    /// Whether a control of a mod was pressed just now; each press counts once.
+    pub(crate) fn take_press(&mut self) -> bool {
+        self.pressed_at.take().is_some_and(|at| at.elapsed() < Duration::from_secs(1))
+    }
+
     /// The levels to draw: up at once, back over a few frames, like a needle or a cone on its spring.
     pub(crate) fn fall_back(&self, levels: [[f32; 2]; 2], now: Instant) -> [[f32; 2]; 2] {
         let mut out = levels;
@@ -137,6 +168,17 @@ impl ShellHostState {
         }
         self.levels.set(Some((out, now)));
         out
+    }
+
+    /// Whether a transition of any mod is under way.
+    pub(crate) fn in_transition(&self) -> bool {
+        let now = self.elapsed_ms();
+        self.motion.values().any(|m| m.is_moving(now))
+    }
+
+    /// Whether the mod at `key` looks different in the next frame without having sent a new tree.
+    pub(crate) fn is_lively(&self, key: &str) -> bool {
+        self.lively.contains(key) || self.motion.get(key).is_some_and(|m| m.is_moving(self.elapsed_ms()))
     }
 
     pub fn elapsed_ms(&self) -> u64 {

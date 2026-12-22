@@ -1,13 +1,17 @@
 //! Host snapshot, action queue, timers, and async call state shared with QuickJS.
 
 use crate::io_backend::AsyncIoBackend;
+use crate::snapshot_sections::SnapshotParts;
 use crate::storage::LocalStorageState;
 use orbis_deck::{ModManifest, OrbisHome, SharedStore, UserSettings};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::cell::RefCell;
 use std::collections::BTreeMap;
+use std::fmt;
+use std::pin::Pin;
 use std::rc::Rc;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
@@ -108,6 +112,7 @@ pub enum AsyncOpKind {
     ReadText,
     WriteText,
     Exec,
+    Library,
 }
 
 /// Metadata and cancellation handle for an active Tokio async host call.
@@ -127,6 +132,28 @@ pub struct ModTimer {
     pub next_fire: Instant,
 }
 
+type LibraryAnswer = Pin<Box<dyn Future<Output = Result<Value, String>> + Send>>;
+
+/// Answers `orbis.library(query)`: the app reads its library, a page at a time.
+#[derive(Clone)]
+pub struct LibraryReader(Arc<dyn Fn(Value) -> LibraryAnswer + Send + Sync>);
+
+impl LibraryReader {
+    pub fn new<F: Future<Output = Result<Value, String>> + Send + 'static>(read: impl Fn(Value) -> F + Send + Sync + 'static) -> Self {
+        Self(Arc::new(move |query| -> LibraryAnswer { Box::pin(read(query)) }))
+    }
+
+    pub(crate) async fn read(&self, query: Value) -> Result<Value, String> {
+        (self.0)(query).await
+    }
+}
+
+impl fmt::Debug for LibraryReader {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("LibraryReader")
+    }
+}
+
 /// Optional host services injected when mounting [`crate::ModVmInstance`].
 #[derive(Clone, Default)]
 pub struct ModVmServices {
@@ -135,6 +162,7 @@ pub struct ModVmServices {
     pub settings: UserSettings,
     pub shipped_verified: bool,
     pub shared_store: Option<Rc<RefCell<SharedStore>>>,
+    pub library: Option<LibraryReader>,
 }
 
 #[derive(Debug)]
@@ -148,8 +176,7 @@ pub(crate) struct HostBridgeState {
     pub checking: bool,
     pub services: ModVmServices,
     pub props_json: String,
-    pub snapshot: OrbisHostSnapshot,
-    pub snapshot_json: String,
+    pub parts: SnapshotParts,
     pub shared_overrides: BTreeMap<String, Value>,
     /// Serialized size of `shared_overrides`, capped like `shared.json`.
     pub shared_override_bytes: usize,
@@ -170,15 +197,13 @@ impl HostBridgeState {
     pub fn new(manifest: ModManifest, props: Value, checking: bool, snapshot: OrbisHostSnapshot, services: ModVmServices) -> Self {
         let storage = LocalStorageState::load(services.home.as_ref(), &manifest.name, checking);
         let props_json = serde_json::to_string(&props).unwrap_or_else(|_| "{}".into());
-        let snapshot_json = serde_json::to_string(&snapshot).unwrap_or_else(|_| "{}".into());
         let (completion_tx, completion_rx) = mpsc::unbounded_channel();
         Self {
             manifest,
             checking,
             services,
             props_json,
-            snapshot,
-            snapshot_json,
+            parts: SnapshotParts::new(snapshot),
             shared_overrides: BTreeMap::new(),
             shared_override_bytes: 0,
             pending_actions: Vec::new(),
@@ -195,11 +220,12 @@ impl HostBridgeState {
         }
     }
 
-    pub fn set_snapshot(&mut self, next: &OrbisHostSnapshot) {
-        self.snapshot = next.clone();
-        self.snapshot_json = serde_json::to_string(&self.snapshot).unwrap_or_else(|_| "{}".into());
+    /// Takes over `next`; `true` when that changes something the last render read.
+    pub fn set_snapshot(&mut self, next: &OrbisHostSnapshot) -> bool {
+        let had_overrides = !self.shared_overrides.is_empty();
         self.shared_overrides.clear();
         self.shared_override_bytes = 0;
+        self.parts.update(next) || had_overrides
     }
 
     pub fn mark_dirty(&mut self) {

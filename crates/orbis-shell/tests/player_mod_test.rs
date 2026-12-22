@@ -1,4 +1,4 @@
-//! A mod can be a whole player: `examples/js-boombox` is one, made only of what any mod can use.
+//! A mod can be a whole player: `examples/js-boombox` and `examples/js-turntable` are, made only of what any mod can use.
 #![allow(clippy::unwrap_used)]
 
 use orbis_deck::{ModManifest, OrbisHome};
@@ -7,8 +7,8 @@ use serde_json::json;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-fn example() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/js-boombox")
+fn example(name: &str) -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples").join(name)
 }
 
 fn all<'a>(node: &'a UiNodeSpec, out: &mut Vec<&'a UiNodeSpec>) {
@@ -23,12 +23,14 @@ fn render(vm: &mut ModVmInstance, snap: &OrbisHostSnapshot) -> UiNodeSpec {
 }
 
 #[test]
-fn the_example_player_passes_check() {
+fn the_example_players_pass_check() {
     let root = std::env::temp_dir().join(format!("orbis-player-{}", std::process::id()));
     let home = OrbisHome::open(root.clone()).unwrap();
-    for part in ["mods/js-boombox", "layouts/js-boombox.json"] {
-        let rep = check_path(&home, &example().join(part));
-        assert!(rep.ok && rep.warnings.is_empty(), "{part}: {:?} {:?}", rep.errors, rep.warnings);
+    for name in ["js-boombox", "js-turntable"] {
+        for part in [format!("mods/{name}"), format!("layouts/{name}.json")] {
+            let rep = check_path(&home, &example(name).join(&part));
+            assert!(rep.ok && rep.warnings.is_empty(), "{part}: {:?} {:?}", rep.errors, rep.warnings);
+        }
     }
     let _ = fs::remove_dir_all(root);
 }
@@ -39,15 +41,12 @@ fn the_example_player_draws_turns_and_drags() {
     snap.playback = json!({ "playing": true, "elapsed": 60.0, "duration": 240.0, "volume": 50, "muted": false });
     snap.dsp = json!({ "bands": [{ "freq": 60, "gain": 0, "q": 1, "enabled": true }, { "freq": 1000, "gain": 0, "q": 1, "enabled": true }] });
     let manifest = ModManifest { name: "js-boombox".into(), ..Default::default() };
-    let mut vm = ModVmInstance::mount(&example().join("mods/js-boombox"), manifest, json!({}), false, &snap).unwrap();
+    let mut vm = ModVmInstance::mount(&example("js-boombox").join("mods/js-boombox"), manifest, json!({}), false, &snap).unwrap();
     let tree = render(&mut vm, &snap);
     let mut nodes = Vec::new();
     all(&tree, &mut nodes);
     assert!(tree.events.window_drag);
     assert_eq!(nodes.iter().filter(|n| matches!(n.kind, UiNodeKind::Drawing { .. })).count(), 27, "the case, two cones, two caps, one icon, 21 bars");
-    if let Some(out) = std::env::var_os("ORBIS_TREE_OUT") {
-        fs::write(out, serde_json::to_string(&tree).unwrap()).unwrap();
-    }
 
     // The bass knob from 12 to 3 o'clock is a third of its range up: 8 of 12 dB, on its own band only.
     let bass = nodes.iter().find(|n| n.id.as_deref() == Some("bass")).unwrap();
@@ -56,6 +55,12 @@ fn the_example_player_draws_turns_and_drags() {
     let actions = vm.dispatch_event(tree.events.window_mouse_move.unwrap(), json!({ "x": x + 12.0, "y": y }));
     let actions = serde_json::to_string(&actions).unwrap();
     assert!(actions.contains(r#""index":0"#) && actions.contains(r#""gain_db":8"#) && !actions.contains(r#""index":1"#), "{actions}");
+
+    // A trackpad's small moves add up: 3 points are 1%.
+    let wheel = tree.events.scroll_wheel.unwrap();
+    assert!(vm.dispatch_event(wheel, json!({ "deltaX": 0, "deltaY": 2 })).is_empty());
+    let actions = serde_json::to_string(&vm.dispatch_event(wheel, json!({ "deltaX": 0, "deltaY": 2 }))).unwrap();
+    assert!(actions.contains(r#""volume":51"#), "{actions}");
     vm.shutdown();
 }
 
@@ -88,7 +93,7 @@ fn pictures_come_from_the_mods_own_folder_only() {
 
 #[test]
 fn levels_follow_their_source_in_steps() {
-    let levels = AudioLevels { channels: [0.5, f32::NAN], speakers: [1.0, 0.0], spectrum: &[0, 255, 128, 0] };
+    let levels = AudioLevels { channels: [0.5, f32::NAN], speakers: [1.0, 0.0], spectrum: &[0, 255, 128, 0], position: 0.25 };
     let at = |source, band, of, steps| {
         let anim = AnimSpec::Level { prop: AnimProp::Height, source, from: 10.0, to: 20.0, band, of, steps };
         match levels.sample(&anim) {

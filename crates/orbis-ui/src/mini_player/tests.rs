@@ -11,6 +11,7 @@ use gpui::{Modifiers, MouseButton, TestAppContext, VisualTestContext, WindowHand
 use orbis_control::CoreFake;
 use orbis_deck::{OrbisHome, SHIPPED_ASSETS, sync_shipped_workspace};
 use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 
 #[test]
 fn knob_turns_relative_and_wraps() {
@@ -87,6 +88,15 @@ fn every_small_player_opens_settings_under_itself(cx: &mut TestAppContext) {
                 assert!(app.counters.since(&before).contains_key(&ViewKey::Layer(LayerKind::SettingsModal)), "{id}: the page is drawn");
                 let (w, h) = app.mini_player.window_size(1.0);
                 assert!(w >= 700.0 && h > small.1 + 400.0, "{id}: {w} x {h}");
+                app.session.visualizer_enabled = true;
+                app.toggle_visualizer();
+                assert!(!app.visualizer.open, "{id}: no room for it");
+                // The window follows the zoom of the panel.
+                app.shell.zoom = 1.2;
+                app.mini_sync();
+                assert!(app.mini_player.fitted.0 >= 840.0, "{id}: {:?}", app.mini_player.fitted);
+                app.shell.zoom = 1.0;
+                app.mini_sync();
             })
             .unwrap();
         cx.simulate_keystrokes(window.into(), "escape");
@@ -130,9 +140,12 @@ fn a_javascript_player_is_drawn_and_its_buttons_and_case_work(cx: &mut TestAppCo
         cx.simulate_mouse_up(at(x, y), MouseButton::Left, Modifiers::default());
         held
     };
+    let pressed = |cx: &mut VisualTestContext| window.update(cx, |app, _, _| app.shell.pressed_at.is_some()).unwrap();
     assert!(held(&mut vcx, 220.0, 20.0), "the case moves the window");
+    assert!(!pressed(&mut vcx), "which is no press on a control");
     assert!(!held(&mut vcx, 154.0, 171.0), "a knob does not");
     assert!(!held(&mut vcx, 269.0, 120.0), "nor does a button");
+    assert!(pressed(&mut vcx));
     // That was SET.
     let mut open = false;
     for _ in 0..400 {
@@ -148,19 +161,20 @@ fn a_javascript_player_is_drawn_and_its_buttons_and_case_work(cx: &mut TestAppCo
         }
     }
     assert!(open, "SET opens Settings");
-    // Leaving the layout takes a press on the mod, and each press counts once.
-    let next = |pressed: bool, cx: &mut TestAppContext| {
+    // Leaving the layout takes a press on the mod a moment ago, and each press counts once.
+    let next = |pressed: Option<Instant>, cx: &mut TestAppContext| {
         window
             .update(cx, |app, _, cx| {
-                app.shell.press_taken = pressed;
+                app.shell.pressed_at = pressed;
                 let ask = || orbis_shell::ModActionRequest::RunCommand { name: "theme.back".into(), args: serde_json::json!({}) };
                 app.apply_mod_actions(vec![ask(), ask()], cx);
                 (app.shell.settings.theme.clone(), app.toasts.is_empty())
             })
             .unwrap()
     };
-    assert_eq!(next(false, cx), ("js-boombox".into(), false));
-    assert_eq!(next(true, cx).0, "studio-reference");
+    assert_eq!(next(None, cx), ("js-boombox".into(), false));
+    assert_eq!(next(Instant::now().checked_sub(Duration::from_secs(2)), cx).0, "js-boombox");
+    assert_eq!(next(Some(Instant::now()), cx).0, "studio-reference");
     let _ = std::fs::remove_dir_all(&root);
 }
 

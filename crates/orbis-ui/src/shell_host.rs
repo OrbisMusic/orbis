@@ -2,7 +2,7 @@
 
 use crate::native_slots::{SlotSurface, classify_slot, render_native_slot};
 pub use crate::shell_logic::{clamp_divider, persist_divider_size, settings_as_modal, tree_has_slot};
-use crate::shell_materializer::{MatCtx, materialize_ui_node};
+use crate::shell_materializer::render_mod;
 use crate::shell_overlays::{render_docks, render_floating, render_mod_overlays};
 use crate::shell_state::{DividerDrag, block_key};
 use crate::shell_style::{apply_node_box, color, flex_weight};
@@ -33,11 +33,7 @@ pub fn render_shell_window(app: &OrbisApp, p: Palette, meter: &MeterTapSnapshot,
 pub(crate) fn render_content(h: &HostCtx<'_>, content: &BlockContent, key: &str, cx: &mut Context<'_, OrbisApp>) -> Option<AnyElement> {
     match content {
         BlockContent::Native { native } => h.app.slot_element(*native, h.p, cx).or_else(|| render_native_slot(h.app, *native, h.p, h.meter, cx)),
-        BlockContent::Mod { .. } => {
-            let tree = h.app.shell.trees.get(key)?;
-            let mc = MatCtx::new(h.app, h.p, h.meter, key);
-            Some(materialize_ui_node(&mc, tree, "0", cx))
-        }
+        BlockContent::Mod { .. } => render_mod(h.app, h.p, h.meter, key, cx),
     }
 }
 

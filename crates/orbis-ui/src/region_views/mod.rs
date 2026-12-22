@@ -28,7 +28,7 @@ pub(crate) use snapshot_dirty::marks;
 
 use crate::native_slots::render_native_slot;
 use crate::render_counters::ViewKey;
-use crate::shell_materializer::{MatCtx, materialize_ui_node};
+use crate::shell_materializer::render_mod;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
 use gpui::{AnyElement, AnyView, App, AppContext, Context, Entity, IntoElement, ParentElement, Render, Styled, Subscription, WeakEntity, Window, div};
@@ -72,11 +72,7 @@ fn render_region(app: &OrbisApp, key: &ViewKey, cx: &mut Context<'_, OrbisApp>) 
     let p = app.render_palette();
     match key {
         ViewKey::Slot(slot) => render_native_slot(app, *slot, p, &app.audio.meter_snapshot(), cx).into_iter().collect(),
-        ViewKey::Mod(k) => {
-            let meter = app.audio.meter_snapshot();
-            let mc = MatCtx::new(app, p, &meter, k.as_str());
-            app.shell.trees.get(k.as_str()).map(|tree| materialize_ui_node(&mc, tree, "0", cx)).into_iter().collect()
-        }
+        ViewKey::Mod(k) => render_mod(app, p, &app.audio.meter_snapshot(), k.as_str(), cx).into_iter().collect(),
         ViewKey::Layer(l) => crate::layers::render_layer(app, *l, p, cx),
         ViewKey::PlayerMeta | ViewKey::PlayerTransport | ViewKey::PlayerClock | ViewKey::PlayerRight => {
             crate::player_bar::render_part(app, key, p, cx).into_iter().collect()
@@ -112,13 +108,15 @@ impl RegionViews {
     }
 
     /// Notifies the views placed last frame that draw part of `r`, and the root pass for the rest; `false` for
-    /// [`Region::ALL`] or before the first frame (the caller notifies the app).
-    fn notify(&self, r: Region, cx: &mut App) -> bool {
+    /// [`Region::ALL`] or before the first frame (the caller notifies the app). `lively` tells the mods that move from
+    /// those that stand still: [`Region::MOD_LIVE`] is the former only.
+    fn notify(&self, r: Region, lively: impl Fn(&str) -> bool, cx: &mut App) -> bool {
         let Some(tick) = self.tick.as_ref().filter(|_| r != Region::ALL) else {
             return false;
         };
         for (key, view) in &self.views {
-            if self.placed.contains(key) && r.intersects(hosted_by(key)) {
+            let moves = matches!(key, ViewKey::Mod(k) if r.intersects(Region::MOD_LIVE) && lively(k));
+            if self.placed.contains(key) && (moves || r.intersects(hosted_by(key))) {
                 view.update(cx, |_, cx| cx.notify());
             }
         }
@@ -156,7 +154,7 @@ impl OrbisApp {
         if r.is_empty() {
             return;
         }
-        let ok = self.region_views.borrow().notify(r.with_mirrors(), cx);
+        let ok = self.region_views.borrow().notify(r.with_mirrors(), |key| self.shell.is_lively(key), cx);
         if !ok {
             cx.notify();
         }

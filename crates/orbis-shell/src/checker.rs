@@ -4,7 +4,7 @@ use crate::checker_json::{check_json_file, fail_report, is_child_of};
 use crate::host_bridge::{ModVmServices, OrbisHostSnapshot};
 use crate::spec::UiNodeKind;
 use crate::vm_instance::ModVmInstance;
-use orbis_deck::{CapabilitySpec, OrbisHome, UserSettings, load_mod_manifest};
+use orbis_deck::{CapabilitySpec, OrbisHome, load_mod_manifest};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::fs;
@@ -55,7 +55,7 @@ fn check_directory(home: &OrbisHome, dir: &Path) -> CheckReport {
 
     let capabilities = Some(manifest.capabilities.clone());
     let snap = OrbisHostSnapshot::default();
-    let services = ModVmServices { home: Some(home.clone()), io: None, settings: UserSettings::default(), shipped_verified: false, shared_store: None };
+    let services = ModVmServices { home: Some(home.clone()), ..Default::default() };
     let mut vm = match ModVmInstance::mount_with_services(dir, manifest, Value::Object(Default::default()), true, &snap, services) {
         Ok(vm) => vm,
         Err(e) => return CheckReport { ok: false, kind: "mod".into(), errors: vec![e.to_string()], warnings: Vec::new(), capabilities },

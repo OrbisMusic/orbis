@@ -10,7 +10,7 @@ use crate::{
     LineLayoutIndex, Modifiers, ModifiersChangedEvent, MonochromeSprite, MouseButton, MouseEvent,
     MouseMoveEvent, MouseUpEvent, Path, Pixels, PlatformAtlas, PlatformDisplay, PlatformInput,
     PlatformInputHandler, PlatformWindow, Point, PolychromeSprite, PromptButton, PromptLevel, Quad,
-    Render, RenderGlyphParams, RenderImage, RenderImageParams, RenderSvgParams, Replay, ResizeEdge,
+    Radians, Render, RenderGlyphParams, RenderImage, RenderImageParams, RenderSvgParams, Replay, ResizeEdge,
     SMOOTH_SVG_SCALE_FACTOR, SUBPIXEL_VARIANTS_X, SUBPIXEL_VARIANTS_Y, ScaledPixels, Scene, Shadow,
     SharedString, Size, StrikethroughStyle, Style, SubscriberSet, Subscription, SystemWindowTab,
     SystemWindowTabController, TabStopMap, TaffyLayoutEngine, Task, TextStyle, TextStyleRefinement,
@@ -3054,6 +3054,7 @@ impl Window {
                 content_mask,
                 tile,
                 opacity,
+                transformation: TransformationMatrix::unit(),
             });
         }
         Ok(())
@@ -3134,6 +3135,43 @@ impl Window {
         frame_index: usize,
         grayscale: bool,
     ) -> Result<()> {
+        self.paint_image_transformed(bounds, corner_radii, data, frame_index, grayscale, |_| {
+            TransformationMatrix::unit()
+        })
+    }
+
+    /// orbis patch: `paint_image`, turned clockwise by `turn` and scaled by `scale` about the middle of `bounds`.
+    pub fn paint_image_turned(
+        &mut self,
+        bounds: Bounds<Pixels>,
+        corner_radii: Corners<Pixels>,
+        data: Arc<RenderImage>,
+        turn: Radians,
+        scale: f32,
+    ) -> Result<()> {
+        // The scene stacks and culls by unturned bounds; a layer as large as the turned image keeps its order.
+        let side = px(bounds.size.width.0.hypot(bounds.size.height.0) * scale.abs());
+        let reach = Bounds::centered_at(bounds.center(), size(side, side));
+        self.paint_layer(reach, |window| {
+            window.paint_image_transformed(bounds, corner_radii, data, 0, false, |center| {
+                TransformationMatrix::unit()
+                    .translate(center)
+                    .rotate(turn)
+                    .scale(size(scale, scale))
+                    .translate(point(ScaledPixels(-center.x.0), ScaledPixels(-center.y.0)))
+            })
+        })
+    }
+
+    fn paint_image_transformed(
+        &mut self,
+        bounds: Bounds<Pixels>,
+        corner_radii: Corners<Pixels>,
+        data: Arc<RenderImage>,
+        frame_index: usize,
+        grayscale: bool,
+        transformation: impl FnOnce(Point<ScaledPixels>) -> TransformationMatrix,
+    ) -> Result<()> {
         self.invalidator.debug_assert_paint();
 
         let scale_factor = self.scale_factor();
@@ -3158,18 +3196,20 @@ impl Window {
         let content_mask = self.content_mask().scale(scale_factor);
         let corner_radii = corner_radii.scale(scale_factor);
         let opacity = self.element_opacity();
+        let bounds = bounds
+            .map_origin(|origin| origin.floor())
+            .map_size(|size| size.ceil());
 
         self.next_frame.scene.insert_primitive(PolychromeSprite {
             order: 0,
             pad: 0,
             grayscale,
-            bounds: bounds
-                .map_origin(|origin| origin.floor())
-                .map_size(|size| size.ceil()),
+            bounds,
             content_mask,
             corner_radii,
             tile,
             opacity,
+            transformation: transformation(bounds.center()),
         });
         Ok(())
     }

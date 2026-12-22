@@ -8,7 +8,7 @@ use async_channel::{Receiver, Sender};
 use futures_util::future::{Either, select};
 use gpui::{Context, Timer};
 use orbis_deck::NativeSlot;
-use orbis_shell::{AnimSpec, UiNodeKind, UiNodeSpec};
+use orbis_shell::{UiNodeSpec, node_motion};
 use std::pin::pin;
 use std::time::{Duration, Instant};
 
@@ -31,23 +31,18 @@ pub fn should_request_next_frame(d: FrameDemand) -> bool {
     (d.playing && d.meter_visible) || d.native_anim || d.transient || d.dragging
 }
 
-/// `(has_looping_animations, has_audio_meters, longest_transition_ms)` for a mounted mod tree. A zero period never
-/// moves, and a transition stops after its duration, so neither keeps frames coming once it is still.
-pub fn tree_motion(root: &UiNodeSpec) -> (bool, bool, u32) {
-    let (mut anims, mut meters, mut transition_ms) = (false, false, 0);
+/// `(has_looping_animations, has_audio_meters)` for a mounted mod tree. A zero period never moves, and a transition
+/// moves only after a change, so neither keeps frames coming.
+pub fn tree_motion(root: &UiNodeSpec) -> (bool, bool) {
+    let (mut anims, mut meters) = (false, false);
     let mut stack = vec![root];
     while let Some(n) = stack.pop() {
-        for a in &n.anims {
-            match *a {
-                AnimSpec::Frames { period_ms, .. } | AnimSpec::Spin { period_ms } | AnimSpec::Loop { period_ms, .. } => anims |= period_ms > 0,
-                AnimSpec::Transition { duration_ms, .. } => transition_ms = transition_ms.max(duration_ms),
-                AnimSpec::Level { .. } => meters = true,
-            }
-        }
-        meters |= matches!(n.kind, UiNodeKind::VuMeter { .. } | UiNodeKind::Spectrum { .. } | UiNodeKind::Waveform { .. });
+        let (clock, music) = node_motion(n);
+        anims |= clock;
+        meters |= music;
         stack.extend(n.children.iter());
     }
-    (anims, meters, transition_ms)
+    (anims, meters)
 }
 
 impl OrbisApp {
@@ -57,8 +52,7 @@ impl OrbisApp {
         FrameDemand {
             playing: self.is_playing() || self.audio.preview_active,
             meter_visible: native_meter || self.shell.tree_meters || self.mini_player.is_native(),
-            // Transitions are sampled from the shell's start (`apply_anims`).
-            native_anim: self.shell.tree_anims || self.shell.started.elapsed().as_millis() < u128::from(self.shell.tree_transition_ms),
+            native_anim: self.shell.tree_anims || self.shell.in_transition(),
             transient,
             dragging: self.wave_dragging
                 || self.vol_ui.dragging
@@ -110,7 +104,7 @@ impl OrbisApp {
             r |= self.dirty_regions(Dirty::Meter);
         }
         if d.native_anim {
-            r |= Region::MOD_ALL;
+            r |= Region::MOD_LIVE;
         }
         // The volume morph springs in the titlebar; a volume drag or a scrub also redraws what shows the volume or
         // the position. Pages follow on release.

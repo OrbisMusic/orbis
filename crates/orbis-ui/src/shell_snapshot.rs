@@ -3,7 +3,7 @@
 use crate::state::OrbisApp;
 use orbis_shell::{OrbisHostSnapshot, SNAPSHOT_ROWS};
 use orbis_types::library_query::PAGE_ROWS;
-use orbis_types::{RepeatMode, Track};
+use orbis_types::{Playlist, RepeatMode, Track};
 use serde_json::{Value, json};
 
 // shortcut: mods see the first page of the Tracks table's current listing (its filter and sort), not the library; page via
@@ -13,14 +13,25 @@ fn fnv(h: u64, bytes: &[u8]) -> u64 {
     bytes.iter().fold(h, |h, b| (h ^ u64::from(*b)).wrapping_mul(0x100_0000_01b3))
 }
 
+/// A track as mods see it.
+pub(crate) fn track_json(t: &Track) -> Value {
+    json!({
+        "id": t.id, "title": t.title, "artist": t.artist, "album": t.album, "albumKey": t.cluster_key(),
+        "genre": t.genre, "duration": t.duration, "format": t.format,
+        "sampleRate": t.sample_rate, "bitDepth": t.bit_depth,
+    })
+}
+
+/// `library({ playlist: id })` reads its tracks.
+fn playlist_json(pl: &Playlist) -> Value {
+    json!({ "id": pl.key, "name": pl.name, "trackCount": pl.songs.len() })
+}
+
 impl OrbisApp {
     fn track_json(&self, t: &Track) -> Value {
-        json!({
-            "id": t.id, "title": t.title, "artist": t.artist, "album": t.album,
-            "genre": t.genre, "duration": t.duration, "format": t.format,
-            "sampleRate": t.sample_rate, "bitDepth": t.bit_depth,
-            "liked": self.is_liked(&t.id),
-        })
+        let mut v = track_json(t);
+        v["liked"] = json!(self.is_liked(&t.id));
+        v
     }
 
     /// The rows of the Tracks table's first page that have landed, at most [`SNAPSHOT_ROWS`].
@@ -48,11 +59,27 @@ impl OrbisApp {
             self.shell.shared_rev,
             u64::from(s.dsp.crossfeed_enabled),
             s.dsp.preamp_db.to_bits(),
+            u64::from(self.shell.viewport.0.to_bits()),
+            u64::from(self.shell.viewport.1.to_bits()),
+            u64::from(self.shell.zoom.to_bits()),
+            s.color_mode.is_light().into(),
         ];
         for n in nums.into_iter().chain(s.dsp.bands.iter().flat_map(|b| [b.gain_db.to_bits(), u64::from(b.enabled)])) {
             h = fnv(h, &n.to_le_bytes());
         }
-        fnv(h, s.dsp.preset_name.as_bytes())
+        let theme = &self.shell.workspace.theme;
+        // Of a theme's colours these four, and of a playlist its name and length: an edit shows up in one of them.
+        let texts = [
+            &s.dsp.preset_name,
+            &theme.id,
+            &theme.colors.canvas,
+            &theme.colors.ink,
+            &theme.colors.accent,
+            &theme.colors.surface,
+            &self.shell.workspace.layout.id,
+        ];
+        h = texts.into_iter().fold(fnv(h, s.locale.code().as_bytes()), |h, t| fnv(h, t.as_bytes()));
+        s.playlists.iter().fold(h, |h, pl| fnv(fnv(fnv(h, pl.key.as_bytes()), pl.name.as_bytes()), &pl.songs.len().to_le_bytes()))
     }
 
     /// Reuses the last snapshot while nothing visible to mods changed (frames run up to 120Hz).
@@ -86,6 +113,7 @@ impl OrbisApp {
             RepeatMode::Queue => "queue",
             RepeatMode::One => "one",
         };
+        let (theme, layout, zoom) = (&self.shell.workspace.theme, &self.shell.workspace.layout, self.shell.zoom.max(0.1));
         let bands: Vec<Value> = s.dsp.bands.iter().map(|b| json!({ "freq": b.freq_hz, "gain": b.gain_db, "q": b.q, "enabled": b.enabled })).collect();
         OrbisHostSnapshot {
             playback: json!({
@@ -106,6 +134,16 @@ impl OrbisApp {
                 "preamp": s.dsp.preamp_db,
                 "bands": bands,
             }),
+            playlists: self.session.playlists.iter().take(SNAPSHOT_ROWS).map(playlist_json).collect(),
+            theme: json!({
+                "id": theme.id, "name": theme.name, "mode": if self.session.color_mode.is_light() { "light" } else { "dark" },
+                "takeover": theme.takeover, "colors": theme.colors,
+            }),
+            settings: json!({
+                "zoom": zoom, "appearance": self.shell.settings.appearance, "theme": self.shell.settings.theme, "locale": s.locale.code(),
+            }),
+            layout: json!({ "id": layout.id, "name": layout.name, "titlebar": layout.titlebar }),
+            window: json!({ "width": self.shell.viewport.0 / zoom, "height": self.shell.viewport.1 / zoom, "focused": true, "fullscreen": false }),
             revision: self.snapshot_revision(),
             ..OrbisHostSnapshot::default()
         }

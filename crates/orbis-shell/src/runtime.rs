@@ -2,7 +2,7 @@
 
 use crate::anim::tree_has_live_motion;
 use crate::capabilities::CapabilityEnforcer;
-use crate::host_bridge::{ModActionRequest, OrbisHostSnapshot};
+use crate::host_bridge::{LibraryReader, ModActionRequest, OrbisHostSnapshot};
 use crate::io_backend::AsyncIoBackend;
 use crate::runtime_ops::{
     MountEnv, MountedMod, apply_shared_actions, persist_shared_actions, record_runtime_trip, reload_mod_impl, shutdown_entry, step_all_vms, sync_mounts_impl,
@@ -35,9 +35,10 @@ pub struct ShellRuntime {
     io: Option<AsyncIoBackend>,
     settings: UserSettings,
     shared_store: Option<Rc<RefCell<SharedStore>>>,
+    library: Option<LibraryReader>,
     mounts: BTreeMap<String, MountedMod>,
     queued_actions: Vec<ModActionRequest>,
-    missing_mount_tree: UiNodeSpec,
+    missing_mount_tree: Arc<UiNodeSpec>,
 }
 
 impl Drop for ShellRuntime {
@@ -62,9 +63,10 @@ impl ShellRuntime {
             io,
             settings,
             shared_store: None,
+            library: None,
             mounts: BTreeMap::new(),
             queued_actions: Vec::new(),
-            missing_mount_tree: UiNodeSpec::error_card("Mod Not Mounted", "mount key is not registered in ShellRuntime"),
+            missing_mount_tree: UiNodeSpec::error_card("Mod Not Mounted", "mount key is not registered in ShellRuntime").into(),
         }
     }
 
@@ -88,10 +90,24 @@ impl ShellRuntime {
         self.shared_store = Some(Rc::new(RefCell::new(store)));
     }
 
+    /// Lets mods read the app's library with `orbis.library`.
+    pub fn set_library(&mut self, library: LibraryReader) {
+        for vm in self.mounts.values_mut().filter_map(|e| e.vm.as_mut()) {
+            vm.bridge.borrow_mut().services.library = Some(library.clone());
+        }
+        self.library = Some(library);
+    }
+
     /// Reconciles active mounts with `mounts`: shuts down removed keys, keeps unchanged mounts
     /// alive, mounts new or modified keys, and isolates failures into `ErrorCard` + `.error` files.
     pub fn sync_mounts(&mut self, mounts: &[ModMountSpec], snap: &OrbisHostSnapshot) {
-        let env = MountEnv { home: &self.home, io: self.io.as_ref(), settings: &self.settings, shared_store: self.shared_store.as_ref() };
+        let env = MountEnv {
+            home: &self.home,
+            io: self.io.as_ref(),
+            settings: &self.settings,
+            shared_store: self.shared_store.as_ref(),
+            library: self.library.as_ref(),
+        };
         sync_mounts_impl(env, &mut self.mounts, &mut self.queued_actions, mounts, snap);
     }
 
@@ -102,12 +118,18 @@ impl ShellRuntime {
     /// Returns an error string when manifest loading, JS compilation, `init`, or initial `render`
     /// fails or trips runtime limits; previous live VMs remain active in that case.
     pub fn reload_mod(&mut self, mod_name: &str, snap: &OrbisHostSnapshot) -> crate::error::Result<()> {
-        let env = MountEnv { home: &self.home, io: self.io.as_ref(), settings: &self.settings, shared_store: self.shared_store.as_ref() };
+        let env = MountEnv {
+            home: &self.home,
+            io: self.io.as_ref(),
+            settings: &self.settings,
+            shared_store: self.shared_store.as_ref(),
+            library: self.library.as_ref(),
+        };
         reload_mod_impl(env, &mut self.mounts, &mut self.queued_actions, mod_name, snap).map_err(crate::error::Error::Mount)
     }
 
-    /// Renders `mount_key` if dirty or when `snap.revision` changed, returning the active [`UiNodeSpec`].
-    pub fn render_block(&mut self, mount_key: &str, snap: &OrbisHostSnapshot) -> &UiNodeSpec {
+    /// Renders `mount_key` if dirty or when `snap` changed something it shows, returning the active [`UiNodeSpec`].
+    pub fn render_block(&mut self, mount_key: &str, snap: &OrbisHostSnapshot) -> &Arc<UiNodeSpec> {
         let Some(entry) = self.mounts.get_mut(mount_key) else {
             return &self.missing_mount_tree;
         };
@@ -116,7 +138,7 @@ impl ShellRuntime {
             let _ = vm.render_if_dirty(snap);
             record_runtime_trip(&self.home, entry, was_tripped);
             if let Some(ref vm) = entry.vm {
-                return vm.current_tree();
+                return &vm.last_tree;
             }
         }
         &entry.last_good_tree
@@ -152,7 +174,7 @@ impl ShellRuntime {
     #[must_use]
     pub fn has_live_motion(&self) -> bool {
         self.mounts.values().any(|entry| {
-            let tree = entry.vm.as_ref().map_or(&entry.last_good_tree, ModVmInstance::current_tree);
+            let tree = entry.vm.as_ref().map_or(&*entry.last_good_tree, ModVmInstance::current_tree);
             tree_has_live_motion(tree)
         })
     }

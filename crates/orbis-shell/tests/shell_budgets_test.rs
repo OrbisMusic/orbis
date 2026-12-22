@@ -120,12 +120,14 @@ fn an_idle_shell_thread_sends_nothing_after_the_last_timer() {
 fn a_busy_mod_cannot_exceed_the_shell_cpu_cap() {
     // Each render burns ~10 ms; 25 snapshots in a row would need 250+ ms, so the window must defer later renders
     // while the UI side keeps sending without waiting.
-    let burn = "import { View, text } from 'orbis-ui'; export default class B extends View { render() { const e = Date.now() + 10; while (Date.now() < e) {} return text('b'); } }";
+    let burn = "import { View, text } from 'orbis-ui'; import { playback } from 'orbis'; \
+        export default class B extends View { render() { playback(); const e = Date.now() + 10; while (Date.now() < e) {} return text('b'); } }";
     let (root, home) = home_with_mod("cpu", burn);
     let t = ShellThread::spawn(home, UserSettings::default(), || {}).unwrap();
     mount_n(&t, 1);
     for rev in 1..=50_u64 {
-        t.send(ShellRequest::Snapshot(Arc::new(orbis_shell::OrbisHostSnapshot { revision: rev, ..Default::default() })));
+        let playback = serde_json::json!({ "elapsed": rev });
+        t.send(ShellRequest::Snapshot(Arc::new(orbis_shell::OrbisHostSnapshot { revision: rev, playback, ..Default::default() })));
         std::thread::sleep(Duration::from_millis(2));
     }
     drop(t);

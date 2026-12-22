@@ -1,7 +1,7 @@
 #![allow(clippy::unwrap_used)]
 
 use orbis_deck::{ModManifest, NativeSlot};
-use orbis_shell::{AnimProp, AnimSpec, ModActionRequest, ModVmInstance, OrbisHostSnapshot, UiNodeKind};
+use orbis_shell::{AnimProp, AnimSpec, Ease, ModActionRequest, ModVmInstance, OrbisHostSnapshot, UiNodeKind, Wave};
 use serde_json::json;
 use std::fs;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -72,8 +72,8 @@ export default class DslMod extends View {
     assert!(tree.events.size_change.is_some());
 
     let anims = &tree.children[0].children[0].anims;
-    assert_eq!(anims[2], AnimSpec::Loop { prop: AnimProp::Width, from: 10.0, to: 20.0, period_ms: 500 });
-    assert_eq!(anims[3], AnimSpec::Transition { prop: AnimProp::Height, duration_ms: 120 });
+    assert_eq!(anims[2], AnimSpec::Loop { prop: AnimProp::Width, from: 10.0, to: 20.0, period_ms: 500, ease: Ease::Linear, wave: Wave::PingPong });
+    assert_eq!(anims[3], AnimSpec::Transition { prop: AnimProp::Height, duration_ms: 120, ease: Ease::Out, delay_ms: 0, from: None });
     assert_eq!(tree.children[6].children[0].children.len(), 2);
     assert_eq!(tree.children[7].kind, UiNodeKind::NativeSlot { slot: NativeSlot::Tracks });
     assert_eq!(tree.children[8].style.text_color.as_deref(), Some("#ff8800"));

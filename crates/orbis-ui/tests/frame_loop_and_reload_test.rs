@@ -52,24 +52,24 @@ fn frame_loop_is_0hz_idle_and_120hz_only_with_live_motion() {
     }
 
     let mut tree = UiNodeSpec::new(UiNodeKind::Div);
-    assert_eq!(tree_motion(&tree), (false, false, 0));
+    assert_eq!(tree_motion(&tree), (false, false));
     tree.children.push(UiNodeSpec::new(UiNodeKind::VuMeter { label: None, style: None }));
-    assert_eq!(tree_motion(&tree), (false, true, 0));
+    assert_eq!(tree_motion(&tree), (false, true));
     // A still loop and a transition do not keep frames coming by themselves.
     let mut still = UiNodeSpec::new(UiNodeKind::Div);
     still.anims.push(AnimSpec::Spin { period_ms: 0 });
-    still.anims.push(AnimSpec::Transition { prop: orbis_shell::AnimProp::Opacity, duration_ms: 300 });
+    still.anims.push(AnimSpec::Transition { prop: orbis_shell::AnimProp::Opacity, duration_ms: 300, ease: orbis_shell::Ease::Out, delay_ms: 0, from: None });
     tree.children.push(still);
-    assert_eq!(tree_motion(&tree), (false, true, 300));
+    assert_eq!(tree_motion(&tree), (false, true));
     let mut spinner = UiNodeSpec::new(UiNodeKind::Div);
     spinner.anims.push(AnimSpec::Spin { period_ms: 900 });
     tree.children.push(spinner);
-    assert_eq!(tree_motion(&tree), (true, true, 300));
+    assert_eq!(tree_motion(&tree), (true, true));
     // What follows the music moves only while it plays.
     let mut lamp = UiNodeSpec::new(UiNodeKind::Div);
     let (prop, source) = (orbis_shell::AnimProp::Height, orbis_shell::LevelSource::Left);
     lamp.anims.push(AnimSpec::Level { prop, source, from: 0.0, to: 9.0, band: 0, of: 0, steps: 0 });
-    assert_eq!(tree_motion(&lamp), (false, true, 0));
+    assert_eq!(tree_motion(&lamp), (false, true));
 }
 
 #[test]

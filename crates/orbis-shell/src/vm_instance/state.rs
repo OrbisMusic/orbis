@@ -3,6 +3,7 @@
 use super::{ModVmInstance, SHELL_CPU_BURST_MS};
 use crate::host_bridge::ModActionRequest;
 use crate::spec::UiNodeSpec;
+use crate::thread_cpu::thread_cpu;
 use orbis_deck::UserSettings;
 use std::time::{Duration, Instant};
 
@@ -73,12 +74,12 @@ impl ModVmInstance {
         usize::try_from(self.rt.memory_usage().memory_used_size).unwrap_or(0)
     }
 
-    /// Bills JS time spent since `started` and turns `res` into an error once the mod's sustained
+    /// Bills the CPU time this thread spent since `started` and turns `res` into an error once the mod's sustained
     /// CPU share exceeds the leaky-bucket cap.
-    pub(crate) fn charge_cpu<T>(&mut self, started: Instant, res: Result<T, String>) -> Result<T, String> {
+    pub(crate) fn charge_cpu<T>(&mut self, started: Duration, res: Result<T, String>) -> Result<T, String> {
         let now = Instant::now();
         let wall = now.saturating_duration_since(self.cpu_at);
-        self.cpu_debt = (self.cpu_debt + now.saturating_duration_since(started)).saturating_sub(wall / 2);
+        self.cpu_debt = (self.cpu_debt + thread_cpu().saturating_sub(started)).saturating_sub(wall / 2);
         self.cpu_at = now;
         if self.cpu_debt > Duration::from_millis(SHELL_CPU_BURST_MS) {
             return Err("mod exceeded its CPU budget (more than 50% of wall time sustained)".into());
@@ -94,7 +95,7 @@ impl ModVmInstance {
         self.last_error = Some(msg.to_string());
         self.bridge.borrow_mut().cancel_all_background_work();
         let name = self.bridge.borrow().manifest.name.clone();
-        self.last_tree = UiNodeSpec::error_card(format!("Mod Error ({name})"), msg);
+        self.last_tree = UiNodeSpec::error_card(format!("Mod Error ({name})"), msg).into();
         self.view = None;
         self.ctx = None;
         self.rt.run_gc();

@@ -91,7 +91,7 @@ impl OrbisApp {
             let files = rescued.join(", ");
             toasts.push(ToastKind::Blank, tf(session.locale, "toast.rescued_edits", &[("files", &files)]));
         }
-        let mut shell = ShellHostState::open(home, session.color_mode.is_light());
+        let mut shell = ShellHostState::open_with(home, session.color_mode.is_light(), Some(crate::shell_library::reader(queries.clone())));
         let wake = wake_tx.clone();
         shell.watcher = shell.home.as_ref().and_then(|h| {
             HomeHotWatcher::start_with_wake(h, move || {

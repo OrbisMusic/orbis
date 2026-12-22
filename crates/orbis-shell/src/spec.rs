@@ -1,11 +1,12 @@
 use crate::anim::AnimSpec;
+use crate::canvas::CanvasOps;
 use crate::style::StyleSpec;
 use orbis_deck::NativeSlot;
 use serde::{Deserialize, Serialize};
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::Arc;
 
-/// All 18 declarative UI element kinds emitted by the `"orbis-ui"` QuickJS DSL.
+/// The declarative UI element kinds emitted by the `"orbis-ui"` QuickJS DSL.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum UiNodeKind {
@@ -27,6 +28,10 @@ pub enum UiNodeKind {
     Drawing {
         svg: SvgMarkup,
     },
+    /// Shapes the UI draws itself, in every frame that needs it.
+    Canvas {
+        ops: CanvasOps,
+    },
     Input {
         state_id: String,
         #[serde(default)]
@@ -43,12 +48,19 @@ pub enum UiNodeKind {
         handle_id: Option<String>,
         #[serde(default)]
         axis: Option<String>,
+        #[serde(default)]
+        scroll_to: Option<ScrollTo>,
     },
+    /// A list of `count` rows, of which the children are those from `first` on; `EventSpec::range` asks for others.
     VirtualList {
         count: usize,
         item_height: f32,
         #[serde(default)]
+        first: usize,
+        #[serde(default)]
         handle_id: Option<String>,
+        #[serde(default)]
+        scroll_to: Option<ScrollTo>,
     },
     NativeSlot {
         slot: NativeSlot,
@@ -81,6 +93,13 @@ pub enum UiNodeKind {
         title: String,
         detail: String,
     },
+}
+
+/// `ScrollHandle.scrollTo`: the `n`th call of the handle asked for this distance from the start; done once.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]
+pub struct ScrollTo {
+    pub n: u32,
+    pub to: f32,
 }
 
 /// SVG text with its hash, made once: the UI looks a drawing up in every frame that shows it.
@@ -129,6 +148,19 @@ pub struct EventSpec {
     pub window_mouse_move: Option<u32>,
     pub window_mouse_up: Option<u32>,
     pub size_change: Option<u32>,
+    pub right_click: Option<u32>,
+    pub mouse_up: Option<u32>,
+    pub mouse_move: Option<u32>,
+    /// Hears a press on the element, then the pointer wherever it goes until it is let go.
+    pub drag: Option<u32>,
+    /// Hears the element's own size, first and at every change.
+    pub resize: Option<u32>,
+    /// Hears which rows a [`UiNodeKind::VirtualList`] needs.
+    pub range: Option<u32>,
+    /// The pointer does not reach what lies under the element.
+    pub block_pointer: bool,
+    /// Words shown when the pointer rests on the element.
+    pub tip: Option<String>,
     /// Pressing the element moves the window.
     pub window_drag: bool,
 }

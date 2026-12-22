@@ -2,15 +2,18 @@
 
 #[path = "shell_snapshot.rs"]
 mod snapshot;
+pub(crate) use snapshot::track_json;
 
 use crate::deck_materializer::apply_deck_theme;
 use crate::mini_player::set_traffic_lights_visible;
+use crate::region_views::{Dirty, Region};
 use crate::shell_host::{settings_as_modal, tree_has_slot};
+use crate::shell_materializer::drag_json;
 use crate::shell_state::WindowListener;
 use crate::state::{ActiveNav, OrbisApp};
 use crate::theme::Palette;
 use crate::toast::ToastKind;
-use gpui::{Context, CursorStyle, Window};
+use gpui::{Context, CursorStyle, MouseButton, MouseMoveEvent, Window};
 use orbis_deck::{NativeSlot, TitlebarMode};
 use orbis_shell::{ModActionRequest, ShellRequest};
 use orbis_types::{ColorMode, DeckThemeId};
@@ -71,14 +74,16 @@ impl OrbisApp {
         if self.audio.is_playing() {
             self.session.elapsed = self.audio.elapsed();
         }
-        let snap = self.cached_snapshot();
-        self.shell.send_snapshot(&snap);
-        self.shell.snap_cache = Some(snap);
         let vp = window.viewport_size();
         // The panel under a small player is not the player's.
         let size = if self.mini_player.page { self.mini_player.look.window_size() } else { (f32::from(vp.width), f32::from(vp.height)) };
-        if self.shell.viewport != size {
-            self.shell.viewport = size;
+        let resized = self.shell.viewport != size;
+        self.shell.viewport = size;
+        // `window()` already tells the new size when `size_change` comes.
+        let snap = self.cached_snapshot();
+        self.shell.send_snapshot(&snap);
+        self.shell.snap_cache = Some(snap);
+        if resized {
             // shortcut: size_change fires on window resize, not per-element bounds changes.
             self.shell_window_event(None, "size_change", self.size_payload());
         }
@@ -104,8 +109,18 @@ impl OrbisApp {
         self.shell.send(ShellRequest::Event { mount_key: key.to_string(), handler, payload });
     }
 
-    /// Takes the trees and actions the shell thread sent; returns `true` when a redraw is needed.
-    pub(crate) fn pump_shell(&mut self, cx: &mut Context<'_, Self>) -> bool {
+    /// The pointer moved while a mod's `on_drag` element holds it.
+    pub(crate) fn drag_in_mod(&mut self, ev: &MouseMoveEvent) {
+        // Something above can swallow the release; the drag ends with the button then.
+        let held = ev.pressed_button == Some(MouseButton::Left);
+        let Some(cap) = (if held { self.shell.capture.clone() } else { self.shell.capture.take() }) else { return };
+        let payload = drag_json(&cap, if held { "move" } else { "end" }, ev.position, ev.modifiers, self.shell.zoom);
+        let (mount_key, handler) = (cap.key, cap.handler);
+        self.shell.send(if held { ShellRequest::Move { mount_key, handler, payload } } else { ShellRequest::Event { mount_key, handler, payload } });
+    }
+
+    /// Takes the trees and actions the shell thread sent and redraws what they changed.
+    pub(crate) fn pump_shell(&mut self, cx: &mut Context<'_, Self>) {
         let sized = |l: &&WindowListener| l.1 == "size_change";
         let before: Vec<String> = self.shell.listeners.iter().filter(sized).map(|l| l.0.clone()).collect();
         let (trees, actions) = self.shell.apply_replies();
@@ -116,7 +131,12 @@ impl OrbisApp {
             fresh.iter().for_each(|key| self.shell_window_event(Some(key), "size_change", self.size_payload()));
         }
         let acted = !actions.is_empty() && self.apply_mod_actions(actions, cx);
-        trees || acted
+        if acted {
+            // Actions run any UI command.
+            self.invalidate(Dirty::All, cx);
+        } else if trees {
+            self.notify_region(Region::MOD_ALL, cx);
+        }
     }
 
     pub(crate) fn apply_mod_actions(&mut self, actions: Vec<ModActionRequest>, cx: &mut Context<'_, Self>) -> bool {
@@ -129,20 +149,18 @@ impl OrbisApp {
                     let msg = body.as_ref().map_or(title.clone(), |b| format!("{title}: {b}"));
                     self.toasts.push(kind, msg);
                 }
-                ModActionRequest::RunCommand { name, .. }
-                    if mod_may_not_run(&name) || (needs_a_press(&name) && !std::mem::take(&mut self.shell.press_taken)) =>
-                {
+                ModActionRequest::RunCommand { name, .. } if mod_may_not_run(&name) || (needs_a_press(&name) && !self.shell.take_press()) => {
                     self.toasts.push(ToastKind::Error, crate::i18n::tf(self.session.locale, "shell.cmd_unavailable", &[("name", &name)]));
                 }
                 // Mods get the AI volume cap (+10 per command, no unmute); the user's own volume paths stay direct.
                 ModActionRequest::RunCommand { name, args } if name == "playback.volume" => {
                     self.set_volume_capped(args.get("volume").and_then(Value::as_f64).unwrap_or(0.0) as u8);
-                    self.invalidate(crate::region_views::Dirty::Volume, cx);
+                    self.invalidate(Dirty::Volume, cx);
                 }
                 ModActionRequest::RunCommand { name, args } if name == "playback.mute" => {
                     if args.get("muted").and_then(Value::as_bool) == Some(true) || (args.get("muted").is_none() && !self.session.muted) {
                         self.set_muted(true);
-                        self.invalidate(crate::region_views::Dirty::Volume, cx);
+                        self.invalidate(Dirty::Volume, cx);
                     }
                 }
                 // A timer-driven mod can queue dozens of commands per tick; each one reloads and redraws the window.
@@ -175,7 +193,7 @@ impl OrbisApp {
 /// Commands a mod may run in one tick; the rest are dropped.
 const MAX_MOD_COMMANDS_PER_TICK: usize = 8;
 
-/// Commands a mod runs only for a button the user pressed, once per press: a mod must not close the app each time it starts.
+/// Commands a mod runs only for a button the user just pressed, once per press: a mod must not close the app each time it starts.
 fn needs_a_press(cmd: &str) -> bool {
     matches!(cmd, "theme.next" | "theme.back" | "window.close" | "window.minimize" | "app.add_folder")
 }

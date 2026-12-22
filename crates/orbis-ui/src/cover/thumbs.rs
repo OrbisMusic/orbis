@@ -41,6 +41,10 @@ impl<K: Clone + Eq + Hash> Thumbs<K> {
 
     /// True once per overflow: the caller must then run `mark` and `flush` (see `cache.rs`).
     pub(super) fn insert(&mut self, key: K, img: Arc<RenderImage>) -> bool {
+        // Two places that show one drawing each made it; the first may be on screen already, so it stays.
+        if self.map.contains_key(&key) {
+            return false;
+        }
         self.bytes += image_bytes(&img);
         self.tick += 1;
         self.map.insert(key, (img, self.tick));
@@ -100,6 +104,15 @@ mod tests {
         t.flush(|_| released += 1);
         assert_eq!((t.map.len(), released), (THUMB_TEXTURES, 40));
         assert_eq!(t.bytes, THUMB_TEXTURES * 16);
+    }
+
+    #[test]
+    fn the_same_picture_twice_is_held_and_counted_once() {
+        let (mut t, first) = (Thumbs::default(), tex());
+        t.insert(0, first.clone());
+        t.insert(0, tex());
+        assert!(Arc::ptr_eq(&t.get(&0).unwrap(), &first));
+        assert_eq!(t.bytes(), 16);
     }
 
     #[test]

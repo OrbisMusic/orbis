@@ -1,8 +1,8 @@
 //! Mods' drawings: SVG text rasterised off the UI thread at the size it shows, and kept with the covers.
 
-use super::{CROPS, CoverSrc, CropCache, release_when_idle};
+use super::{CROPS, CoverSrc, CropCache, Turn, fitted, paint_turned, release_when_idle};
 use crate::amp::float_paint::render_svg;
-use gpui::{App, Bounds, Canvas, Corners, Pixels, RenderImage, SharedString, Window, WindowId, canvas, point, px, size};
+use gpui::{App, Bounds, Canvas, Corners, Pixels, RenderImage, SharedString, Window, WindowId, canvas, px};
 use orbis_shell::SvgMarkup;
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -50,7 +50,7 @@ pub(super) struct Drawings {
 }
 
 /// Paints `svg` centred in its box, as large as fits.
-pub(in crate::cover) fn drawing(place: SharedString, zoom: f32, svg: SvgMarkup) -> Canvas<()> {
+pub(in crate::cover) fn drawing(place: SharedString, zoom: f32, svg: SvgMarkup, turn: Turn) -> Canvas<()> {
     canvas(
         |_, _, _| {},
         move |bounds: Bounds<Pixels>, _, window, cx| {
@@ -61,11 +61,7 @@ pub(in crate::cover) fn drawing(place: SharedString, zoom: f32, svg: SvgMarkup) 
                 return;
             }
             let Some(img) = CROPS.with(|c| c.borrow_mut().drawing(place, &svg, width, window, cx)) else { return };
-            let (iw, ih) = (img.size(0).width.0 as f32, img.size(0).height.0 as f32);
-            let fit = (f32::from(bounds.size.width) / iw).min(f32::from(bounds.size.height) / ih);
-            let (w, h) = (px(iw * fit), px(ih * fit));
-            let at = point(bounds.origin.x + (bounds.size.width - w) / 2.0, bounds.origin.y + (bounds.size.height - h) / 2.0);
-            let _ = window.paint_image(Bounds::new(at, size(w, h)), Corners::default(), img, 0, false);
+            paint_turned(fitted(bounds, &img), Corners::default(), img, false, turn, window);
         },
     )
 }

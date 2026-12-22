@@ -92,13 +92,17 @@ pub mod search;
 pub mod settings;
 pub mod shelf;
 mod shell_actions;
+mod shell_canvas;
 pub mod shell_host;
 mod shell_input;
+mod shell_library;
 mod shell_logic;
 pub mod shell_materializer;
+mod shell_motion;
 mod shell_overlays;
 pub mod shell_state;
 mod shell_style;
+mod shell_tree;
 pub(crate) mod shortcuts;
 pub mod sidebar;
 pub mod sidebar_logo;
@@ -140,8 +144,8 @@ pub use app_launch::{run_orbis_gui, run_orbis_gui_remote};
 pub use remote_bridge::RemoteConnectSession;
 
 use gpui::{
-    App, Context, Focusable, InteractiveElement, IntoElement, MouseButton, MouseMoveEvent, NavigationDirection, ParentElement, Render, Styled, Window,
-    WindowBackgroundAppearance, div, prelude::*,
+    App, Context, Focusable, InteractiveElement, IntoElement, MouseButton, MouseMoveEvent, MouseUpEvent, NavigationDirection, ParentElement, Render, Styled,
+    Window, WindowBackgroundAppearance, div, prelude::*,
 };
 use orbis_deck::NativeSlot;
 use region_views::{Dirty, Region};
@@ -163,6 +167,7 @@ fn root_mouse_move(this: &mut OrbisApp, ev: &MouseMoveEvent, zoom: f32, window: 
         let pos = shell_materializer::pointer_json(ev.position, ev.modifiers, 0, zoom);
         this.shell_window_event(None, "window_mouse_move", pos);
     }
+    this.drag_in_mod(ev);
     if this.shell.drag_divider_to(f32::from(ev.position.x), f32::from(ev.position.y)) {
         this.invalidate(Dirty::All, cx);
     } else if this.resizing_sidebar {
@@ -212,9 +217,13 @@ fn root_mouse_move(this: &mut OrbisApp, ev: &MouseMoveEvent, zoom: f32, window: 
     }
 }
 
-fn finish_drag(this: &mut OrbisApp, cx: &mut Context<'_, OrbisApp>) {
+fn finish_drag(this: &mut OrbisApp, ev: &MouseUpEvent, cx: &mut Context<'_, OrbisApp>) {
     if !this.shell.listeners.is_empty() {
-        this.shell_window_event(None, "window_mouse_up", serde_json::json!({}));
+        let pos = shell_materializer::pointer_json(ev.position, ev.modifiers, ev.click_count, this.shell.zoom);
+        this.shell_window_event(None, "window_mouse_up", pos);
+    }
+    if let Some(cap) = this.shell.capture.take() {
+        this.shell_dispatch(&cap.key, cap.handler, shell_materializer::drag_json(&cap, "end", ev.position, ev.modifiers, this.shell.zoom));
     }
     if this.shell.finish_divider() {
         this.invalidate(Dirty::All, cx);
@@ -376,8 +385,8 @@ impl Render for OrbisApp {
                 .absolute()
                 .size_full()
             })
-            .on_mouse_up(MouseButton::Left, cx.listener(|this, _, _, cx| finish_drag(this, cx)))
-            .on_mouse_up_out(MouseButton::Left, cx.listener(|this, _, _, cx| finish_drag(this, cx)))
+            .on_mouse_up(MouseButton::Left, cx.listener(|this, ev, _, cx| finish_drag(this, ev, cx)))
+            .on_mouse_up_out(MouseButton::Left, cx.listener(|this, ev, _, cx| finish_drag(this, ev, cx)))
             .relative()
             .size_full()
             .font_family(metrics.ui_font)

@@ -8,11 +8,12 @@ use orbis_deck::NativeSlot;
 use std::ops::{BitOr, BitOrAssign};
 
 // Bits 0..29 are the native slots in `NativeSlot` order, then the root, the player bar and its four parts, the ten
-// layers, and one bit for every mod block.
+// layers, one bit for every mod block, and one for those of them that move.
 const ROOT: u32 = 29;
 const PLAYER_BAR: u32 = 30;
 const LAYER0: u32 = 35;
 const MODS: u32 = 45;
+const MODS_LIVE: u32 = 46;
 const _: () = assert!(NativeSlot::ALL.len() == ROOT as usize, "one region bit per native slot");
 
 /// A set of views ([`ViewKey`]s), one bit each.
@@ -24,6 +25,9 @@ impl Region {
     pub const ALL: Self = Self(u64::MAX);
     /// Every mod block.
     pub const MOD_ALL: Self = Self(1 << MODS);
+    /// The mod blocks that move by themselves; the others keep their picture. No view hosts it, so the root pass
+    /// always runs for those it draws inline.
+    pub const MOD_LIVE: Self = Self(1 << MODS_LIVE);
     /// The player bar's four parts (the bar itself is an uncached row of the root pass).
     pub const PLAYER: Self = Self(0b1_1110 << PLAYER_BAR);
 
@@ -231,7 +235,7 @@ impl OrbisApp {
             },
             Dirty::Local(k) => Region::of(&k),
             Dirty::Pages => Region::stage(),
-            Dirty::Meter => slot(S::VuRack) | slot(S::Spectrum) | slot(S::Waveform) | layer(L::MiniPlayer) | Region::MOD_ALL,
+            Dirty::Meter => slot(S::VuRack) | slot(S::Spectrum) | slot(S::Waveform) | layer(L::MiniPlayer) | Region::MOD_LIVE,
             Dirty::Mod(_) => Region::MOD_ALL,
             Dirty::All => Region::ALL,
         }

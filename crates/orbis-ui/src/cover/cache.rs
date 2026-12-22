@@ -1,8 +1,9 @@
 mod drawing;
 
 use super::thumbs::Thumbs;
+use super::{Fit, Look, Turn};
 pub(super) use drawing::{drawing, landed};
-use gpui::{App, Bounds, Canvas, Corners, Pixels, RenderImage, Window, WindowId, canvas};
+use gpui::{App, Bounds, Canvas, Corners, Pixels, RenderImage, Window, WindowId, canvas, px, radians, size};
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -100,10 +101,12 @@ pub(super) fn crop_to_aspect(src: &image::RgbaImage, aspect: f32, centred: bool)
 }
 
 impl CropCache {
-    fn get(&mut self, src: &CoverSrc, aspect: f32, window: &mut Window, cx: &App) -> Option<Arc<RenderImage>> {
+    /// `src` cut to `aspect` (width / height), or whole.
+    fn get(&mut self, src: &CoverSrc, aspect: Option<f32>, window: &mut Window, cx: &App) -> Option<Arc<RenderImage>> {
         self.tick += 1;
         let tick = self.tick;
-        let bucket = (aspect * ASPECT_STEPS).round().max(1.0) as u32;
+        // 0 is the whole picture.
+        let bucket = aspect.map_or(0, |a| (a * ASPECT_STEPS).round().max(1.0) as u32);
         let key = (src.clone(), bucket);
         let win = window.window_handle().window_id();
         for (s, img) in std::mem::take(&mut *DECODED.lock().unwrap_or_else(PoisonError::into_inner)) {
@@ -142,7 +145,8 @@ impl CropCache {
                 s
             }
         }?;
-        let cropped = crop_to_aspect(&source, bucket as f32 / ASPECT_STEPS, matches!(src, CoverSrc::Pattern { .. }));
+        let aspect = if bucket == 0 { source.width() as f32 / source.height() as f32 } else { bucket as f32 / ASPECT_STEPS };
+        let cropped = crop_to_aspect(&source, aspect, matches!(src, CoverSrc::Pattern { .. }));
         let img = Arc::new(RenderImage::new([image::Frame::new(cropped)]));
         // shortcut: thumbs of a closed window stay (<= the caps) until the app exits.
         if self.crops.entry(win).or_default().insert(key, Arc::clone(&img)) {
@@ -194,6 +198,11 @@ pub(super) fn invalidate_sources(paths: &[PathBuf]) {
 /// corners (the old fix painted the page colour over them, which broke on gradients). Here the
 /// pixels are cropped to the box's aspect ratio and painted exactly into the box instead.
 pub(super) fn rounded_cover(src: CoverSrc, radii: Corners<Pixels>, grayscale: bool) -> Canvas<()> {
+    picture(src, Look { radii, grayscale, ..Look::default() })
+}
+
+/// Paints `src` into its box with real rounded corners.
+pub(super) fn picture(src: CoverSrc, look: Look) -> Canvas<()> {
     canvas(
         |_, _, _| {},
         move |bounds: Bounds<Pixels>, _, window, cx| {
@@ -201,9 +210,29 @@ pub(super) fn rounded_cover(src: CoverSrc, radii: Corners<Pixels>, grayscale: bo
             if w < 1.0 || h < 1.0 {
                 return;
             }
-            let Some(img) = CROPS.with(|c| c.borrow_mut().get(&src, w / h, window, cx)) else { return };
-            let radii = radii.clamp_radii_for_quad_size(bounds.size);
-            let _ = window.paint_image(bounds, radii, img, 0, grayscale);
+            let aspect = (look.fit == Fit::Cover).then_some(w / h);
+            let Some(img) = CROPS.with(|c| c.borrow_mut().get(&src, aspect, window, cx)) else { return };
+            let bounds = if look.fit == Fit::Contain { fitted(bounds, &img) } else { bounds };
+            paint_turned(bounds, look.radii, img, look.grayscale, look.turn, window);
         },
     )
+}
+
+/// The largest box of `img`'s shape in the middle of `bounds`.
+fn fitted(bounds: Bounds<Pixels>, img: &RenderImage) -> Bounds<Pixels> {
+    let (iw, ih) = (img.size(0).width.0 as f32, img.size(0).height.0 as f32);
+    let fit = (f32::from(bounds.size.width) / iw).min(f32::from(bounds.size.height) / ih);
+    Bounds::centered_at(bounds.center(), size(px(iw * fit), px(ih * fit)))
+}
+
+fn paint_turned(bounds: Bounds<Pixels>, radii: Corners<Pixels>, img: Arc<RenderImage>, grayscale: bool, turn: Turn, window: &mut Window) {
+    let radii = radii.clamp_radii_for_quad_size(bounds.size);
+    // A picture that cannot be painted leaves its box empty.
+    let _ = if turn == Turn::default() {
+        window.paint_image(bounds, radii, img, 0, grayscale)
+    } else if turn.scale.abs() < 1e-3 {
+        Ok(())
+    } else {
+        window.paint_image_turned(bounds, radii, img, radians(turn.degrees.to_radians()), turn.scale)
+    };
 }

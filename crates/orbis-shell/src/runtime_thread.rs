@@ -3,10 +3,11 @@
 //! leaves its previous tree on screen.
 
 use crate::capabilities::CapabilityEnforcer;
-use crate::host_bridge::{ModActionRequest, OrbisHostSnapshot};
+use crate::host_bridge::{LibraryReader, ModActionRequest, OrbisHostSnapshot};
 use crate::runtime::{ModMountSpec, ShellRuntime};
 use crate::shell_budget::CpuWindow;
 use crate::spec::UiNodeSpec;
+use crate::thread_cpu::thread_cpu;
 use orbis_control::TokioRuntimeHost;
 use orbis_deck::{OrbisHome, SharedStore, UserSettings};
 use serde_json::Value;
@@ -39,6 +40,14 @@ pub enum ShellRequest {
         handler: u32,
         payload: Value,
     },
+    /// Like `Event`, for the pointer moving: of several in a row for one handler only the last is delivered.
+    Move {
+        mount_key: String,
+        handler: u32,
+        payload: Value,
+    },
+    /// What answers `orbis.library`.
+    Library(LibraryReader),
     InputValue {
         mount_key: String,
         state_id: String,
@@ -55,6 +64,8 @@ pub enum ShellReply {
         tree: Arc<UiNodeSpec>,
         error: Option<String>,
     },
+    /// The mod at this mount key was reloaded: it knows nothing of what it was told before. Comes before its new tree.
+    Restarted(String),
     Actions(Vec<ModActionRequest>),
 }
 
@@ -113,6 +124,8 @@ struct ShellLoop {
     mounts: Vec<ModMountSpec>,
     /// What the UI holds per mount, so unchanged trees are not sent again.
     sent: HashMap<String, (Arc<UiNodeSpec>, Option<String>)>,
+    /// Mods reloaded since trees were last published.
+    restarted: Vec<String>,
     cpu: CpuWindow,
     /// Set while rendering waits for the CPU window to free up.
     render_at: Option<Instant>,
@@ -134,10 +147,19 @@ impl ShellLoop {
                     Err(RecvTimeoutError::Disconnected) => return,
                 },
             };
-            let started = Instant::now();
+            let started = thread_cpu();
             let mut actions = Vec::new();
             // Everything queued meanwhile is handled before the single render pass below: requests coalesce.
-            for req in first.into_iter().chain(requests.try_iter()) {
+            let mut queued: Vec<ShellRequest> = first.into_iter().chain(requests.try_iter()).collect();
+            queued.dedup_by(|next, held| {
+                let same = matches!((&*next, &*held),
+                    (ShellRequest::Move { mount_key: a, handler: x, .. }, ShellRequest::Move { mount_key: b, handler: y, .. }) if a == b && x == y);
+                if same {
+                    std::mem::swap(next, held);
+                }
+                same
+            });
+            for req in queued {
                 self.handle(rt, req, &mut actions);
             }
             if self.cpu.retry_at(Instant::now()).is_none() {
@@ -149,14 +171,14 @@ impl ShellLoop {
                 self.last_heap_check = Some(Instant::now());
                 rt.enforce_heap_budget();
             }
-            self.cpu.record(Instant::now(), started.elapsed());
+            self.cpu.record(Instant::now(), thread_cpu().saturating_sub(started));
             let mut woke = false;
             // Over the CPU cap, rendering waits (the UI keeps its previous tree and never blocks).
             self.render_at = self.cpu.retry_at(Instant::now());
             if self.render_at.is_none() {
-                let render_started = Instant::now();
+                let render_started = thread_cpu();
                 woke = self.publish_trees(rt, replies);
-                self.cpu.record(Instant::now(), render_started.elapsed());
+                self.cpu.record(Instant::now(), thread_cpu().saturating_sub(render_started));
             }
             if !actions.is_empty() {
                 woke |= replies.send(ShellReply::Actions(actions)).is_ok();
@@ -187,14 +209,15 @@ impl ShellLoop {
                 self.sent.retain(|k, _| mounts.iter().any(|m| m.mount_key == *k));
                 self.mounts = mounts;
             }
-            ShellRequest::Reload { mod_name, report } => {
-                if let Err(e) = rt.reload_mod(&mod_name, &self.snap)
-                    && report
-                {
-                    actions.push(ModActionRequest::Notify { title: mod_name, body: Some(e.to_string()), level: "error".into() });
-                }
+            ShellRequest::Reload { mod_name, report } => match rt.reload_mod(&mod_name, &self.snap) {
+                Ok(_) => self.restarted.push(mod_name),
+                Err(e) if report => actions.push(ModActionRequest::Notify { title: mod_name, body: Some(e.to_string()), level: "error".into() }),
+                Err(_) => {}
+            },
+            ShellRequest::Library(library) => rt.set_library(library),
+            ShellRequest::Event { mount_key, handler, payload } | ShellRequest::Move { mount_key, handler, payload } => {
+                actions.extend(rt.dispatch_event(&mount_key, handler, payload))
             }
-            ShellRequest::Event { mount_key, handler, payload } => actions.extend(rt.dispatch_event(&mount_key, handler, payload)),
             ShellRequest::InputValue { mount_key, state_id, value } => rt.set_input_value(&mount_key, &state_id, &value),
         }
     }
@@ -202,12 +225,16 @@ impl ShellLoop {
     /// Renders every mount (QuickJS runs only for dirty views or a new snapshot) and sends the trees that changed.
     fn publish_trees(&mut self, rt: &mut ShellRuntime, replies: &Sender<ShellReply>) -> bool {
         let mut sent_any = false;
+        let restarted = std::mem::take(&mut self.restarted);
         for m in &self.mounts {
             let key = &m.mount_key;
+            if restarted.contains(&m.mod_name) {
+                sent_any |= replies.send(ShellReply::Restarted(key.clone())).is_ok();
+            }
             let fresh = rt.render_block(key, &self.snap);
             let tree = match self.sent.get(key) {
-                Some((t, _)) if **t == *fresh => Arc::clone(t),
-                _ => Arc::new(fresh.clone()),
+                Some((t, _)) if Arc::ptr_eq(t, fresh) || t == fresh => Arc::clone(t),
+                _ => Arc::clone(fresh),
             };
             let error = rt.mount_error(key).map(str::to_owned);
             if self.sent.get(key).is_some_and(|(t, e)| Arc::ptr_eq(t, &tree) && *e == error) {

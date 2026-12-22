@@ -39,6 +39,7 @@ export default class Boombox extends View {
   init() {
     this.held = null; // a knob's name and turn, or "seek"
     this.countUp = false;
+    this.wheel = 0; // scrolling not yet worth a step of volume
   }
 
   bands(k) {
@@ -65,6 +66,14 @@ export default class Boombox extends View {
   seek(ev) {
     const part = clamp((ev.x / S + OX - SEEK.x - 5) / (SEEK.w - 10), 0, 1);
     run("playback.seek", { seconds: part * playback().duration });
+  }
+
+  /** 1% for every 3 points, as a trackpad sends many small moves. */
+  scroll(ev) {
+    this.wheel += ev.deltaY / 3;
+    const steps = Math.trunc(this.wheel);
+    this.wheel -= steps;
+    if (steps) run("playback.volume", { volume: clamp(playback().volume + steps, 0, 100) });
   }
 
   move(ev, cx) {
@@ -126,7 +135,7 @@ export default class Boombox extends View {
     return div().size_full().overflow_hidden().window_drag()
       .on_window_mouse_move((ev, cx) => this.move(ev, cx))
       .on_window_mouse_up((_, cx) => { this.held = null; cx.notify(); })
-      .on_scroll_wheel((ev) => run("playback.volume", { volume: clamp(volume + Math.sign(ev.deltaY) * 2, 0, 100) }))
+      .on_scroll_wheel((ev) => this.scroll(ev))
       .child(image("case.svg").position_absolute().left(0).top(0).size_full())
       .children([...this.speaker(75, "speaker_left"), ...this.speaker(368, "speaker_right")])
       .children([...bars, ...wedge])

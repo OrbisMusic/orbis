@@ -7,6 +7,7 @@ use crate::error::Result;
 use crate::host_bridge::{HostBridgeState, ModVmServices, OrbisHostSnapshot};
 use crate::module_loader::{ModModuleLoader, ModModuleResolver};
 use crate::spec::{UiNodeKind, UiNodeSpec};
+use crate::thread_cpu::thread_cpu;
 use crate::vm_bindings::register_host_bindings;
 use crate::vm_exec::{call_view_init, instantiate_view, js_err, run_with_budget};
 use orbis_deck::ModManifest;
@@ -16,6 +17,7 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 /// Largest UI tree a mod render may return.
@@ -39,11 +41,14 @@ pub struct ModVmInstance {
     pub(crate) ctx: Option<Context>,
     pub(crate) rt: Runtime,
     pub(crate) bridge: Rc<RefCell<HostBridgeState>>,
-    pub(crate) last_tree: UiNodeSpec,
+    pub(crate) last_tree: Arc<UiNodeSpec>,
+    /// Hash of the JSON `last_tree` came from: a render that says the same again costs no parsing.
+    last_json: Option<blake3::Hash>,
     mod_dir: PathBuf,
     /// The mod's own pictures by the name it calls them; a reload makes a new VM, and so reads them again.
     art: HashMap<String, UiNodeKind>,
-    pub(crate) last_rendered_revision: Option<u64>,
+    /// Revision of the host snapshot this mod has been given.
+    seen_revision: Option<u64>,
     pub(crate) tripped: bool,
     pub(crate) shut_down: bool,
     pub(crate) last_error: Option<String>,
@@ -116,10 +121,11 @@ impl ModVmInstance {
             ctx,
             rt,
             bridge,
-            last_tree: UiNodeSpec::default(),
+            last_tree: Arc::default(),
+            last_json: None,
             mod_dir: PathBuf::new(),
             art: HashMap::new(),
-            last_rendered_revision: None,
+            seen_revision: None,
             tripped: false,
             shut_down: false,
             last_error: None,
@@ -132,7 +138,7 @@ impl ModVmInstance {
         let Some(ctx) = self.ctx.clone() else {
             return;
         };
-        let t0 = Instant::now();
+        let t0 = thread_cpu();
         let res = run_with_budget(&self.rt, &ctx, SHELL_RENDER_BUDGET_MS, |c, flag| {
             let b = SHELL_RENDER_BUDGET_MS;
             js_err(c, register_host_bindings(c, &self.bridge), flag, b)?;
@@ -149,23 +155,30 @@ impl ModVmInstance {
         }
     }
 
-    /// Re-renders JS `View::render(cx)` only if `cx.notify()` marked dirty or `host_snap.revision` changed.
+    /// Re-renders JS `View::render(cx)` only if `cx.notify()` marked it dirty or `host_snap` changed
+    /// something the last render read.
     pub fn render_if_dirty(&mut self, host_snap: &OrbisHostSnapshot) -> &UiNodeSpec {
         if self.tripped || self.shut_down {
             return &self.last_tree;
         }
-        let rev_changed = self.last_rendered_revision != Some(host_snap.revision);
-        if !self.bridge.borrow().dirty && !rev_changed {
-            return &self.last_tree;
+        if self.seen_revision != Some(host_snap.revision) {
+            self.seen_revision = Some(host_snap.revision);
+            let mut bridge = self.bridge.borrow_mut();
+            let shown = bridge.set_snapshot(host_snap);
+            bridge.dirty |= shown;
         }
-        if rev_changed {
-            self.bridge.borrow_mut().set_snapshot(host_snap);
+        if !self.bridge.borrow().dirty {
+            return &self.last_tree;
         }
         let (Some(ctx), Some(view_p)) = (self.ctx.clone(), self.view.clone()) else {
             return &self.last_tree;
         };
-        self.bridge.borrow_mut().in_render = true;
-        let t0 = Instant::now();
+        {
+            let mut bridge = self.bridge.borrow_mut();
+            bridge.in_render = true;
+            bridge.parts.begin_render();
+        }
+        let t0 = thread_cpu();
         let res = run_with_budget(&self.rt, &ctx, SHELL_RENDER_BUDGET_MS, |c, flag| {
             let b = SHELL_RENDER_BUDGET_MS;
             let begin: Function<'_> = js_err(c, c.globals().get("__orbis_begin_render"), flag, b)?;
@@ -180,20 +193,27 @@ impl ModVmInstance {
         self.bridge.borrow_mut().in_render = false;
         let res = self.charge_cpu(t0, res);
 
-        let parsed = res.and_then(|j| serde_json::from_str::<UiNodeSpec>(&j).map_err(|e| e.to_string()));
-        // The tree is rebuilt natively every frame, outside the JS time budget.
-        let parsed = parsed.and_then(|t| match t.node_count() {
-            n if n > MAX_UI_NODES => Err(format!("render returned {n} nodes (max {MAX_UI_NODES})")),
-            _ => self.find_art(t),
-        });
-        match parsed {
-            Ok(tree) => {
-                self.last_tree = tree;
-                self.last_rendered_revision = Some(host_snap.revision);
-                self.bridge.borrow_mut().dirty = false;
-            }
+        match res.and_then(|json| self.take_tree(&json)) {
+            Ok(()) => self.bridge.borrow_mut().dirty = false,
             Err(err) => self.trip(&err),
         }
         &self.last_tree
+    }
+
+    /// Makes the tree a render returned as `json` the current one.
+    fn take_tree(&mut self, json: &str) -> std::result::Result<(), String> {
+        let hash = blake3::hash(json.as_bytes());
+        if self.last_json == Some(hash) {
+            return Ok(());
+        }
+        let tree: UiNodeSpec = serde_json::from_str(json).map_err(|e| e.to_string())?;
+        // The UI draws the tree outside the JS time budget.
+        let n = tree.node_count();
+        if n > MAX_UI_NODES {
+            return Err(format!("render returned {n} nodes (max {MAX_UI_NODES})"));
+        }
+        self.last_tree = self.find_art(tree)?.into();
+        self.last_json = Some(hash);
+        Ok(())
     }
 }

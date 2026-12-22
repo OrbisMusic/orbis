@@ -12,7 +12,11 @@ declare module "orbis" {
   }
   export interface TrackInfo {
     id: string; title: string; artist: string; album: string;
-    duration: number; format: string; sampleRate: number; bitDepth: number; liked?: boolean;
+    genre: string; duration: number; format: string; sampleRate: number; bitDepth: number;
+    /** Of the album in `library({ album })`. */
+    albumKey: string;
+    /** Not known for the rows of `library()`. */
+    liked?: boolean;
   }
   export interface TrackFilter { query?: string; genre?: string; likedOnly?: boolean; limit?: number; }
   /** A window of the queue: `items` is the current track (at `index` 0) then up to 50 next ones;
@@ -20,7 +24,26 @@ declare module "orbis" {
   export interface QueueSnapshot { index: number; items: TrackInfo[]; position?: number; length?: number; repeat: string; shuffle: boolean; }
   export interface AlbumInfo { id: string; title: string; artist: string; year?: number; trackCount: number; }
   export interface AlbumFilter { query?: string; artist?: string; limit?: number; }
-  export interface PlaylistInfo { id: string; name: string; trackIds: string[]; }
+  /** `library({ playlist: id })` reads its tracks. */
+  export interface PlaylistInfo { id: string; name: string; trackCount: number; }
+  export interface LibraryQuery {
+    /** Words to look for, in any field. */
+    query?: string; genre?: string; liked?: boolean; desc?: boolean;
+    /** The first row wanted, and how many: 100, and at most 256. */
+    offset?: number; limit?: number;
+  }
+  export interface TrackQuery extends LibraryQuery {
+    of?: "tracks";
+    /** An album's `key`, an artist's name and a playlist's `id`. */
+    album?: string; artist?: string; playlist?: string;
+    sort?: "index" | "title" | "artist" | "album" | "genre" | "duration" | "format" | "rating" | "plays";
+  }
+  export interface AlbumQuery extends LibraryQuery { of: "albums"; artist?: string; sort?: "added" | "release" | "artist" | "title" | "tracks" | "format" | "rating"; }
+  export interface ArtistQuery extends LibraryQuery { of: "artists"; sort?: "name" | "albums" | "tracks" | "format" | "rating"; }
+  /** `leadId`: a track of it, for `cover_art`. */
+  export interface AlbumRow { key: string; title: string; artist: string; tracks: number; leadId: string; }
+  export interface ArtistRow { key: string; name: string; tracks: number; albums: number; leadId: string; }
+  export interface Page<T> { total: number; rows: T[]; }
   export interface LedgerEntry { stage: string; detail: string; status: "ok" | "warn" | "bypass"; }
   export interface EqBand { freq: number; gain: number; q: number; enabled: boolean; }
   export interface DspSnapshot { profileId: string | null; crossfeed: boolean; headroomDb: number; preamp: number; bands: EqBand[]; }
@@ -40,9 +63,12 @@ declare module "orbis" {
   export interface ExecResult { code: number; stdout: string; stderr: string; }
   export interface OrbisStorage { getItem(key: string): string | null; setItem(key: string, value: string): void; removeItem(key: string): void; clear(): void; }
 
+  // What the app shows now. A mod renders again when something it read here during its last render changes, and only then
+  // (or after `cx.notify()`): one that never calls `playback()` is not woken by the clock.
   export function playback(): PlaybackState;
   export function currentTrack(): TrackInfo | null;
   export function queue(): QueueSnapshot;
+  /** The first 200 at most; `library()` reads them all. */
   export function tracks(filter?: TrackFilter): TrackInfo[];
   export function albums(filter?: AlbumFilter): AlbumInfo[];
   export function playlists(): PlaylistInfo[];
@@ -68,6 +94,10 @@ declare module "orbis" {
   export function setShared(key: string, value: unknown): void;
   export const localStorage: OrbisStorage;
   export function fetch(url: string, opts?: FetchOptions): Promise<FetchResponse>;
+  /** Reads the whole library, a page at a time. */
+  export function library(query?: TrackQuery): Promise<Page<TrackInfo>>;
+  export function library(query: AlbumQuery): Promise<Page<AlbumRow>>;
+  export function library(query: ArtistQuery): Promise<Page<ArtistRow>>;
   export function readTextFile(path: string): Promise<string>;
   export function writeTextFile(path: string, content: string): Promise<void>;
   export function exec(bin: string, args?: string[], opts?: ExecOptions): Promise<ExecResult>;

@@ -1,4 +1,5 @@
 use crate::host_bridge::{AsyncCompletion, HostBridgeState};
+use crate::thread_cpu::thread_cpu;
 use rquickjs::function::This;
 use rquickjs::{CatchResultExt, CaughtError, Constructor, Context, Ctx, Error, Exception, Function, Object, Runtime, Value};
 use std::cell::RefCell;
@@ -17,16 +18,16 @@ impl Drop for InterruptGuard {
     }
 }
 
+/// Runs `f` and then its microtasks with `budget_ms` of this thread's CPU time for all of them.
 pub(crate) fn run_with_budget<T, F>(rt: &Runtime, ctx: &Context, budget_ms: u64, f: F) -> Result<T, String>
 where
     F: FnOnce(&Ctx<'_>, &AtomicBool) -> Result<T, String>,
 {
-    let started = Instant::now();
-    let budget = Duration::from_millis(budget_ms);
+    let deadline = thread_cpu() + Duration::from_millis(budget_ms);
     let timed_out = Arc::new(AtomicBool::new(false));
     let flag = Arc::clone(&timed_out);
     rt.set_interrupt_handler(Some(Box::new(move || {
-        if started.elapsed() >= budget {
+        if thread_cpu() >= deadline {
             flag.store(true, Ordering::Relaxed);
             true
         } else {
@@ -35,7 +36,7 @@ where
     })));
     let _guard = InterruptGuard { rt: rt.clone() };
     let val = ctx.with(|c| f(&c, &timed_out))?;
-    drain_jobs(rt, started, budget, &timed_out, budget_ms)?;
+    drain_jobs(rt, deadline, &timed_out, budget_ms)?;
     Ok(val)
 }
 
@@ -67,9 +68,9 @@ pub(crate) fn call_view_init<'js>(ctx: &Ctx<'js>, view: &Object<'js>, bridge: &R
     init_fn.call::<_, ()>((This(view.clone()), props_val, cx_val))
 }
 
-pub(crate) fn drain_jobs(rt: &Runtime, started: Instant, budget: Duration, timed_out: &AtomicBool, budget_ms: u64) -> Result<(), String> {
+fn drain_jobs(rt: &Runtime, deadline: Duration, timed_out: &AtomicBool, budget_ms: u64) -> Result<(), String> {
     while rt.is_job_pending() {
-        if timed_out.load(Ordering::Relaxed) || started.elapsed() >= budget {
+        if timed_out.load(Ordering::Relaxed) || thread_cpu() >= deadline {
             timed_out.store(true, Ordering::Relaxed);
             return Err(format!("mod exceeded {budget_ms}ms execution budget"));
         }

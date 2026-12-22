@@ -2,6 +2,7 @@
 
 use super::{ShellHostState, WindowListener};
 use crate::frame_loop::tree_motion;
+use crate::shell_tree::{each_child, node_id};
 use orbis_shell::{ModActionRequest, OrbisHostSnapshot, ShellReply, ShellRequest, UiNodeSpec};
 use std::sync::Arc;
 
@@ -24,6 +25,7 @@ impl ShellHostState {
     /// Takes the trees and actions the shell thread sent since the last call; `true` when a tree changed.
     pub(crate) fn apply_replies(&mut self) -> (bool, Vec<ModActionRequest>) {
         let (mut changed, mut actions) = (false, Vec::new());
+        let now = self.elapsed_ms();
         let Some(rt) = &self.runtime else {
             return (changed, actions);
         };
@@ -35,7 +37,19 @@ impl ShellHostState {
                         Some(e) => self.errors.insert(mount_key.clone(), e),
                         None => self.errors.remove(&mount_key),
                     };
+                    self.motion.entry(mount_key.clone()).or_default().follow(&mount_key, &tree, &self.workspace.theme.colors, now);
+                    // Handlers are numbered anew in every tree; a drag ends with the element it began on.
+                    if let Some(mut cap) = self.capture.take_if(|c| c.key == mount_key) {
+                        self.capture = drag_handler(&tree, &mount_key, &mut String::from("0"), &cap.place).map(|handler| {
+                            cap.handler = handler;
+                            cap
+                        });
+                    }
                     self.trees.insert(mount_key, tree);
+                    changed = true;
+                }
+                ShellReply::Restarted(key) => {
+                    self.drawn.forget(&key);
                     changed = true;
                 }
                 ShellReply::Tree { .. } => {}
@@ -51,18 +65,31 @@ impl ShellHostState {
     /// Recomputes the window listeners and motion flags of the mounted trees.
     pub(crate) fn refresh_tree_facts(&mut self) {
         self.listeners.clear();
-        (self.tree_anims, self.tree_meters, self.tree_transition_ms) = (false, false, 0);
+        self.lively.clear();
+        (self.tree_anims, self.tree_meters) = (false, false);
         for m in &self.mounts {
             let Some(tree) = self.trees.get(&m.mount_key) else {
                 continue;
             };
-            let (anims, meters, transition_ms) = tree_motion(tree);
+            let (anims, meters) = tree_motion(tree);
             self.tree_anims |= anims;
-            self.tree_transition_ms = self.tree_transition_ms.max(transition_ms);
             self.tree_meters |= meters;
+            if anims || meters {
+                self.lively.insert(m.mount_key.clone());
+            }
             collect_listeners(&m.mount_key, tree, &mut self.listeners);
         }
     }
+}
+
+/// The `on_drag` handler of the element `place` in `node`, which is at `path`.
+fn drag_handler(node: &UiNodeSpec, key: &str, path: &mut String, place: &str) -> Option<u32> {
+    if node.events.drag.is_some() && node_id(key, node, path) == place {
+        return node.events.drag;
+    }
+    let mut found = None;
+    each_child(node, path, |child, path| found = found.or_else(|| drag_handler(child, key, path, place)));
+    found
 }
 
 fn collect_listeners(key: &str, node: &UiNodeSpec, out: &mut Vec<WindowListener>) {
