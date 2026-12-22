@@ -1,5 +1,7 @@
 //! The UI's writes to the store, carried by `OrbisCommand::Store` to the one writer in `orbis-db`.
 
+use crate::catalog_keys::KeyMove;
+use crate::enrich::{EnrichJob, EnrichOutcome};
 use crate::{ActionGroup, AlbumMetadata, ArtistMetadata, PersistedSession, Track, TrackMetadata, UserProfile};
 use serde::{Deserialize, Serialize};
 
@@ -13,6 +15,8 @@ pub enum StoreWrite {
     TrackMetadata(TrackMetadata),
     AlbumMetadata(AlbumMetadata),
     ArtistMetadata(ArtistMetadata),
+    /// Copies the dossier of each album's old key to its new one, unless that has its own.
+    CarryDossiers(Vec<KeyMove>),
     TrackTag {
         track: String,
         tag: String,
@@ -28,4 +32,6 @@ pub enum StoreWrite {
     UserProfile(UserProfile),
     SaveTagActionGroup(ActionGroup),
     DeleteTagActionGroup(String),
+    /// How a background lookup ended; unchanged when the job was queued anew while it ran.
+    EnrichSettled(EnrichJob, EnrichOutcome),
 }

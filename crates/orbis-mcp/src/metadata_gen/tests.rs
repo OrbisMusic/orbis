@@ -41,7 +41,7 @@ fn catalog_credits_put_album_credits_everywhere_and_recording_credits_on_their_t
     let ot = |title: &str, credits| OnlineTrack { title: title.into(), duration_secs: Some(300.0), credits, ..Default::default() };
     let rel = OnlineRelease {
         credits: vec![mc("Teo Macero", "producer"), mc("Someone", "photography")],
-        tracks: vec![ot("So What", vec![mc("Fred Plaut", "recording")]), ot("Blue in Green", vec![mc("Bill Evans", "performer")])],
+        tracks: vec![ot("So What", vec![mc("Fred Plaut", "recording")]), ot("Blue in Green", vec![mc("Bill Evans", "performer"), mc("Gil Evans", "arranger")])],
         ..Default::default()
     };
     let got = catalog_credits(&rel, &[tr("So What"), tr("Blue in Green")]);
@@ -49,6 +49,7 @@ fn catalog_credits_put_album_credits_everywhere_and_recording_credits_on_their_t
     assert!(has("So What", "Teo Macero", CreditRole::Producer) && has("Blue in Green", "Teo Macero", CreditRole::Producer));
     assert!(has("So What", "Fred Plaut", CreditRole::Engineer) && !has("Blue in Green", "Fred Plaut", CreditRole::Engineer));
     assert!(has("Blue in Green", "Bill Evans", CreditRole::Soloist) && !has("So What", "Bill Evans", CreditRole::Soloist));
+    assert!(has("Blue in Green", "Gil Evans", CreditRole::Arranger) && !has("Blue in Green", "Gil Evans", CreditRole::Composer));
     assert!(!got.iter().any(|c| c.person == "Someone"));
 }
 

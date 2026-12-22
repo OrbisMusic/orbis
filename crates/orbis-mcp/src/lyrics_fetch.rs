@@ -9,6 +9,8 @@ static LRCLIB_CLIENT: LazyLock<Option<reqwest::Client>> = LazyLock::new(|| {
     crate::ai_http::ensure_tls_provider();
     reqwest::Client::builder().timeout(Duration::from_secs(3)).redirect(reqwest::redirect::Policy::none()).user_agent(orbis_catalog::USER_AGENT).build().ok()
 });
+/// LRCLIB lookups in flight at once, over every album being enriched.
+static LRCLIB_SLOTS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(4);
 const MAX_LRCLIB_RESPONSE_BYTES: usize = 256 * 1024;
 
 #[derive(Debug, Deserialize)]
@@ -26,6 +28,15 @@ struct LrclibRecord {
     duration: Option<f64>,
 }
 
+/// Sends one request; no answer, 429 and 5xx count as a failure, not as "no lyrics".
+async fn ask(req: reqwest::RequestBuilder) -> Option<reqwest::Response> {
+    let resp = req.send().await.ok();
+    if resp.as_ref().is_none_or(|r| r.status().is_server_error() || r.status() == reqwest::StatusCode::TOO_MANY_REQUESTS) {
+        crate::metadata_online::note_failure();
+    }
+    resp
+}
+
 /// Queries the public zero-key LRCLIB database for synced LRC (or plain) lyrics.
 /// Prefers exact `/api/get` lookup and falls back to `/api/search` guarded by artist & duration tolerance.
 pub async fn fetch_lrclib_lyrics(artist: &str, title: &str, album: &str, duration_sec: f64) -> Option<(String, String)> {
@@ -35,6 +46,7 @@ pub async fn fetch_lrclib_lyrics(artist: &str, title: &str, album: &str, duratio
         return None;
     }
     let client = LRCLIB_CLIENT.as_ref()?;
+    let _slot = LRCLIB_SLOTS.acquire().await.ok()?;
 
     // 1. Exact lookup via /api/get
     let mut get_params = vec![("track_name", clean_title.to_string()), ("artist_name", clean_artist.to_string())];
@@ -44,7 +56,7 @@ pub async fn fetch_lrclib_lyrics(artist: &str, title: &str, album: &str, duratio
     if duration_sec.is_finite() && duration_sec > 1.0 {
         get_params.push(("duration", format!("{}", duration_sec.round() as u64)));
     }
-    if let Ok(resp) = client.get("https://lrclib.net/api/get").query(&get_params).send().await
+    if let Some(resp) = ask(client.get("https://lrclib.net/api/get").query(&get_params)).await
         && resp.status().is_success()
         && let Ok(body) = read_response_bounded(resp, MAX_LRCLIB_RESPONSE_BYTES).await
         && let Ok(rec) = serde_json::from_str::<LrclibRecord>(&body)
@@ -58,7 +70,7 @@ pub async fn fetch_lrclib_lyrics(artist: &str, title: &str, album: &str, duratio
     if !clean_artist.is_empty() {
         search_params.push(("artist_name", clean_artist.to_string()));
     }
-    if let Ok(resp) = client.get("https://lrclib.net/api/search").query(&search_params).send().await
+    if let Some(resp) = ask(client.get("https://lrclib.net/api/search").query(&search_params)).await
         && resp.status().is_success()
         && let Ok(body) = read_response_bounded(resp, MAX_LRCLIB_RESPONSE_BYTES).await
     {

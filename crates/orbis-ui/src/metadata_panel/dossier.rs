@@ -6,7 +6,7 @@ use super::*;
 /// Renders the rich AI-generated Album Metadata Dossier card inside Album Detail.
 pub fn render_album_metadata_section(app: &OrbisApp, cluster_key: &str, p: Palette, cx: &mut Context<'_, OrbisApp>) -> Option<AnyElement> {
     let busy = app.engine_ui.meta.busy_albums.contains(cluster_key);
-    let meta = app.engine_ui.meta.album_meta.get(cluster_key);
+    let meta = app.album_meta(cluster_key);
     if !busy && meta.is_none() {
         return None;
     }

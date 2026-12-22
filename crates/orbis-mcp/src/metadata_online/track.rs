@@ -1,6 +1,7 @@
-use super::http::get_json;
+use super::http::{acoustid_lookup, get_json};
 use super::text::{itunes_big_artwork, mb_credit_name, mb_term, similarity, str_at, u16_at};
 use super::{OnlineRelease, OnlineTrack};
+use crate::keychain::AcoustIdKeys;
 use orbis_types::Track;
 use serde_json::Value;
 use std::path::Path;
@@ -82,16 +83,12 @@ async fn lookup_track_once(artist: &str, title: &str) -> Option<(OnlineTrack, On
 }
 
 /// Identifies the file by its sound: Chromaprint -> AcoustID -> MusicBrainz recording. Opt-in: the caller passes
-/// the user's AcoustID application key, since the fingerprint is sent to api.acoustid.org.
-pub async fn lookup_track_acoustic(path: &Path, duration_secs: f64, key: &str) -> Option<(OnlineTrack, OnlineRelease)> {
-    if key.trim().is_empty() {
-        return None;
-    }
+/// the user's AcoustID keys, since the fingerprint is sent to api.acoustid.org.
+pub async fn lookup_track_acoustic(path: &Path, duration_secs: f64, keys: &AcoustIdKeys) -> Option<(OnlineTrack, OnlineRelease)> {
     let p = path.to_path_buf();
     let fp = tokio::task::spawn_blocking(move || orbis_analysis::chromaprint_base64(&p)).await.ok()??;
     let dur = format!("{:.0}", duration_secs.max(1.0));
-    let found =
-        get_json("https://api.acoustid.org/v2/lookup", &[("client", key.trim()), ("meta", "recordingids"), ("duration", &dur), ("fingerprint", &fp)]).await?;
+    let found = acoustid_lookup(keys, &[("meta", "recordingids"), ("duration", &dur), ("fingerprint", &fp)]).await?;
     let id = acoustid_best_recording(&found)?;
     let r = get_json(&format!("https://musicbrainz.org/ws/2/recording/{id}"), &[("inc", "releases+artist-credits+isrcs"), ("fmt", "json")]).await?;
     mb_recording(&r)

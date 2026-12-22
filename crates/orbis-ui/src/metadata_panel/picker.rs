@@ -4,7 +4,7 @@ use crate::region_views::Dirty;
 /// Body of `ModalKind::ReleasePicker`: catalog candidates for an album, each pinnable.
 pub fn render_release_picker_body(app: &OrbisApp, cluster_key: &str, p: Palette, cx: &mut Context<'_, OrbisApp>) -> (String, AnyElement) {
     let loc = app.session.locale;
-    let pinned = app.engine_ui.meta.album_meta.get(cluster_key).and_then(|m| m.pinned_release.clone());
+    let pinned = app.album_meta(cluster_key).and_then(|m| m.pinned_release.clone());
     let state = app.engine_ui.meta.release_picker.as_ref().filter(|(ck, _)| ck == cluster_key).and_then(|(_, c)| c.as_ref());
     let anim_secs = app.engine_ui.anim_epoch.elapsed().as_secs_f32();
     let mut body = div().w_full().min_w(p.px(0.0)).flex().flex_col().gap(p.px(6.0));

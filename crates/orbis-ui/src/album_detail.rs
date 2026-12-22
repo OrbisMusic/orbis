@@ -105,7 +105,7 @@ fn render_album_page(app: &OrbisApp, grp: &AlbumGroup<'_>, table_n: usize, p: Pa
 
     let has_about = ai_meta_section.is_some() || graph_section.is_some();
     // Same "Sources: …" footer as the artist About tab.
-    let sources_footer = app.engine_ui.meta.album_meta.get(&cluster_key).and_then(|m| {
+    let sources_footer = app.album_meta(&cluster_key).and_then(|m| {
         let sources: Vec<&str> = [m.online_source.as_deref(), Some(m.generated_by.as_str())].into_iter().flatten().filter(|s| !s.is_empty()).collect();
         (!sources.is_empty()).then(|| div().text_size(p.text(11.0)).text_color(p.muted).child(tf(loc, "artists.sources", &[("sources", &sources.join(" · "))])))
     });

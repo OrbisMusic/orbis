@@ -1,7 +1,7 @@
 use crate::library_logic::DEFAULT_NEW_PLAYLIST_NAME;
 use crate::region_views::Dirty;
 use crate::render_counters::ViewKey;
-use crate::settings::ai_state::AiInputField;
+use crate::settings::ai_state::{AiInputField, LibrarySecret};
 use crate::state::{ActiveNav, ModalKind, OrbisApp, SettingsTab};
 use gpui::{Context, KeyDownEvent};
 use orbis_deck::NativeSlot;
@@ -158,7 +158,8 @@ impl OrbisApp {
             if key == "enter" {
                 match field {
                     AiInputField::ApiKey => self.save_ai_api_key(cx),
-                    AiInputField::AcoustIdKey => self.save_acoustid_key(cx),
+                    AiInputField::AcoustIdKey => self.save_library_secret(LibrarySecret::AcoustIdApp, cx),
+                    AiInputField::AcoustIdUserKey => self.save_library_secret(LibrarySecret::AcoustIdUser, cx),
                     AiInputField::BackupGdriveClientId
                     | AiInputField::BackupS3Endpoint
                     | AiInputField::BackupS3Region

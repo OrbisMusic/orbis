@@ -1,12 +1,35 @@
+use super::super::ai_engine::{editable_input, pill_btn};
 use super::super::{section_card, setting_row};
-use crate::i18n::t;
+use crate::i18n::{t, tf};
 use crate::region_views::Dirty;
+use crate::settings::ai_state::{LibrarySecret, SecretText};
 use crate::state::OrbisApp;
 use crate::theme::Palette;
 use gpui::{
-    AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString, StatefulInteractiveElement, Styled, div,
+    AnyElement, Context, Div, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString, StatefulInteractiveElement, Styled, div,
     prelude::FluentBuilder,
 };
+
+/// The input, Save and (when one is stored) Clear of a secret's row; `ids` are theirs in that order.
+fn secret_controls(
+    secret: LibrarySecret,
+    ids: [&'static str; 3],
+    (draft, saved): (&str, bool),
+    app: &OrbisApp,
+    p: Palette,
+    cx: &mut Context<'_, OrbisApp>,
+) -> Div {
+    let loc = app.session.locale;
+    let placeholder = t(loc, secret.text(if saved { SecretText::SavedPlaceholder } else { SecretText::Placeholder }));
+    let active = app.ai_ui.active_field == Some(secret.field());
+    div()
+        .flex()
+        .items_center()
+        .gap(p.px(6.0))
+        .child(editable_input(ids[0], secret.field(), draft.to_string(), placeholder.into(), active, true, p, cx))
+        .child(pill_btn(ids[1], t(loc, "settings.ai_save").into(), true, p, move |a, cx| a.save_library_secret(secret, cx), cx))
+        .when(saved, |el| el.child(pill_btn(ids[2], t(loc, "settings.ai_clear").into(), false, p, move |a, cx| a.clear_library_secret(secret, cx), cx)))
+}
 
 pub(super) fn render_extra_cards(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>) -> (AnyElement, AnyElement, AnyElement) {
     let loc = app.session.locale;
@@ -72,58 +95,40 @@ pub(super) fn render_extra_cards(app: &OrbisApp, p: Palette, cx: &mut Context<'_
         p,
     );
 
-    let acoustid_active = app.ai_ui.active_field == Some(crate::settings::ai_state::AiInputField::AcoustIdKey);
-    let acoustid_controls = div()
-        .flex()
-        .items_center()
-        .gap(p.px(6.0))
-        .child(super::super::ai_engine::editable_input(
-            "set-acoustid-input",
-            crate::settings::ai_state::AiInputField::AcoustIdKey,
-            app.ai_ui.acoustid_draft.clone(),
-            t(loc, if app.ai_ui.acoustid_saved { "settings.acoustid_saved_placeholder" } else { "settings.acoustid_placeholder" }).into(),
-            acoustid_active,
-            true,
-            p,
-            cx,
-        ))
-        .child(super::super::ai_engine::pill_btn("set-acoustid-save", t(loc, "settings.ai_save").into(), true, p, |a, cx| a.save_acoustid_key(cx), cx))
-        .when(app.ai_ui.acoustid_saved, |el| {
-            el.child(super::super::ai_engine::pill_btn(
-                "set-acoustid-clear",
-                t(loc, "settings.ai_clear").into(),
-                false,
-                p,
-                |a, cx| a.clear_acoustid_key(cx),
-                cx,
-            ))
-        });
-    let discogs_active = app.ai_ui.active_field == Some(crate::settings::ai_state::AiInputField::DiscogsToken);
-    let discogs_controls = div()
-        .flex()
-        .items_center()
-        .gap(p.px(6.0))
-        .child(super::super::ai_engine::editable_input(
-            "set-discogs-input",
-            crate::settings::ai_state::AiInputField::DiscogsToken,
-            app.ai_ui.discogs_draft.clone(),
-            t(loc, if app.ai_ui.discogs_saved { "settings.discogs_saved_placeholder" } else { "settings.discogs_placeholder" }).into(),
-            discogs_active,
-            true,
-            p,
-            cx,
-        ))
-        .child(super::super::ai_engine::pill_btn("set-discogs-save", t(loc, "settings.ai_save").into(), true, p, |a, cx| a.save_discogs_token(cx), cx))
-        .when(app.ai_ui.discogs_saved, |el| {
-            el.child(super::super::ai_engine::pill_btn(
-                "set-discogs-clear",
-                t(loc, "settings.ai_clear").into(),
-                false,
-                p,
-                |a, cx| a.clear_discogs_token(cx),
-                cx,
-            ))
-        });
+    let ui = &app.ai_ui;
+    let acoustid_controls = secret_controls(
+        LibrarySecret::AcoustIdApp,
+        ["set-acoustid-input", "set-acoustid-save", "set-acoustid-clear"],
+        (&ui.acoustid_draft, ui.acoustid_saved),
+        app,
+        p,
+        cx,
+    );
+    let acoustid_user_controls = secret_controls(
+        LibrarySecret::AcoustIdUser,
+        ["set-acoustid-user-input", "set-acoustid-user-save", "set-acoustid-user-clear"],
+        (&ui.acoustid_user_draft, ui.acoustid_user_saved),
+        app,
+        p,
+        cx,
+    )
+    .child(pill_btn(
+        "set-acoustid-user-get",
+        t(loc, "settings.acoustid_user_get").into(),
+        false,
+        p,
+        |_, cx| cx.open_url("https://acoustid.org/api-key"),
+        cx,
+    ));
+    let acoustid_user_desc = if orbis_mcp::metadata_online::acoustid_refused() { "settings.acoustid_refused" } else { "settings.acoustid_user_desc" };
+    let discogs_controls = secret_controls(
+        LibrarySecret::Discogs,
+        ["set-discogs-input", "set-discogs-save", "set-discogs-clear"],
+        (&ui.discogs_draft, ui.discogs_saved),
+        app,
+        p,
+        cx,
+    );
     let auto_enrich_sw = super::super::toggle_switch(
         "set-auto-enrich",
         app.session.auto_enrich_on_scan,
@@ -135,11 +140,19 @@ pub(super) fn render_extra_cards(app: &OrbisApp, p: Palette, cx: &mut Context<'_
         },
         cx,
     );
+    let auto_enrich_desc = match app.engine_ui.meta.enrich_counts {
+        Some(n) => {
+            let status = tf(loc, "settings.auto_enrich_status", &[("done", &n.finished.to_string()), ("left", &n.left.to_string())]);
+            format!("{} {status}", t(loc, "settings.auto_enrich_desc"))
+        }
+        None => t(loc, "settings.auto_enrich_desc").to_string(),
+    };
     let ident_card = section_card(
         t(loc, "settings.sec.identification"),
         vec![
-            setting_row(t(loc, "settings.auto_enrich"), t(loc, "settings.auto_enrich_desc"), auto_enrich_sw, false, p),
+            setting_row(t(loc, "settings.auto_enrich"), auto_enrich_desc, auto_enrich_sw, false, p),
             setting_row(t(loc, "settings.acoustid"), t(loc, "settings.acoustid_desc"), acoustid_controls.into_any_element(), false, p),
+            setting_row(t(loc, "settings.acoustid_user"), t(loc, acoustid_user_desc), acoustid_user_controls.into_any_element(), false, p),
             setting_row(t(loc, "settings.discogs"), t(loc, "settings.discogs_desc"), discogs_controls.into_any_element(), true, p),
         ],
         p,

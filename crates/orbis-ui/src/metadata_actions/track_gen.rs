@@ -1,4 +1,4 @@
-use super::with_measured;
+use super::{saved_album, with_measured};
 use crate::i18n::{t, tf};
 use crate::region_views::Dirty;
 use crate::state::{ModalKind, OrbisApp};
@@ -38,7 +38,20 @@ impl OrbisApp {
     /// A track's profile for a render: one never read is read by the event loop (`ask_track_meta`), and its landing
     /// repaints.
     pub fn track_meta(&self, track_id: &str) -> Option<&orbis_types::TrackMetadata> {
-        let (meta, wake) = self.engine_ui.meta.lookup_track_meta(track_id);
+        self.woken(self.engine_ui.meta.tracks.lookup(track_id))
+    }
+
+    /// An album's dossier for a render, read like [`Self::track_meta`].
+    pub fn album_meta(&self, cluster_key: &str) -> Option<&orbis_types::AlbumMetadata> {
+        self.woken(self.engine_ui.meta.albums.lookup(cluster_key))
+    }
+
+    /// An artist's profile for a render, read like [`Self::track_meta`].
+    pub fn artist_meta(&self, artist_key: &str) -> Option<&orbis_types::ArtistMetadata> {
+        self.woken(self.engine_ui.meta.artists.lookup(artist_key))
+    }
+
+    fn woken<'a, T>(&self, (meta, wake): (Option<&'a T>, bool)) -> Option<&'a T> {
         if wake {
             let _ = self.wake_tx.try_send(());
         }
@@ -47,7 +60,8 @@ impl OrbisApp {
 
     /// Reads the profiles renders looked up and missed.
     pub(crate) fn ask_track_meta(&mut self, cx: &mut Context<'_, Self>) {
-        let ids = self.engine_ui.meta.take_track_meta_missed();
+        self.ask_page_profiles(cx);
+        let ids = self.engine_ui.meta.tracks.take_missed();
         if ids.is_empty() {
             return;
         }
@@ -58,6 +72,24 @@ impl OrbisApp {
                 app.engine_ui.meta.track_meta_landed(&ids, found);
                 use crate::region_views::Dirty;
                 app.invalidate_each([Dirty::Library, Dirty::Layer(crate::render_counters::LayerKind::Karaoke)], cx);
+            });
+        })
+        .detach();
+    }
+
+    fn ask_page_profiles(&mut self, cx: &mut Context<'_, Self>) {
+        let (albums, artists) = (self.engine_ui.meta.albums.take_missed(), self.engine_ui.meta.artists.take_missed());
+        if albums.is_empty() && artists.is_empty() {
+            return;
+        }
+        let queries = self.queries.clone();
+        cx.spawn(async move |this, cx| {
+            let found_albums = queries.ask(|r| QueryRequest::AlbumMeta(albums.clone(), r)).await.unwrap_or_default();
+            let found_artists = queries.ask(|r| QueryRequest::ArtistMeta(artists.clone(), r)).await.unwrap_or_default();
+            let _ = this.update(cx, |app, cx| {
+                app.engine_ui.meta.albums.landed(&albums, found_albums);
+                app.engine_ui.meta.artists.landed(&artists, found_artists);
+                app.invalidate_each(Dirty::meta(), cx);
             });
         })
         .detach();
@@ -104,15 +136,19 @@ impl OrbisApp {
         };
         let toast_id = self.toast_loading(tf(self.session.locale, "toast.meta_track_generating", &[("title", &track.title)]));
         let (cfg, clis) = (self.session.ai.clone(), self.ai_ui.clis.clone());
-        let album = self.engine_ui.meta.album_meta.get(&track.cluster_key()).cloned();
+        let album = self.engine_ui.meta.albums.get(&track.cluster_key()).cloned();
         let (tx, rx) = async_channel::bounded::<Result<TrackMetadata, String>>(1);
 
         let queries = self.queries.clone();
         let cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
         self.remote_bridge.spawn_bg(async move {
             let local = queries.ask(|r| QueryRequest::LocalLyrics(track.audio_path.clone(), r)).await;
-            let key = orbis_mcp::keychain::acoustid_key();
-            let mut result = generate_track_metadata(&cfg, &clis, &track, local, &orbis_types::app_support_dir(), album.as_ref(), key.as_deref())
+            let album = match album {
+                None => saved_album(&queries, &track.cluster_key()).await,
+                read => read,
+            };
+            let keys = orbis_mcp::keychain::acoustid_keys();
+            let mut result = generate_track_metadata(&cfg, &clis, &track, local, &orbis_types::app_support_dir(), album.as_ref(), keys.as_ref())
                 .await
                 .map_err(|e| e.to_string());
             if let Ok(ref mut m) = result {

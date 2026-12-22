@@ -86,11 +86,16 @@ fn serve(store: &OrbisStore, request: QueryRequest) {
         QueryRequest::User(read) => user::serve(store, read),
         QueryRequest::SearchSection(q, hits, r) => answer(&r, || store.search_section(&q, &hits).ok()),
         QueryRequest::TrackMeta(ids, r) => answer(&r, || Some(store.load_track_metadata(&ids))),
+        QueryRequest::AlbumMeta(keys, r) => answer(&r, || Some(store.load_album_metadata(&keys))),
+        QueryRequest::ArtistMeta(keys, r) => answer(&r, || Some(store.load_artist_metadata(&keys))),
         QueryRequest::Measured(id, r) => answer(&r, || Some(store.measured_tempo_key(&id))),
         QueryRequest::MostCommonYear(ids, r) => answer(&r, || store.most_common_year(&ids)),
         QueryRequest::RecentTagUndo(r) => answer(&r, || Some(store.load_latest_tag_undo())),
         QueryRequest::TagActionGroups(r) => answer(&r, || store.list_tag_action_groups().ok()),
         QueryRequest::AlphaIndex(target, r) => answer(&r, || store.alpha_index(&target).ok()),
+        QueryRequest::EnrichJobs(first, limit, r) => answer(&r, || store.enrich_jobs(&first, limit).ok()),
+        QueryRequest::EnrichTracks(key, r) => answer(&r, || store.enrich_tracks(&key).ok()),
+        QueryRequest::EnrichCounts(r) => answer(&r, || store.enrich_counts().ok()),
         // `orbis-control` serves these in front of the readers; one that got here closes its reply unanswered.
         QueryRequest::LocalLyrics(..)
         | QueryRequest::Spectrogram(_)

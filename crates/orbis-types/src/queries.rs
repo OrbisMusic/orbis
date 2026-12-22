@@ -1,6 +1,7 @@
 //! Reads served by the catalog reader threads of `orbis-db` (`orbis_db::start_readers`), and the local work `orbis-control`
 //! serves in front of them (`local_work`).
 
+use crate::enrich::{EnrichCounts, EnrichJob, EnrichKind};
 use crate::library_query::{GroupRow, Listing, ListingId, ListingInfo};
 use crate::{TagFacts, Track, UserTag};
 use std::collections::HashMap;
@@ -44,10 +45,18 @@ pub enum QueryRequest {
     SearchSection(String, Vec<String>, Reply<SearchSection>),
     /// The profiles of these tracks (`TrackMetadata`, measurements laid over); tracks without one are absent.
     TrackMeta(Vec<String>, Reply<HashMap<String, crate::TrackMetadata>>),
+    /// The album and artist profiles saved under these keys; keys without one are absent.
+    AlbumMeta(Vec<String>, Reply<HashMap<String, crate::AlbumMetadata>>),
+    ArtistMeta(Vec<String>, Reply<HashMap<String, crate::ArtistMetadata>>),
     /// The BPM and key the analyzer measured for one track; `None` when it measured neither.
     Measured(String, Reply<Option<(Option<f32>, Option<String>)>>),
     /// The release year most of these tracks share (the later one on a tie); `None` when none has one.
     MostCommonYear(Vec<String>, Reply<u16>),
+    /// Up to this many due background lookups, the given ones first.
+    EnrichJobs(Vec<(EnrichKind, String)>, usize, Reply<Vec<EnrichJob>>),
+    /// The tracks of one album lookup by its key, as tagged.
+    EnrichTracks(String, Reply<Vec<Track>>),
+    EnrichCounts(Reply<EnrichCounts>),
     /// Lyrics beside or inside one audio file, as `(text, source label)`; served by `orbis-control`.
     LocalLyrics(std::path::PathBuf, Reply<(String, String)>),
     /// Served by `orbis-control`.

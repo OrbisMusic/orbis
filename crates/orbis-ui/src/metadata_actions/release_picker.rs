@@ -1,3 +1,4 @@
+use super::saved_album;
 use crate::library_view::{album_tracks_query, read_query_tracks};
 use crate::region_views::Dirty;
 use crate::state::{ModalKind, OrbisApp};
@@ -41,17 +42,21 @@ impl OrbisApp {
 
     /// Pins (or with `None`, unpins) the album's release, then re-fetches its metadata with that choice.
     pub fn set_release_pin(&mut self, cluster_key: String, pin: Option<orbis_types::PinnedRelease>, cx: &mut Context<'_, Self>) {
-        let meta = self
-            .engine_ui
-            .meta
-            .album_meta
-            .entry(cluster_key.clone())
-            .or_insert_with(|| AlbumMetadata { cluster_key: cluster_key.clone(), ..Default::default() });
-        meta.pinned_release = pin;
-        let write = orbis_types::StoreWrite::AlbumMetadata(meta.clone());
-        self.store_write(write, |_, _| {});
         self.engine_ui.meta.release_picker = None;
         self.close_modal();
-        self.generate_album_metadata_ai(cluster_key, cx);
+        let queries = self.queries.clone();
+        cx.spawn(async move |this, cx| {
+            let saved = saved_album(&queries, &cluster_key).await;
+            let _ = this.update(cx, |app, cx| {
+                let mut meta = (app.engine_ui.meta.albums.get(&cluster_key).cloned().or(saved))
+                    .unwrap_or_else(|| AlbumMetadata { cluster_key: cluster_key.clone(), ..Default::default() });
+                meta.pinned_release = pin;
+                app.store_write(orbis_types::StoreWrite::AlbumMetadata(meta.clone()), |_, _| {});
+                // The run below reads the pin from here: the write may still be on its way.
+                app.engine_ui.meta.albums.insert(cluster_key.clone(), meta);
+                app.generate_album_metadata_ai(cluster_key, cx);
+            });
+        })
+        .detach();
     }
 }

@@ -2,15 +2,16 @@ mod album_gen;
 mod artist_gen;
 mod auto_enrich;
 mod merge;
+mod profile_cache;
 mod release_picker;
 mod renames;
 mod track_gen;
 
 pub use artist_gen::ArtistGenRequest;
-pub(crate) use auto_enrich::AutoEnrichSession;
 
 use orbis_mcp::metadata_online::ReleaseCandidate;
 use orbis_types::{AlbumMetadata, ArtistMetadata, ParsedLyrics, QueryHandle, QueryRequest, TrackMetadata, parse_lrc};
+use profile_cache::ProfileCache;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::{
     Arc,
@@ -19,19 +20,18 @@ use std::sync::{
 
 const MAX_LOCAL_LYRICS_CACHE: usize = 512;
 const MAX_PARSED_LYRICS_CACHE: usize = 2048;
-/// Track profiles kept: read by id as rows show, never the whole library (each may carry lyrics).
+/// Track profiles kept (each may carry lyrics).
 const MAX_TRACK_META: usize = 4096;
+const MAX_ALBUM_META: usize = 1024;
+const MAX_ARTIST_META: usize = 1024;
 
 #[derive(Default)]
 pub struct MetadataUiState {
-    pub album_meta: HashMap<String, AlbumMetadata>,
-    /// The track profiles read so far (`checked`), at most `MAX_TRACK_META`; a checked id without one has none.
-    track_meta: HashMap<String, TrackMetadata>,
-    track_meta_checked: HashSet<String>,
-    track_meta_inflight: HashSet<String>,
-    /// Ids a render looked up that were never read (`lookup_track_meta`); `take_track_meta_missed` sends them.
-    track_meta_missed: std::cell::RefCell<Vec<String>>,
-    pub artist_meta: HashMap<String, ArtistMetadata>,
+    pub(crate) albums: ProfileCache<AlbumMetadata, MAX_ALBUM_META>,
+    tracks: ProfileCache<TrackMetadata, MAX_TRACK_META>,
+    pub(crate) artists: ProfileCache<ArtistMetadata, MAX_ARTIST_META>,
+    /// The background queue's progress, read while Settings › Library shows it.
+    pub enrich_counts: Option<orbis_types::enrich::EnrichCounts>,
     pub busy_artists: HashSet<String>,
     pub local_lyrics: HashMap<String, Option<(String, String)>>,
     pub parsed_lyrics: HashMap<String, (String, Arc<ParsedLyrics>)>,
@@ -76,78 +76,30 @@ impl MetadataUiState {
 
     /// Stores freshly generated metadata for display (its task laid the analyzer's measurements over it: [`with_measured`]).
     pub fn insert_track_meta(&mut self, m: TrackMetadata) {
-        self.make_room_for_track_meta();
-        self.track_meta_checked.insert(m.track_id.clone());
-        self.track_meta.insert(m.track_id.clone(), m);
+        self.tracks.insert(m.track_id.clone(), m);
     }
 
-    /// The profile of a track already read (`ensure_track_meta`, or a row that showed); `None` when it has none or
-    /// was not read.
+    /// The profile of a track already read (a row that showed it); `None` when it has none or was not read.
     pub fn track_meta(&self, id: &str) -> Option<&TrackMetadata> {
-        self.track_meta.get(id)
-    }
-
-    /// Like [`Self::track_meta`] from a render: an id never read is noted for the event loop to read
-    /// (`OrbisApp::ask_track_meta`); true in `.1` when it is the first note since the last send (wake the loop).
-    pub fn lookup_track_meta(&self, id: &str) -> (Option<&TrackMetadata>, bool) {
-        if self.track_meta_checked.contains(id) || self.track_meta_inflight.contains(id) {
-            return (self.track_meta.get(id), false);
-        }
-        let mut missed = self.track_meta_missed.borrow_mut();
-        if missed.iter().any(|m| m == id) {
-            return (None, false);
-        }
-        missed.push(id.to_owned());
-        (None, missed.len() == 1)
-    }
-
-    /// The ids renders missed, marked in flight: the caller reads them and hands them to [`Self::track_meta_landed`].
-    pub(crate) fn take_track_meta_missed(&mut self) -> Vec<String> {
-        let ids: Vec<String> = std::mem::take(self.track_meta_missed.get_mut())
-            .into_iter()
-            .filter(|id| !self.track_meta_checked.contains(id) && !self.track_meta_inflight.contains(id))
-            .collect();
-        self.track_meta_inflight.extend(ids.iter().cloned());
-        ids
+        self.tracks.get(id)
     }
 
     /// The read of `ids` answered with `found` (their profiles); a profile generated meanwhile is kept.
-    pub(crate) fn track_meta_landed(&mut self, ids: &[String], found: HashMap<String, TrackMetadata>) {
-        self.make_room_for_track_meta();
-        for id in ids {
-            self.track_meta_inflight.remove(id);
-            self.track_meta_checked.insert(id.clone());
-        }
-        for (id, m) in found {
-            if self.track_meta.contains_key(&id) {
-                continue;
-            }
-            if let Some(raw) = m.lyrics_lrc.as_deref().filter(|s| !s.trim().is_empty()) {
+    fn track_meta_landed(&mut self, ids: &[String], found: HashMap<String, TrackMetadata>) {
+        for (id, m) in &found {
+            if self.tracks.get(id).is_none()
+                && let Some(raw) = m.lyrics_lrc.as_deref().filter(|s| !s.trim().is_empty())
+            {
                 let src = m.lyrics_source.clone().unwrap_or_else(|| "AI Lyrics".into());
-                let parsed = Arc::new(parse_lrc(raw));
-                self.insert_parsed_lyrics(id.clone(), (src, parsed));
+                self.insert_parsed_lyrics(id.clone(), (src, Arc::new(parse_lrc(raw))));
             }
-            self.track_meta.insert(id, m);
         }
-    }
-
-    /// Past the cap everything read is forgotten: the rows on screen are read again on their next render.
-    fn make_room_for_track_meta(&mut self) {
-        if self.track_meta_checked.len() >= MAX_TRACK_META {
-            self.track_meta.clear();
-            self.track_meta_checked.clear();
-        }
-    }
-
-    /// The album and artist profiles the catalog had at launch (`LocalCatalog::window_reads`); track profiles are
-    /// read by id as they show.
-    pub fn from_reads(album_meta: HashMap<String, AlbumMetadata>, artist_meta: HashMap<String, ArtistMetadata>) -> Self {
-        Self { album_meta, artist_meta, ..Default::default() }
+        self.tracks.landed(ids, found);
     }
 
     pub fn refresh_parsed_lyrics(&mut self, track_id: &str) {
         let found = self
-            .track_meta
+            .tracks
             .get(track_id)
             .and_then(|m| {
                 m.lyrics_lrc.as_deref().filter(|s| !s.trim().is_empty()).map(|r| (r.to_string(), m.lyrics_source.clone().unwrap_or_else(|| "AI Lyrics".into())))
@@ -169,6 +121,11 @@ async fn with_measured(queries: &QueryHandle, profiles: &mut [TrackMetadata]) {
             m.apply_measured(bpm, key);
         }
     }
+}
+
+/// The dossier saved for an album key.
+async fn saved_album(queries: &QueryHandle, cluster_key: &str) -> Option<AlbumMetadata> {
+    queries.ask(|r| QueryRequest::AlbumMeta(vec![cluster_key.to_string()], r)).await?.remove(cluster_key)
 }
 
 async fn lyrics_of(queries: &QueryHandle, batch: &[orbis_types::Track]) -> HashMap<String, (String, String)> {

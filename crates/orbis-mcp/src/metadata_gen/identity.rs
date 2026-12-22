@@ -13,8 +13,8 @@ pub struct AlbumIdentity {
     pub facts: HashMap<String, orbis_types::TagFacts>,
     /// The release the user pinned, from the stored album record.
     pub pinned: Option<orbis_types::PinnedRelease>,
-    /// AcoustID application key; `None` means fingerprinting is off.
-    pub acoustid_key: Option<String>,
+    /// AcoustID keys; `None` means fingerprinting is off.
+    pub acoustid_keys: Option<crate::keychain::AcoustIdKeys>,
     /// Release year from the tags.
     pub year: Option<u16>,
 }
@@ -79,7 +79,7 @@ pub fn rungs(ident: &AlbumIdentity) -> Vec<Rung> {
     if let Some(id) = majority_release(&ident.facts) {
         out.push(Rung::TagMbid(id));
     }
-    if ident.acoustid_key.as_deref().is_some_and(|k| !k.trim().is_empty()) {
+    if ident.acoustid_keys.is_some() {
         out.push(Rung::Fingerprint);
     }
     out.push(Rung::Text);
@@ -121,8 +121,8 @@ pub(super) async fn identify_release(tracks: &[Track], ident: &AlbumIdentity) ->
                 }
             }
             Rung::Fingerprint => {
-                let key = ident.acoustid_key.as_deref().unwrap_or("");
-                if let Some((_, hit)) = lookup_track_acoustic(&lead.audio_path, lead.duration, key).await
+                if let Some(keys) = &ident.acoustid_keys
+                    && let Some((_, hit)) = lookup_track_acoustic(&lead.audio_path, lead.duration, keys).await
                     && let Some(id) = hit.mb_release_id.as_deref()
                     && let Some(r) = mb_release_by_id(id).await
                     && fingerprint_release_fits(&r, &lead.album, &hints)

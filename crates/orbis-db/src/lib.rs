@@ -6,6 +6,7 @@ pub mod catalog_graph;
 mod classical_index;
 pub mod dsf_id3;
 pub mod editions;
+mod enrich_jobs;
 mod error;
 mod graph_queries;
 pub mod lens;

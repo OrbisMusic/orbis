@@ -39,7 +39,7 @@ pub(crate) fn render_artist_detail(app: &OrbisApp, key: &str, p: Palette, cx: &m
     };
     let cur_id = app.current_track().map(|t| t.id.as_str()).unwrap_or("");
     let is_live = app.is_playing();
-    let meta = app.engine_ui.meta.artist_meta.get(key);
+    let meta = app.artist_meta(key);
     let busy = app.engine_ui.meta.busy_artists.contains(key);
     let lead = &grp.lead;
     let (play_key, shuf_key) = (key.to_string(), key.to_string());

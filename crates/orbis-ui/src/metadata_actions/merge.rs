@@ -86,44 +86,92 @@ pub(super) fn keep_known_lyrics(new: &mut TrackMetadata, old: Option<&TrackMetad
     }
 }
 
-/// Preserves existing AI prose when an online-only enrichment updates catalog fields on a previously AI-profiled album.
-pub(super) fn preserve_ai_album(new: &mut AlbumMetadata, old: Option<&AlbumMetadata>) {
-    let Some(o) = old.filter(|o| !o.review_summary.trim().is_empty() && new.review_summary.trim().is_empty()) else { return };
-    (new.review_summary, new.production_notes) = (o.review_summary.clone(), o.production_notes.clone());
-    if new.cultural_context.is_none() {
-        new.cultural_context.clone_from(&o.cultural_context);
+/// The dossier to store after a background lookup: what it found over the saved one, whose prose and other fields stay.
+pub(super) fn enriched_album(mut new: AlbumMetadata, old: Option<&AlbumMetadata>) -> AlbumMetadata {
+    let Some(o) = old else { return new };
+    if !o.review_summary.trim().is_empty() {
+        // The lookup writes no prose of its own, only a placeholder.
+        new.review_summary.clear();
+        new.generated_by.clone_from(&o.generated_by);
     }
-    if new.highlights.is_empty() {
-        new.highlights.clone_from(&o.highlights);
+    if o.edition_notes.is_some() {
+        new.edition_notes = None;
     }
-    if new.similar_artists.is_empty() {
-        new.similar_artists.clone_from(&o.similar_artists);
+    let same_release = (new.musicbrainz_release_id.is_some() && new.musicbrainz_release_id == o.musicbrainz_release_id)
+        || (new.itunes_collection_id.is_some() && new.itunes_collection_id == o.itunes_collection_id);
+    let other_release = new.online_source.is_some() && o.online_source.is_some() && !same_release;
+    let mut merged = merge_album_rerun(new, old);
+    if other_release {
+        // Its facts belong to the release it was matched to before; its prose is about the album.
+        let prose = AlbumMetadata {
+            review_summary: o.review_summary.clone(),
+            production_notes: o.production_notes.clone(),
+            cultural_context: o.cultural_context.clone(),
+            highlights: o.highlights.clone(),
+            similar_artists: o.similar_artists.clone(),
+            moods: o.moods.clone(),
+            styles: o.styles.clone(),
+            ..Default::default()
+        };
+        fill_gaps(&mut merged, &prose);
+    } else {
+        fill_gaps(&mut merged, o);
     }
-    if new.moods.is_empty() {
-        new.moods.clone_from(&o.moods);
-    }
-    if new.styles.is_empty() {
-        new.styles.clone_from(&o.styles);
-    }
-    new.generated_by.clone_from(&o.generated_by);
+    merged
 }
 
-/// Preserves existing AI sonic prose when an online-only enrichment updates track catalog fields or lyrics.
-pub(super) fn preserve_ai_track(new: &mut TrackMetadata, old: Option<&TrackMetadata>) {
-    let Some(o) = old.filter(|o| !o.sonic_profile.trim().is_empty() && new.sonic_profile.trim().is_empty()) else { return };
-    (new.sonic_profile, new.liner_notes) = (o.sonic_profile.clone(), o.liner_notes.clone());
-    if new.moods.is_empty() {
-        new.moods.clone_from(&o.moods);
+/// Track counterpart of [`enriched_album`].
+pub(super) fn enriched_track(mut new: TrackMetadata, old: Option<&TrackMetadata>) -> TrackMetadata {
+    let Some(o) = old else { return new };
+    if !(o.sonic_profile.trim().is_empty() && o.liner_notes.trim().is_empty()) {
+        new.sonic_profile.clear();
+        new.liner_notes.clear();
+        new.generated_by.clone_from(&o.generated_by);
     }
-    if new.subgenres.is_empty() {
-        new.subgenres.clone_from(&o.subgenres);
+    let found_lyrics = new.has_lyrics();
+    let mut merged = merge_track_rerun(new, old);
+    fill_gaps(&mut merged, o);
+    merged.is_instrumental &= !found_lyrics;
+    for (f, src) in o.field_sources.iter().filter(|(_, s)| *s == "user") {
+        merged.field_sources.insert(f.clone(), src.clone());
     }
-    new.generated_by.clone_from(&o.generated_by);
+    merged
+}
+
+/// Gives every field `new` leaves empty the value of `old`, with where it came from.
+fn fill_gaps<T: serde::Serialize + serde::de::DeserializeOwned>(new: &mut T, old: &T) {
+    use serde_json::Value;
+    let is_gap = |v: &Value| match v {
+        Value::Null | Value::Bool(false) => true,
+        Value::String(s) => s.trim().is_empty(),
+        Value::Array(a) => a.is_empty(),
+        Value::Object(o) => o.is_empty(),
+        _ => false,
+    };
+    // Through JSON, like `carry_user_state`, so a field added to the struct is never forgotten here.
+    let (Ok(Value::Object(mut o)), Ok(Value::Object(mut n))) = (serde_json::to_value(old), serde_json::to_value(&*new)) else { return };
+    let old_sources = o.remove("field_sources").unwrap_or_default();
+    let mut sources = n.remove("field_sources").unwrap_or_default();
+    for (field, value) in o {
+        if is_gap(&value) || !n.get(&field).is_none_or(is_gap) {
+            continue;
+        }
+        if let (Some(src), Some(sources)) = (old_sources.get(&field), sources.as_object_mut()) {
+            sources.insert(field.clone(), src.clone());
+        }
+        n.insert(field, value);
+    }
+    if sources.is_object() {
+        n.insert("field_sources".into(), sources);
+    }
+    if let Ok(merged) = serde_json::from_value(Value::Object(n)) {
+        *new = merged;
+    }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{carry_user_state, keep_known_lyrics, merge_album_rerun, merge_track_rerun, preserve_ai_album, preserve_ai_track, should_replace};
+    use super::{carry_user_state, enriched_album, enriched_track, keep_known_lyrics, merge_album_rerun, merge_track_rerun, should_replace};
     use orbis_types::{AlbumMetadata, MatchConfidence, PinnedRelease, TrackMetadata};
 
     #[test]
@@ -201,25 +249,89 @@ mod tests {
         assert_eq!(found.lyrics_lrc.as_deref(), Some("[00:01.00] LRCLIB"), "new lyrics win");
     }
 
+    const PLACEHOLDER: &str = "Configure an AI Engine in Settings";
+
     #[test]
-    fn online_enrich_preserves_existing_ai_prose() {
-        let old_album = AlbumMetadata {
+    fn a_background_lookup_never_replaces_an_ai_dossier_with_its_placeholder() {
+        let mut old = AlbumMetadata {
             review_summary: "AI review".into(),
             production_notes: Some("Warm tape".into()),
-            moods: vec!["Chill".into()],
+            edition_notes: Some("First pressing".into()),
+            engineers: vec!["Fred Plaut".into()],
+            awards: vec!["Grammy".into()],
             generated_by: "claude".into(),
             ..Default::default()
         };
-        let mut new_album = AlbumMetadata { online_source: Some("iTunes".into()), generated_by: "Online catalog".into(), ..Default::default() };
-        preserve_ai_album(&mut new_album, Some(&old_album));
-        assert_eq!((new_album.review_summary.as_str(), new_album.production_notes.as_deref()), ("AI review", Some("Warm tape")));
-        assert_eq!(new_album.moods, ["Chill"]);
-        assert_eq!(new_album.generated_by, "claude");
+        old.field_sources.insert("engineers".into(), "ai".into());
+        let found = AlbumMetadata {
+            review_summary: PLACEHOLDER.into(),
+            edition_notes: Some("FLAC 16-bit".into()),
+            record_label: Some("Columbia".into()),
+            online_source: Some("iTunes".into()),
+            match_confidence: Some(MatchConfidence::Text),
+            generated_by: "Online catalog".into(),
+            ..Default::default()
+        };
+        let m = enriched_album(found.clone(), Some(&old));
+        assert_eq!(
+            (m.review_summary.as_str(), m.production_notes.as_deref(), m.edition_notes.as_deref()),
+            ("AI review", Some("Warm tape"), Some("First pressing"))
+        );
+        assert_eq!((m.engineers.as_slice(), m.source_of("engineers"), m.awards.len()), (["Fred Plaut".to_string()].as_slice(), Some("ai"), 1));
+        assert_eq!((m.record_label.as_deref(), m.online_source.as_deref(), m.generated_by.as_str()), (Some("Columbia"), Some("iTunes"), "claude"));
+        assert_eq!(enriched_album(found.clone(), None), found, "with nothing saved the lookup is stored as it is");
+        let missed = AlbumMetadata { review_summary: PLACEHOLDER.into(), generated_by: "Online catalog".into(), ..Default::default() };
+        assert_eq!(enriched_album(missed, Some(&m)).review_summary, "AI review", "nor when it matched nothing");
+    }
 
-        let old_track = TrackMetadata { sonic_profile: "Crisp".into(), liner_notes: "1959".into(), generated_by: "claude".into(), ..Default::default() };
-        let mut new_track = TrackMetadata { online_source: Some("iTunes".into()), generated_by: "Online catalog".into(), ..Default::default() };
-        preserve_ai_track(&mut new_track, Some(&old_track));
-        assert_eq!((new_track.sonic_profile.as_str(), new_track.liner_notes.as_str()), ("Crisp", "1959"));
-        assert_eq!(new_track.generated_by, "claude");
+    #[test]
+    fn a_retried_lookup_keeps_the_cover_of_the_same_release_only() {
+        let old = AlbumMetadata {
+            cover_path: Some("/covers/a.jpg".into()),
+            barcode: Some("1".into()),
+            itunes_collection_id: Some(7),
+            online_source: Some("iTunes".into()),
+            ..Default::default()
+        };
+        let again = |id| AlbumMetadata {
+            itunes_collection_id: Some(id),
+            online_source: Some("iTunes".into()),
+            match_confidence: Some(MatchConfidence::Text),
+            ..Default::default()
+        };
+        assert_eq!(enriched_album(again(7), Some(&old)).cover_path.as_deref(), Some("/covers/a.jpg"));
+        let other = enriched_album(again(8), Some(&old));
+        assert_eq!((other.cover_path, other.barcode), (None, None), "another release's facts do not mix in");
+    }
+
+    #[test]
+    fn a_background_lookup_adds_lyrics_and_keeps_the_rest_of_the_track() {
+        let mut old = TrackMetadata {
+            sonic_profile: "Crisp".into(),
+            liner_notes: "1959".into(),
+            composers: vec!["Miles Davis".into()],
+            instrumentation: vec!["Trumpet".into()],
+            energy: Some(40),
+            is_instrumental: true,
+            generated_by: "claude".into(),
+            ..Default::default()
+        };
+        old.field_sources.insert("composers".into(), "ai".into());
+        old.field_sources.insert("title".into(), "user".into());
+        let found = TrackMetadata {
+            title: "So What".into(),
+            sonic_profile: "FLAC".into(),
+            liner_notes: PLACEHOLDER.into(),
+            lyrics_lrc: Some("[00:01.00] So".into()),
+            lyrics_source: Some("LRCLIB Synced".into()),
+            generated_by: "Local + LRCLIB".into(),
+            ..Default::default()
+        };
+        let m = enriched_track(found, Some(&old));
+        assert_eq!((m.sonic_profile.as_str(), m.liner_notes.as_str(), m.generated_by.as_str()), ("Crisp", "1959", "claude"));
+        assert_eq!((m.composers.len(), m.instrumentation.len(), m.energy), (1, 1, Some(40)));
+        assert_eq!((m.lyrics_source.as_deref(), m.is_instrumental), (Some("LRCLIB Synced"), false), "a track with lyrics is sung");
+        assert_eq!((m.source_of("composers"), m.source_of("title")), (Some("ai"), Some("user")));
+        assert!(enriched_track(TrackMetadata::default(), Some(&old)).is_instrumental);
     }
 }

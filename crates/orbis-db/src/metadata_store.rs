@@ -46,25 +46,17 @@ impl OrbisStore {
         out
     }
 
-    /// Rows that no longer parse (older/newer schema) are skipped, not fatal.
-    fn load_meta<T: DeserializeOwned>(&self, prefix: &str, id_of: impl Fn(&T) -> String) -> HashMap<String, T> {
-        let mut out = HashMap::new();
-        let end = format!("{prefix}\u{10FFFF}");
-        let Ok(mut stmt) = self.conn.prepare("SELECT val FROM kv_state WHERE key >= ?1 AND key < ?2") else {
-            return out;
-        };
-        if let Ok(rows) = stmt.query_map(params![prefix, end], |r| r.get::<_, String>(0)) {
-            for json in rows.flatten() {
-                if let Ok(m) = serde_json::from_str::<T>(&json) {
-                    out.insert(id_of(&m), m);
-                }
-            }
-        }
-        out
+    /// The profiles saved under these keys; absent ones, and rows that no longer parse (older/newer schema), are left out.
+    fn load_meta<T: DeserializeOwned>(&self, prefix: &str, keys: &[String]) -> HashMap<String, T> {
+        keys.iter().filter_map(|k| Some((k.clone(), crate::catalog::display::meta(&self.conn, prefix, k).ok()??))).collect()
     }
 
-    pub fn load_all_album_metadata(&self) -> HashMap<String, AlbumMetadata> {
-        self.load_meta(ALBUM_PREFIX, |m: &AlbumMetadata| m.cluster_key.clone())
+    pub fn load_album_metadata(&self, cluster_keys: &[String]) -> HashMap<String, AlbumMetadata> {
+        self.load_meta(ALBUM_PREFIX, cluster_keys)
+    }
+
+    pub fn load_artist_metadata(&self, artist_keys: &[String]) -> HashMap<String, ArtistMetadata> {
+        self.load_meta(ARTIST_PREFIX, artist_keys)
     }
 
     /// The profiles of these tracks, with the analyzer's measurements laid over them ([`Self::apply_measured`]);
@@ -103,10 +95,6 @@ impl OrbisStore {
         if let Some((bpm, key)) = self.measured_tempo_key(&m.track_id) {
             m.apply_measured(bpm, key);
         }
-    }
-
-    pub fn load_all_artist_metadata(&self) -> HashMap<String, ArtistMetadata> {
-        self.load_meta(ARTIST_PREFIX, |m: &ArtistMetadata| m.artist_key.clone())
     }
 }
 

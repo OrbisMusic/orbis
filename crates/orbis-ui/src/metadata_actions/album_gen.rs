@@ -1,5 +1,5 @@
 use super::merge::{keep_known_lyrics, merge_album_rerun, merge_track_rerun};
-use super::{lyrics_of, with_measured};
+use super::{lyrics_of, saved_album, with_measured};
 use crate::i18n::{t, tf};
 use crate::library_view::{album_tracks_query, read_query_tracks};
 use crate::region_views::Dirty;
@@ -19,7 +19,8 @@ use std::sync::{
 const MAX_ALBUM_TRACKS: u64 = 2_048;
 
 enum AlbumGenEvent {
-    Album(Result<AlbumMetadata, String>),
+    /// The new dossier and the saved one it replaces.
+    Album(Result<Box<(AlbumMetadata, Option<AlbumMetadata>)>, String>),
     Track(TrackMetadata),
     Credits(Vec<Credit>),
     BatchFailed(String),
@@ -86,7 +87,7 @@ impl OrbisApp {
             &[("album", &album_tracks[0].album), ("n", &tracks_needing_meta.len().to_string())],
         ));
         let (cfg, clis, ck_bg) = (self.session.ai.clone(), self.ai_ui.clis.clone(), cluster_key.clone());
-        let pinned = self.engine_ui.meta.album_meta.get(&cluster_key).and_then(|m| m.pinned_release.clone());
+        let shown = self.engine_ui.meta.albums.get(&cluster_key).cloned();
         let (tx, rx) = async_channel::unbounded::<AlbumGenEvent>();
         let queries = self.queries.clone();
         let cancel = Arc::new(AtomicBool::new(false));
@@ -95,7 +96,12 @@ impl OrbisApp {
             let ids: Vec<String> = album_tracks.iter().map(|t| t.id.clone()).collect();
             let facts = queries.ask(|r| QueryRequest::TagFacts(ids.clone(), r)).await.unwrap_or_default();
             let year = queries.ask(|r| QueryRequest::MostCommonYear(ids, r)).await;
-            let ident = AlbumIdentity { facts, pinned, acoustid_key: orbis_mcp::keychain::acoustid_key(), year };
+            let saved = match shown {
+                None => saved_album(&queries, &ck_bg).await,
+                read => read,
+            };
+            let pinned = saved.as_ref().and_then(|m| m.pinned_release.clone());
+            let ident = AlbumIdentity { facts, pinned, acoustid_keys: orbis_mcp::keychain::acoustid_keys(), year };
             // First batch: dossier + catalog lookup + its tracks, in one call (an empty batch makes the dossier alone).
             let mut batches = tracks_needing_meta.chunks(BATCH);
             let first = batches.next().unwrap_or(&[]);
@@ -112,7 +118,7 @@ impl OrbisApp {
             .await
             {
                 Ok(bundle) => {
-                    let _ = tx.send(AlbumGenEvent::Album(Ok(bundle.album.clone()))).await;
+                    let _ = tx.send(AlbumGenEvent::Album(Ok(Box::new((bundle.album.clone(), saved))))).await;
                     if !bundle.credits.is_empty() {
                         let _ = tx.send(AlbumGenEvent::Credits(bundle.credits)).await;
                     }
@@ -191,11 +197,12 @@ impl OrbisApp {
                 let written = this.update(cx, |app, cx| {
                     let mut write = None;
                     match ev {
-                        AlbumGenEvent::Album(Ok(meta)) => {
-                            let meta = merge_album_rerun(meta, app.engine_ui.meta.album_meta.get(&cluster_key));
+                        AlbumGenEvent::Album(Ok(found)) => {
+                            let (meta, saved) = *found;
+                            let meta = merge_album_rerun(meta, app.engine_ui.meta.albums.get(&cluster_key).or(saved.as_ref()));
                             backend = meta.generated_by.clone();
                             write = Some(app.writes.write(orbis_types::StoreWrite::AlbumMetadata(meta.clone())));
-                            app.engine_ui.meta.album_meta.insert(cluster_key.clone(), meta);
+                            app.engine_ui.meta.albums.insert(cluster_key.clone(), meta);
                             album_ok = true;
                         }
                         AlbumGenEvent::Album(Err(e)) => album_err = Some(e),

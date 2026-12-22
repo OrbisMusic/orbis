@@ -4,8 +4,8 @@ use crate::catalog::display::{self, Refreshed};
 use crate::metadata_store::{ALBUM_PREFIX, ARTIST_PREFIX, TRACK_PREFIX, save_meta};
 use crate::user_state::SyncedState;
 use crate::{Result, catalog, catalog_graph, session};
-use orbis_types::catalog_keys::artist_key;
-use orbis_types::{ArtistMetadata, StoreWrite, Track};
+use orbis_types::catalog_keys::{KeyMove, artist_key};
+use orbis_types::{AlbumMetadata, ArtistMetadata, StoreWrite, Track, TrackMetadata};
 use rusqlite::{Connection, params_from_iter};
 use serde::Serialize;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -25,6 +25,7 @@ pub(crate) fn exec_store(
         StoreWrite::Session(s) => session::exec_save_session(conn, s, synced).map(|mirrored| (true, mirrored))?,
         StoreWrite::TrackMetadata(m) => {
             let rows = "SELECT id FROM tracks WHERE id = ?1";
+            let m = &with_user_marks(conn, m);
             save_overlay(conn, (TRACK_PREFIX, &m.track_id, m), rows, &[&m.track_id], shown).map(|()| (true, false))?
         }
         StoreWrite::AlbumMetadata(m) => {
@@ -46,6 +47,8 @@ pub(crate) fn exec_store(
         StoreWrite::UserProfile(profile) => (crate::user_profile::save_user_profile(conn, profile)?, false),
         StoreWrite::SaveTagActionGroup(group) => (crate::tag_actions_store::exec_save_action_group(conn, group)?, false),
         StoreWrite::DeleteTagActionGroup(id) => (crate::tag_actions_store::exec_delete_action_group(conn, id)?, false),
+        StoreWrite::CarryDossiers(moves) => (carry_dossiers(conn, moves)?, false),
+        StoreWrite::EnrichSettled(job, outcome) => (crate::enrich_jobs::settle(conn, job, *outcome)?, false),
     };
     if catalog || shown.changed {
         generation.fetch_add(1, Ordering::Release);
@@ -65,6 +68,31 @@ fn save_user_tracks(conn: &Connection, tracks: &[Track], shown: &mut Refreshed) 
     display::refresh(&tx, &ids, shown)?;
     tx.commit()?;
     Ok(())
+}
+
+/// A generated profile never drops the marks of the tags the user edited, whatever its writer had read.
+fn with_user_marks(conn: &Connection, new: &TrackMetadata) -> TrackMetadata {
+    let mut new = new.clone();
+    let old = display::meta::<TrackMetadata>(conn, TRACK_PREFIX, &new.track_id).ok().flatten();
+    new.field_sources.extend(old.into_iter().flat_map(|o| o.field_sources).filter(|(_, src)| src == "user"));
+    new
+}
+
+/// An album shown under a new key keeps its dossier; one the new key already has wins.
+fn carry_dossiers(conn: &Connection, moves: &[KeyMove]) -> Result<bool> {
+    let tx = rusqlite::Transaction::new_unchecked(conn, rusqlite::TransactionBehavior::Immediate)?;
+    let mut carried = false;
+    for m in moves {
+        if display::meta::<AlbumMetadata>(&tx, ALBUM_PREFIX, &m.new)?.is_none()
+            && let Some(mut dossier) = display::meta::<AlbumMetadata>(&tx, ALBUM_PREFIX, &m.old)?
+        {
+            dossier.cluster_key.clone_from(&m.new);
+            save_meta(&tx, ALBUM_PREFIX, &m.new, &dossier)?;
+            carried = true;
+        }
+    }
+    tx.commit()?;
+    Ok(carried)
 }
 
 const OVERLAY_CHUNK: usize = 2_000;

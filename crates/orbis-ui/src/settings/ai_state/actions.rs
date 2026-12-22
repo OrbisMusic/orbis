@@ -1,4 +1,4 @@
-use super::AiInputField;
+use super::{AiInputField, LibrarySecret, SecretText};
 use crate::i18n::{t, tf};
 use crate::region_views::Dirty;
 use crate::state::OrbisApp;
@@ -21,13 +21,11 @@ impl OrbisApp {
         self.ai_ui.scanning = true;
         let start_epoch = self.ai_ui.key_epoch;
         cx.spawn(async move |this, cx| {
-            let (snap, acoustid, discogs) = cx
-                .background_executor()
-                .spawn(async move { (probe_all(), orbis_mcp::keychain::acoustid_key().is_some(), orbis_mcp::keychain::discogs_token().is_some()) })
-                .await;
+            let (snap, stored) = cx.background_executor().spawn(async move { (probe_all(), LibrarySecret::ALL.map(|s| (s, s.is_stored()))) }).await;
             let _ = this.update(cx, |app, cx| {
-                app.ai_ui.acoustid_saved = acoustid;
-                app.ai_ui.discogs_saved = discogs;
+                for (secret, saved) in stored {
+                    *app.ai_ui.secret_saved_mut(secret) = saved;
+                }
                 let found = snap.clis.iter().filter(|c| c.installed).count();
                 app.ai_ui.clis = snap.clis;
                 if app.ai_ui.key_epoch == start_epoch {
@@ -153,6 +151,7 @@ impl OrbisApp {
             AiInputField::Endpoint => &mut self.session.ai.api_endpoint,
             AiInputField::Model => &mut self.session.ai.api_model,
             AiInputField::AcoustIdKey => &mut self.ai_ui.acoustid_draft,
+            AiInputField::AcoustIdUserKey => &mut self.ai_ui.acoustid_user_draft,
             AiInputField::DiscogsToken => &mut self.ai_ui.discogs_draft,
             AiInputField::BackupGdriveClientId => &mut self.session.backup.gdrive_client_id,
             AiInputField::BackupS3Endpoint => &mut self.session.backup.s3_endpoint,
@@ -163,44 +162,22 @@ impl OrbisApp {
         }
     }
 
-    /// Saves the typed AcoustID key to the Keychain (off the UI thread) and clears the draft.
-    pub fn save_acoustid_key(&mut self, cx: &mut Context<'_, Self>) {
-        self.save_library_secret(orbis_mcp::keychain::ACOUSTID_ACCOUNT, true, "settings.acoustid_saved", cx);
-    }
-
-    pub fn clear_acoustid_key(&mut self, cx: &mut Context<'_, Self>) {
-        self.clear_library_secret(orbis_mcp::keychain::ACOUSTID_ACCOUNT, true, "settings.acoustid_cleared", cx);
-    }
-
-    pub fn save_discogs_token(&mut self, cx: &mut Context<'_, Self>) {
-        self.save_library_secret(orbis_mcp::keychain::DISCOGS_ACCOUNT, false, "settings.discogs_saved", cx);
-    }
-    pub fn clear_discogs_token(&mut self, cx: &mut Context<'_, Self>) {
-        self.clear_library_secret(orbis_mcp::keychain::DISCOGS_ACCOUNT, false, "settings.discogs_cleared", cx);
-    }
-
-    fn save_library_secret(&mut self, account: &'static str, is_acoustid: bool, toast_key: &'static str, cx: &mut Context<'_, Self>) {
-        let draft = if is_acoustid { &self.ai_ui.acoustid_draft } else { &self.ai_ui.discogs_draft };
-        let raw = draft.trim().to_string();
+    /// Saves the key typed in one of Settings › Library's secret rows to the Keychain (off the UI thread) and clears the draft.
+    pub fn save_library_secret(&mut self, secret: LibrarySecret, cx: &mut Context<'_, Self>) {
+        let raw = self.ai_field_mut(secret.field()).trim().to_string();
         if raw.is_empty() {
             self.toast_error(t(self.session.locale, "settings.ai_toast_key_empty"));
             return;
         }
         cx.spawn(async move |this, cx| {
-            let res = cx.background_executor().spawn(async move { orbis_mcp::keychain::store_api_key(account, &raw) }).await;
+            let res = cx.background_executor().spawn(async move { orbis_mcp::keychain::store_api_key(secret.account(), &raw) }).await;
             let _ = this.update(cx, |app, cx| {
-                let loc = app.session.locale;
                 match res {
                     Ok(()) => {
-                        let (draft, saved) = if is_acoustid {
-                            (&mut app.ai_ui.acoustid_draft, &mut app.ai_ui.acoustid_saved)
-                        } else {
-                            (&mut app.ai_ui.discogs_draft, &mut app.ai_ui.discogs_saved)
-                        };
-                        draft.clear();
-                        *saved = true;
+                        app.ai_field_mut(secret.field()).clear();
+                        *app.ai_ui.secret_saved_mut(secret) = true;
                         app.ai_ui.active_field = None;
-                        app.toast_success(t(loc, toast_key));
+                        app.toast_success(t(app.session.locale, secret.text(SecretText::Saved)));
                     }
                     Err(e) => app.toast_error(e.to_string()),
                 }
@@ -210,18 +187,18 @@ impl OrbisApp {
         .detach();
     }
 
-    fn clear_library_secret(&mut self, account: &'static str, is_acoustid: bool, toast_key: &'static str, cx: &mut Context<'_, Self>) {
+    pub fn clear_library_secret(&mut self, secret: LibrarySecret, cx: &mut Context<'_, Self>) {
         cx.spawn(async move |this, cx| {
             let still = cx
                 .background_executor()
                 .spawn(async move {
-                    orbis_mcp::keychain::delete_api_key(account);
-                    if is_acoustid { orbis_mcp::keychain::acoustid_key().is_some() } else { orbis_mcp::keychain::discogs_token().is_some() }
+                    orbis_mcp::keychain::delete_api_key(secret.account());
+                    secret.is_stored()
                 })
                 .await;
             let _ = this.update(cx, |app, cx| {
-                *(if is_acoustid { &mut app.ai_ui.acoustid_saved } else { &mut app.ai_ui.discogs_saved }) = still;
-                app.toast_success(t(app.session.locale, toast_key));
+                *app.ai_ui.secret_saved_mut(secret) = still;
+                app.toast_success(t(app.session.locale, secret.text(SecretText::Cleared)));
                 app.invalidate_each([Dirty::settings_page(), Dirty::Toast], cx);
             });
         })
@@ -237,7 +214,7 @@ impl OrbisApp {
             let clean = clean.trim();
             if !clean.is_empty() {
                 *self.ai_field_mut(field) = clean.to_string();
-                if !matches!(field, AiInputField::ApiKey | AiInputField::AcoustIdKey | AiInputField::DiscogsToken) {
+                if !matches!(field, AiInputField::ApiKey | AiInputField::AcoustIdKey | AiInputField::AcoustIdUserKey | AiInputField::DiscogsToken) {
                     self.ai_ui.config_dirty = false;
                     self.persist();
                 }

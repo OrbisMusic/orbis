@@ -73,9 +73,9 @@ impl OrbisApp {
                         if let Some((_, new_key)) = &renamed {
                             let copy = ArtistMetadata { artist_key: new_key.clone(), ..meta.clone() };
                             writes.push(app.writes.write(orbis_types::StoreWrite::ArtistMetadata(copy.clone())));
-                            app.engine_ui.meta.artist_meta.insert(new_key.clone(), copy);
+                            app.engine_ui.meta.artists.insert(new_key.clone(), copy);
                         }
-                        app.engine_ui.meta.artist_meta.insert(key.clone(), meta);
+                        app.engine_ui.meta.artists.insert(key.clone(), meta);
                         if let Some((name, _)) = renamed {
                             app.toast_success(tf(app.session.locale, "toast.meta_artist_renamed", &[("name", &name)]));
                         }

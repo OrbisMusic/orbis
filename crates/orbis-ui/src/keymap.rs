@@ -239,7 +239,9 @@ impl OrbisApp {
             None if self.amp_typing() => self.amp.library.relist(),
             None => {
                 if self.nav == ActiveNav::Settings
-                    && self.ai_ui.active_field.is_some_and(|f| !matches!(f, AiInputField::ApiKey | AiInputField::AcoustIdKey | AiInputField::DiscogsToken))
+                    && self.ai_ui.active_field.is_some_and(|f| {
+                        !matches!(f, AiInputField::ApiKey | AiInputField::AcoustIdKey | AiInputField::AcoustIdUserKey | AiInputField::DiscogsToken)
+                    })
                 {
                     self.ai_ui.config_dirty = true;
                 }

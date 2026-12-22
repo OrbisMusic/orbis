@@ -53,6 +53,8 @@ pub(crate) enum WriteOp {
     SyncDisplay(Arc<Vec<Track>>, Sender<Result<()>>),
     /// One step of the launch pass over the display columns: the rows after this `track_row`; the next one, or `None` at the end.
     RefreshDisplay(i64, Sender<Result<Option<i64>>>),
+    /// One batch of the metadata queue's first pass; `false` at the end.
+    BackfillEnrich(Sender<Result<bool>>),
     WatchDisplay(Watch),
     SaveQueue(Arc<QueueModel>, u64, u64, Sender<Result<()>>),
     SaveQueueSlot(u64, u64, Sender<Result<()>>),
@@ -243,6 +245,9 @@ fn exec(
             catalog_moved(conn, before, generation);
             shown(watch, out);
             let _ = r.send(done);
+        }
+        WriteOp::BackfillEnrich(r) => {
+            let _ = r.send(crate::enrich_jobs::backfill(conn));
         }
         WriteOp::WatchDisplay(w) => *watch = Some(w),
         WriteOp::SaveQueue(_, _, epoch, r) | WriteOp::SaveQueueSlot(_, epoch, r) if epoch != restores.load(Ordering::Acquire) => {

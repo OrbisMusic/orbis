@@ -18,7 +18,7 @@ pub async fn generate_track_metadata(
     local_lyrics: Option<(String, String)>,
     media_dir: &Path,
     album: Option<&AlbumMetadata>,
-    acoustid_key: Option<&str>,
+    acoustid_keys: Option<&crate::keychain::AcoustIdKeys>,
 ) -> crate::Result<TrackMetadata> {
     let lyrics_fut = async {
         match local_lyrics {
@@ -32,7 +32,11 @@ pub async fn generate_track_metadata(
             return Some((ot, rel, cover, conf));
         }
         // The sound itself beats tags that may be wrong (rips, "Track 01"); tags are the fallback.
-        let (ot, rel, conf) = match lookup_track_acoustic(&track.audio_path, track.duration, acoustid_key.unwrap_or("")).await {
+        let heard = match acoustid_keys {
+            Some(keys) => lookup_track_acoustic(&track.audio_path, track.duration, keys).await,
+            None => None,
+        };
+        let (ot, rel, conf) = match heard {
             Some((ot, rel)) => (ot, rel, MatchConfidence::Fingerprint),
             None => {
                 let (ot, rel) = lookup_track(&track.artist, &track.title).await?;

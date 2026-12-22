@@ -8,6 +8,10 @@ fn facts(v: Vec<Option<&str>>) -> HashMap<String, TagFacts> {
     v.into_iter().enumerate().map(|(i, r)| (i.to_string(), TagFacts { mb_release: r.map(str::to_string), ..Default::default() })).collect()
 }
 
+fn keys() -> crate::keychain::AcoustIdKeys {
+    crate::keychain::AcoustIdKeys { app: "a".into(), user: "u".into() }
+}
+
 #[test]
 fn majority_release_needs_strict_majority() {
     assert_eq!(majority_release(&facts(vec![Some(A), Some(A), Some(B)])).as_deref(), Some(A));
@@ -20,12 +24,12 @@ fn majority_release_needs_strict_majority() {
 fn a_pin_is_the_only_rung_so_a_dead_pin_never_falls_back_to_text() {
     let pinned = AlbumIdentity {
         pinned: Some(PinnedRelease { source: "musicbrainz".into(), id: A.into() }),
-        acoustid_key: Some("k".into()),
+        acoustid_keys: Some(keys()),
         facts: facts(vec![Some(B)]),
         year: None,
     };
     assert_eq!(rungs(&pinned), vec![Rung::Pinned(PinnedRelease { source: "musicbrainz".into(), id: A.into() })]);
-    let tagged = AlbumIdentity { pinned: None, acoustid_key: Some("k".into()), facts: facts(vec![Some(B), Some(B)]), year: None };
+    let tagged = AlbumIdentity { pinned: None, acoustid_keys: Some(keys()), facts: facts(vec![Some(B), Some(B)]), year: None };
     assert_eq!(rungs(&tagged), vec![Rung::TagMbid(B.into()), Rung::Fingerprint, Rung::Text]);
     let bare = AlbumIdentity::default();
     assert_eq!(rungs(&bare), vec![Rung::Text], "no key: no fingerprint request");

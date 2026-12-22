@@ -10,6 +10,7 @@ pub mod classical_view;
 pub mod control;
 pub mod deck;
 pub mod dop_consent;
+pub mod enrich;
 pub mod graph;
 pub mod head_model;
 pub mod headphone_catalog;

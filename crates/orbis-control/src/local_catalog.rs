@@ -6,8 +6,7 @@ use crate::{CoreHandle, OrbisCore, Result};
 use async_channel::Receiver;
 use orbis_db::{OrbisDb, OrbisStore};
 use orbis_types::catalog_keys::Renames;
-use orbis_types::{AlbumMetadata, ArtistMetadata, ClassicalGraphIndex, Mix, PersistedSession, QueryHandle, Track, UserProfile, UserTag};
-use std::collections::HashMap;
+use orbis_types::{ClassicalGraphIndex, Mix, PersistedSession, QueryHandle, Track, UserProfile, UserTag};
 use std::path::{Path, PathBuf};
 
 /// Reader threads behind a handle whose core serves no catalog reads.
@@ -20,8 +19,6 @@ pub struct LocalCatalog {
 
 /// What the window reads of the catalog when it opens.
 pub struct CatalogReads {
-    pub album_meta: HashMap<String, AlbumMetadata>,
-    pub artist_meta: HashMap<String, ArtistMetadata>,
     pub classical_graph: ClassicalGraphIndex,
     pub user_tags: Vec<UserTag>,
 }
@@ -78,6 +75,9 @@ impl LocalCatalog {
             if let Err(e) = db.refresh_display_all() {
                 eprintln!("orbis: the display pass over the catalog failed: {e}");
             }
+            if let Err(e) = db.backfill_enrich_jobs() {
+                eprintln!("orbis: queueing the library for metadata failed: {e}");
+            }
         };
         if launch_pass && let Err(e) = std::thread::Builder::new().name("orbis-display-pass".into()).spawn(pass) {
             eprintln!("orbis: the display pass could not start: {e}");
@@ -86,12 +86,7 @@ impl LocalCatalog {
     }
 
     pub fn window_reads(&self) -> CatalogReads {
-        CatalogReads {
-            album_meta: self.store.load_all_album_metadata(),
-            artist_meta: self.store.load_all_artist_metadata(),
-            classical_graph: self.store.load_classical_graph(),
-            user_tags: self.store.load_user_tags(),
-        }
+        CatalogReads { classical_graph: self.store.load_classical_graph(), user_tags: self.store.load_user_tags() }
     }
 
     /// The playback core on this catalog; `seed` only fills an empty one.

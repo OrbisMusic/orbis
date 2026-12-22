@@ -135,6 +135,7 @@ pub(crate) fn exec_ingest_batch(conn: &mut Connection, items: &[IngestTrack], sh
             params![ck, t.album, t.artist, ed],
         )?;
         crate::catalog::set_derived_columns(&tx, t)?;
+        crate::enrich_jobs::enqueue(&tx, &ck, &t.artist, &t.genre, true)?;
         // Tags are re-read in full on every ingest: drop what the old tags said (hand-entered credits
         // keep from_tags = 0), then re-index every credit the track still has.
         // No credit rows now means no credit documents in the search index: its clear (one delete query each) is skipped.

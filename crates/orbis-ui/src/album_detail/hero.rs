@@ -38,10 +38,7 @@ pub(super) fn render_album_hero(
     let cover_sz = if stacked { 148.0 } else { 220.0 };
     let white = rgb(0xffffff);
     let backdrop = app
-        .engine_ui
-        .meta
-        .artist_meta
-        .get(&orbis_types::catalog_keys::artist_key(&lead.artist))
+        .artist_meta(&orbis_types::catalog_keys::artist_key(&lead.artist))
         .and_then(|m| m.image_path.as_deref())
         .map(std::path::PathBuf::from)
         .filter(|p| p.is_file() && lead.cover_path.as_ref() != Some(p))
