@@ -124,13 +124,12 @@ impl Palette {
         let (canvas, card) = (col(&c.canvas, fb.canvas), col(&c.card, fb.card));
         let (raised, wave_idle) = (col(&c.raised, fb.raised), col(&c.wave_idle, fb.wave_idle));
         let badge_border = col(&c.badge_border, fb.badge_border);
-        let lum = canvas.r * 0.299 + canvas.g * 0.587 + canvas.b * 0.114;
         Self {
             canvas,
             rail: col(&c.rail, fb.rail),
             rail_glass: col(&c.rail_glass, fb.rail_glass),
             active_glass: col(&c.active_glass, fb.active_glass),
-            card_glass: Rgba { a: 0.30, ..if lum > 0.5 { card } else { wave_idle } },
+            card_glass: Rgba { a: 0.30, ..if is_light(canvas) { card } else { wave_idle } },
             nav_ink: col(&c.nav_ink, fb.nav_ink),
             player: col(&c.player, fb.player),
             surface: col(&c.surface, fb.surface),
@@ -164,6 +163,11 @@ impl Palette {
             backdrop: col(&c.backdrop, fb.backdrop),
             m: ThemeMetrics::from_resolved(theme, 1.0).scale(),
         }
+    }
+
+    /// The palette for controls over an always-dark photo: a light page borrows its theme's dark colours there.
+    pub fn over_photo(self, theme: DeckThemeId) -> Self {
+        if is_light(self.canvas) { Self { m: self.m, ..Self::from_theme(theme, ColorMode::Dark) } } else { self }
     }
 
     pub fn with_metrics(mut self, metrics: &ThemeMetrics) -> Self {
@@ -236,6 +240,10 @@ impl Palette {
             m: ThemeScale::default(),
         }
     }
+}
+
+pub fn is_light(c: Rgba) -> bool {
+    c.r * 0.299 + c.g * 0.587 + c.b * 0.114 > 0.5
 }
 
 pub fn lerp_rgba(a: Rgba, b: Rgba, t: f32) -> Rgba {

@@ -24,6 +24,14 @@ pub fn render_titlebar(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp
     let show_sidebar = layout.sidebar_pinned();
     let compact_toggle = layout.is_compact_window();
     let drawer_open = layout.sidebar_overlay();
+    let main_p = if app.titlebar_on_photo() {
+        let dark = p.over_photo(app.session.theme);
+        Palette { canvas: Rgba { a: 0.55, ..dark.canvas }, ..dark }
+    } else {
+        p
+    };
+    // Without a pinned sidebar the left cluster floats over the page too.
+    let p = if show_sidebar { p } else { main_p };
     div()
         .id("orbis-titlebar")
         .absolute()
@@ -139,7 +147,8 @@ pub fn render_titlebar(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp
                 ),
         )
         // Main titlebar area (aligned above Listening Room): VU meter + Volume/Avatar
-        .child(
+        .child({
+            let p = main_p;
             div()
                 .flex_1()
                 .min_w(p.px(0.0))
@@ -209,8 +218,8 @@ pub fn render_titlebar(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp
                                     this.invalidate_each([Dirty::Layer(LayerKind::Menus), Dirty::Toast], cx);
                                 })),
                         ),
-                ),
-        )
+                )
+        })
         .into_any_element()
 }
 

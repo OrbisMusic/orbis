@@ -50,6 +50,11 @@ impl LayoutMetrics {
         Self::compute(win_w / zoom, win_h / zoom, want_sidebar, raw_sidebar_w, drawer_open)
     }
 
+    /// Width of the main area edge to edge, page padding included.
+    pub fn bleed_w(&self) -> f32 {
+        self.content_w + self.main_pad_x * 2.0
+    }
+
     pub fn is_compact_window(&self) -> bool {
         self.win_w < SIDEBAR_COLLAPSE_W
     }

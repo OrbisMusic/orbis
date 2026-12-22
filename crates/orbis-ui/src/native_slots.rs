@@ -83,7 +83,7 @@ pub fn render_native_slot(app: &OrbisApp, slot: NativeSlot, p: Palette, live_met
     match slot {
         NativeSlot::Sidebar => app.layout.sidebar_pinned().then(|| render_sidebar(app, p, cx)),
         NativeSlot::PlayerBar => Some(render_player_bar(app, p, cx)),
-        NativeSlot::Hero => slots.show_hero.then(|| render_hero(app, p, cx)),
+        NativeSlot::Hero => slots.show_hero.then(|| render_hero(app, false, p, cx)),
         NativeSlot::Shelf => slots.show_shelf.then(|| render_shelf(app, p, cx)),
         NativeSlot::UpNext => slots.show_up_next.then(|| render_up_next(app, p, cx)),
         NativeSlot::VuRack => Some(match theme.shader_mode {

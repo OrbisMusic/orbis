@@ -1,12 +1,17 @@
 //! Embla-style hold-and-drag for the home carousels (hero mix + shelf).
+use crate::region_views::Dirty;
+use crate::render_counters::ViewKey;
 use crate::state::OrbisApp;
-use gpui::Pixels;
+use gpui::{Context, Pixels};
+use orbis_deck::NativeSlot;
 use std::time::{Duration, Instant};
 
 /// Below this many logical px a press is still a click, not a drag.
 const CLICK_SLOP: f32 = 6.0;
 /// A hero swipe past this many logical px flips to the neighbour mix.
 const HERO_FLIP_PX: f32 = 60.0;
+/// How long the hero rests on a slide before it moves on by itself.
+const HERO_DWELL: Duration = Duration::from_secs(4);
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum CarouselKind {
@@ -34,32 +39,6 @@ impl CarouselDrag {
     pub fn moved(&self) -> bool {
         self.dx.abs() > CLICK_SLOP
     }
-}
-
-/// Visible width of the Home hero carousel: bleeds into the right page padding when > 1 slide exists so slide 2 sits flush against the right edge.
-pub(crate) fn hero_viewport_w(cw: f32, main_pad_x: f32, mix_count: usize) -> f32 {
-    if mix_count > 1 { cw + main_pad_x } else { cw }
-}
-
-/// (slide_w, gap) for the Home hero carousel; leaves a peek of the next slide when > 1 slide exists.
-pub(crate) fn hero_layout(hero_w: f32, mix_count: usize) -> (f32, f32) {
-    if mix_count <= 1 {
-        return (hero_w, 0.0);
-    }
-    let gap = 14.0;
-    let peek = if hero_w < 680.0 { 80.0 } else { 160.0 };
-    ((hero_w - peek - gap).max(200.0), gap)
-}
-
-/// Track scroll position (px) for hero slide `idx`, clamped so the last slide aligns to the right edge.
-pub(crate) fn hero_scroll_x(idx: usize, last: usize, hero_w: f32) -> f32 {
-    if last == 0 {
-        return 0.0;
-    }
-    let (slide_w, gap) = hero_layout(hero_w, last + 1);
-    let step = slide_w + gap;
-    let max_scroll = (last as f32 * step - (hero_w - slide_w)).max(0.0);
-    (idx as f32 * step).min(max_scroll)
 }
 
 /// Slides to move for a released drag: whole `step_px` units, but any swipe past
@@ -101,8 +80,7 @@ impl OrbisApp {
                 let cur = self.session.feature_index.min(last);
                 let next = cur.saturating_add_signed(release_steps(d.dx, f32::MAX, HERO_FLIP_PX)).min(last);
                 let clamped = visual_dx(d.dx, cur == 0, cur >= last);
-                let hw = hero_viewport_w(self.layout.content_w, self.layout.main_pad_x, last + 1);
-                let from_px = clamped + (hero_scroll_x(next, last, hw) - hero_scroll_x(cur, last, hw));
+                let from_px = clamped + (next as isize - cur as isize) as f32 * self.layout.bleed_w();
                 if next != cur {
                     self.session.feature_index = next;
                     self.persist();
@@ -133,11 +111,30 @@ impl OrbisApp {
         if next == cur {
             return;
         }
-        let hw = hero_viewport_w(self.layout.content_w, self.layout.main_pad_x, last + 1);
-        let from_px = hero_scroll_x(next, last, hw) - hero_scroll_x(cur, last, hw);
+        let from_px = (next as isize - cur as isize) as f32 * self.layout.bleed_w();
         self.session.feature_index = next;
         self.persist();
         self.push_settle(CarouselKind::Hero, from_px, cur);
+    }
+
+    /// Flips the hero forward once its slide has rested for `HERO_DWELL`; returns how long until the next look. The
+    /// rest starts over while the hero is hovered, dragged, covered or out of view, or another app is in front.
+    pub(crate) fn auto_advance_hero(&mut self, now: Instant, in_front: bool, cx: &mut Context<'_, Self>) -> Duration {
+        let n = self.hero_mix_indices().len();
+        if n < 2 || !in_front || self.hero_hovered || self.carousel_drag.is_some() || !self.hero_in_view() {
+            self.hero_shown_at = now;
+            return HERO_DWELL;
+        }
+        let left = HERO_DWELL.saturating_sub(now.saturating_duration_since(self.hero_shown_at));
+        if !left.is_zero() {
+            return left;
+        }
+        let cur = self.session.feature_index.min(n - 1);
+        // Not persisted here: a disk write every few seconds for nothing the user did.
+        self.session.feature_index = (cur + 1) % n;
+        self.push_settle(CarouselKind::Hero, self.layout.bleed_w(), cur);
+        self.invalidate_each([Dirty::Local(ViewKey::Slot(NativeSlot::Hero)), Dirty::Local(ViewKey::Slot(NativeSlot::Home))], cx);
+        HERO_DWELL
     }
 
     pub fn step_shelf(&mut self, step: isize, max_offset: usize) -> bool {
@@ -160,7 +157,10 @@ impl OrbisApp {
         self.carousel_seq = self.carousel_seq.wrapping_add(1);
         let s = Some(CarouselSettle { seq: self.carousel_seq, from_px, from_idx, started_at: Instant::now() });
         match kind {
-            CarouselKind::Hero => self.hero_settle = s,
+            CarouselKind::Hero => {
+                self.hero_settle = s;
+                self.hero_shown_at = Instant::now();
+            }
             CarouselKind::Shelf => self.shelf_settle = s,
         }
     }
@@ -192,19 +192,5 @@ mod tests {
         assert_eq!(release_steps(-70.0, f32::MAX, 60.0), 1); // hero: one at a time
         assert!((visual_dx(100.0, true, false) - 30.0).abs() < 1e-3);
         assert_eq!(visual_dx(-100.0, true, false), -100.0);
-    }
-
-    #[test]
-    fn hero_peek_layout_leaves_gap_and_aligns_last_slide_to_right_edge() {
-        assert_eq!(hero_viewport_w(964.0, 36.0, 1), 964.0);
-        assert_eq!(hero_viewport_w(964.0, 36.0, 4), 1000.0);
-        assert_eq!(hero_layout(1000.0, 1), (1000.0, 0.0));
-        let (w, gap) = hero_layout(1000.0, 4);
-        assert_eq!(gap, 14.0);
-        assert_eq!(w, 826.0);
-        assert_eq!(hero_scroll_x(0, 3, 1000.0), 0.0);
-        let step = w + gap;
-        let last_x = 3.0 * step - hero_scroll_x(3, 3, 1000.0);
-        assert!((last_x + w - 1000.0).abs() < 1e-3);
     }
 }

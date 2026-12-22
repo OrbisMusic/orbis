@@ -1,7 +1,7 @@
 //! Which views render, and how often, in the whole app on a fake core.
 
 use crate::render_counters::ViewKey;
-use crate::state::test_boot::headless;
+use crate::state::test_boot::{headless, settle};
 use gpui::TestAppContext;
 use orbis_deck::NativeSlot;
 
@@ -20,4 +20,85 @@ fn headless_app_draws_every_placed_view_once(cx: &mut TestAppContext) {
         let n = counts.get(&ViewKey::Slot(slot)).copied().unwrap_or(0);
         assert!(n >= 1, "{slot:?} did not draw: {counts:?}");
     }
+}
+
+fn three_mixes() -> Vec<orbis_types::Mix> {
+    (0..3)
+        .map(|i| orbis_types::Mix {
+            key: format!("genre:{i}"),
+            art: i,
+            first: "Daily Mix".into(),
+            last: i.to_string(),
+            genre: String::new(),
+            description: String::new(),
+            ids: vec!["t000".into()],
+            cover_path: None,
+        })
+        .collect()
+}
+
+#[gpui::test]
+fn hero_flips_by_itself_every_4s_unless_hovered_or_covered(cx: &mut TestAppContext) {
+    let (window, _core) = headless(cx);
+    window
+        .update(cx, |app, _, cx| {
+            app.mixes = three_mixes();
+            app.session.feature_index = 0;
+            let (start, secs) = (app.hero_shown_at, std::time::Duration::from_secs);
+            assert_eq!(app.auto_advance_hero(start + secs(3), true, cx), secs(1));
+            assert_eq!(app.session.feature_index, 0);
+            let mut flips = Vec::new();
+            for _ in 0..3 {
+                let due = app.hero_shown_at + secs(4);
+                app.auto_advance_hero(due, true, cx);
+                flips.push(app.session.feature_index);
+            }
+            assert_eq!(flips, [1, 2, 0]);
+            // Always slides in from the right, the wrap included.
+            assert!(app.hero_settle.is_some_and(|s| s.from_px > 0.0));
+
+            let due = app.hero_shown_at + secs(4);
+            app.hero_hovered = true;
+            app.auto_advance_hero(due, true, cx);
+            app.hero_hovered = false;
+            app.auto_advance_hero(due + secs(4), false, cx);
+            app.karaoke_open = true;
+            app.auto_advance_hero(due + secs(8), true, cx);
+            assert_eq!(app.session.feature_index, 0);
+        })
+        .expect("window open");
+}
+
+#[gpui::test]
+fn home_hero_draws_edge_to_edge_behind_the_page_title(cx: &mut TestAppContext) {
+    let (window, core) = headless(cx);
+    window
+        .update(cx, |app, _, cx| {
+            app.mixes = three_mixes();
+            app.set_hero_slide(1);
+            app.invalidate(crate::region_views::Dirty::All, cx);
+        })
+        .expect("window open");
+    settle(cx, &core);
+    // On a light page the titlebar takes light icons over the photo, and drops them once the page scrolls past it.
+    let mut scroll_to = |y: f32| {
+        window
+            .update(cx, |app, _, cx| {
+                app.session.color_mode = orbis_types::ColorMode::Light;
+                app.nav_history.current_scroll().set_offset(gpui::point(gpui::px(0.0), gpui::px(y)));
+                app.invalidate(crate::region_views::Dirty::Local(ViewKey::Slot(NativeSlot::Stage)), cx);
+            })
+            .expect("window open");
+        settle(cx, &core);
+        window.read_with(cx, |app, _| (app.titlebar_on_photo(), app.bar_on_photo)).expect("window open")
+    };
+    let past = scroll_to(-500.0);
+    let top = scroll_to(0.0);
+    assert_eq!((past, top), ((false, false), (true, true)));
+    let layout = window.read_with(cx, |app, _| app.layout).expect("window open");
+    let mut vcx = gpui::VisualTestContext::from_window(window.into(), cx);
+    let hero = vcx.debug_bounds("home-hero").expect("the hero drew");
+    assert_eq!(f32::from(hero.origin.y), 0.0);
+    assert_eq!(f32::from(hero.size.width), layout.bleed_w());
+    assert_eq!(f32::from(hero.right()), layout.win_w);
 }

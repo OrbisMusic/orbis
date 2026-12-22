@@ -101,6 +101,14 @@ pub fn apply_deck_theme(base: Palette, deck_id: &str, theme: &DeckTheme, is_ligh
 }
 
 /// Renders active Chameleon `Orbis Deck` visual slots (`VuRack`, `Spectrum`, `JsWidget`) natively in GPUI.
+/// Whether [`render_deck_stage_widgets`] draws anything.
+pub fn has_deck_stage_widgets(app: &OrbisApp) -> bool {
+    let bundle = &app.engine_ui.deck_bundle;
+    let mut slots = Vec::new();
+    bundle.layout.root.collect_visible_slots(&mut slots);
+    slots.iter().any(|s| matches!(s, SlotKind::VuRack | SlotKind::Spectrum) || (matches!(s, SlotKind::JsWidget(_)) && bundle.widget_js.is_some()))
+}
+
 pub fn render_deck_stage_widgets(app: &OrbisApp, snap: &MeterTapSnapshot, p: Palette, cx: &mut Context<'_, OrbisApp>) -> Vec<AnyElement> {
     let bundle = &app.engine_ui.deck_bundle;
     let mut visible_slots = Vec::new();

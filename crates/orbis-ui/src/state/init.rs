@@ -69,6 +69,16 @@ impl OrbisApp {
                 let _ = this.update(cx, |app, cx| app.spawn_startup_tasks(cx));
             })
             .detach();
+            cx.spawn(async move |this, cx| {
+                // Rests while another app is in front, so an idle player in the background stays idle.
+                while let Ok(wait) = this.update(cx, |app, cx| {
+                    let in_front = cx.active_window().is_some();
+                    app.auto_advance_hero(Instant::now(), in_front, cx)
+                }) {
+                    cx.background_executor().timer(wait).await;
+                }
+            })
+            .detach();
         }
         if !is_remote && !session.au_chain.slots.is_empty() {
             OrbisApp::poll_au_status(cx);
@@ -196,6 +206,9 @@ impl OrbisApp {
             shelf_wheel_accum: 0.0,
             carousel_drag: None,
             hero_settle: None,
+            hero_hovered: false,
+            hero_shown_at: Instant::now(),
+            bar_on_photo: false,
             shelf_settle: None,
             carousel_seq: 0,
             mfy_menu: None,

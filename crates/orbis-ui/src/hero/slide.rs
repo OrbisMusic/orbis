@@ -7,8 +7,8 @@ use crate::made_for_you::cards::mix_title;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
 use gpui::{
-    AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString, StatefulInteractiveElement, Styled, div, linear_color_stop,
-    linear_gradient, prelude::FluentBuilder, rgb, rgba,
+    AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, Rgba, SharedString, StatefulInteractiveElement, Styled, div,
+    linear_color_stop, linear_gradient, prelude::FluentBuilder, rgb, rgba,
 };
 
 #[allow(clippy::too_many_arguments)]
@@ -18,6 +18,8 @@ pub(super) fn render_hero_slide(
     mix_idx: usize,
     compact: bool,
     hero_h: f32,
+    top_h: f32,
+    fade_h: f32,
     pad_x: f32,
     title_sz: f32,
     p: Palette,
@@ -40,16 +42,17 @@ pub(super) fn render_hero_slide(
         .w_full()
         .h_full()
         .min_h(p.px(hero_h))
-        .rounded(p.r(16.0))
         .overflow_hidden()
         .bg(rgb(0x242032))
-        .child(div().absolute().inset_0().child(render_mix_backdrop(mix, &mix_seed, p.r(16.0))))
-        .child(div().absolute().inset_0().rounded(p.r(16.0)).bg(linear_gradient(
-            90.0,
-            linear_color_stop(rgba(0x0b0a14c8), 0.0),
-            linear_color_stop(rgba(0x0b0a1418), 0.78),
-        )))
-        .child(div().absolute().inset_0().rounded(p.r(16.0)).border(p.bw()).border_color(rgba(0xffffff1a)))
+        .child(div().absolute().inset_0().child(render_mix_backdrop(mix, &mix_seed, p.px(0.0))))
+        .child(div().absolute().inset_0().bg(linear_gradient(90.0, linear_color_stop(rgba(0x0b0a14c8), 0.0), linear_color_stop(rgba(0x0b0a1418), 0.78))))
+        .when(fade_h > 0.0, |el| {
+            el.child(div().absolute().bottom_0().left_0().right_0().h(p.px(fade_h)).bg(linear_gradient(
+                180.0,
+                linear_color_stop(Rgba { a: 0.0, ..p.canvas }, 0.0),
+                linear_color_stop(p.canvas, 1.0),
+            )))
+        })
         .child(
             div()
                 .relative()
@@ -57,8 +60,8 @@ pub(super) fn render_hero_slide(
                 .h_full()
                 .min_h(p.px(hero_h))
                 .px(p.px(pad_x))
-                .pt(p.px(24.0))
-                .pb(p.px(if compact { 44.0 } else { 26.0 }))
+                .pt(p.px(top_h + 24.0))
+                .pb(p.px(fade_h + if compact { 44.0 } else { 26.0 }))
                 .flex()
                 .flex_col()
                 .justify_center()

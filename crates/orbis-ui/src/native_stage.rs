@@ -27,9 +27,14 @@ pub fn render_page(app: &OrbisApp, nav: &ActiveNav, p: Palette, live_meter: &Met
 
 fn render_home(app: &OrbisApp, p: Palette, live_meter: &MeterTapSnapshot, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let slots = app.session.slots;
+    let title_on_hero = app.hero_behind_title();
     let mut stack = Vec::new();
     if slots.show_hero {
-        stack.push(if app.pages.shelf.is_empty() { crate::home_empty::render_welcome(app, p, cx) } else { render_hero(app, p, cx) });
+        stack.push(if app.pages.shelf.is_empty() {
+            crate::home_empty::render_welcome(app, p, cx)
+        } else {
+            div().mx(p.px(-app.layout.main_pad_x)).child(render_hero(app, title_on_hero, p, cx)).into_any_element()
+        });
     }
     if slots.show_shelf {
         stack.push(render_shelf(app, p, cx));
@@ -49,7 +54,7 @@ fn render_home(app: &OrbisApp, p: Palette, live_meter: &MeterTapSnapshot, cx: &m
         .when(app.nav == ActiveNav::Home, |el| el.track_scroll(&app.nav_history.current_scroll()))
         .flex()
         .flex_col()
-        .child(render_topbar(p, app.session.locale))
+        .when(!title_on_hero, |el| el.child(render_topbar(p, app.session.locale)))
         .children(render_deck_stage_widgets(app, live_meter, p, cx))
         .child(
             div()

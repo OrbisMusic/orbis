@@ -3,7 +3,7 @@
 use crate::region_views::{Dirty, Region};
 use crate::render_counters::{LayerKind, ViewKey};
 use crate::shell_host::tree_has_slot;
-use crate::state::OrbisApp;
+use crate::state::{ActiveNav, OrbisApp};
 use async_channel::{Receiver, Sender};
 use futures_util::future::{Either, select};
 use gpui::{Context, Timer};
@@ -80,11 +80,17 @@ impl OrbisApp {
         let toasts = on(self.toasts.step(now), layer(LayerKind::Toast) | layer(LayerKind::NotifPanel));
         // The titlebar's bell swings while it rings and fades the karaoke controls with the glide.
         let bell = on(self.toasts.ring_secs(now).is_some(), layer(LayerKind::Titlebar));
+        // The hero never hears the pointer leave when its page goes away under it.
+        self.hero_hovered &= self.nav == ActiveNav::Home;
+        // Scrolling Home past its hero swaps the titlebar's colours.
+        let on_photo = self.titlebar_on_photo();
+        let bar = on(std::mem::replace(&mut self.bar_on_photo, on_photo) != on_photo, layer(LayerKind::Titlebar));
         let layers = picker
             | spectro
             | tag_drawer
             | toasts
             | bell
+            | bar
             | on(self.step_mini_knob(now) | self.tick_mini_marquee(now), layer(LayerKind::MiniPlayer))
             | on(self.step_karaoke_glide(now), layer(LayerKind::Karaoke) | layer(LayerKind::Titlebar))
             | on(self.step_viz_bar(now), layer(LayerKind::VizOverlay));
