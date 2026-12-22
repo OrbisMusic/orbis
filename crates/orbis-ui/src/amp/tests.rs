@@ -28,7 +28,8 @@ fn every_window_draws_inside_its_frame() {
         peaks: [main_win::LEVELS; main_win::BARS],
         volume: 100,
         seek: Some(1.0),
-        repeat: Some("ONE"),
+        repeat: true,
+        repeat_one: true,
         ..Default::default()
     };
     inside_window(&main_win::draw(&full), main_win::W, main_win::H);

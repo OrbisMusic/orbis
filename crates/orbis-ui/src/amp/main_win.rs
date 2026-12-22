@@ -1,6 +1,6 @@
 //! The main window: LCD, transport, sliders and toggles, and its shaded strip.
 
-use super::art::{Art, EDGE, GLYPH, GREEN, GREEN_DIM, LABEL, Rect, TitleIcon, clock, heat, inside, text_w};
+use super::art::{Art, EDGE, GLYPH, GREEN, GREEN_DIM, LABEL, LIGHT, Rect, SHADE, TitleIcon, clock, heat, inside, text_w};
 
 pub const W: i32 = 275;
 pub const H: i32 = 116;
@@ -58,8 +58,8 @@ const TRANSPORT: [(Hit, Rect); 6] = [
     (Hit::Play, [39, 88, 23, 18]),
     (Hit::Pause, [62, 88, 23, 18]),
     (Hit::Stop, [85, 88, 23, 18]),
-    (Hit::Next, [108, 88, 22, 18]),
-    (Hit::Eject, [136, 89, 22, 16]),
+    (Hit::Next, [108, 88, 23, 18]),
+    (Hit::Eject, [136, 89, 23, 16]),
 ];
 const SHADE_TRANSPORT: [(Hit, Rect); 6] = [
     (Hit::Prev, [167, 2, 9, 10]),
@@ -78,27 +78,42 @@ const SHADE_SEEK: Rect = [226, 4, 17, 7];
 const SEEK_THUMB: i32 = 29;
 const EQ: Rect = [219, 58, 23, 12];
 const PL: Rect = [242, 58, 23, 12];
-const SHUFFLE: Rect = [164, 89, 47, 15];
-const REPEAT: Rect = [211, 89, 28, 15];
-const BOLT: Rect = [253, 91, 13, 15];
-/// A gold bolt (`g`, lit side `l`) over a grey plate (`s`).
+const SHUFFLE: Rect = [165, 90, 47, 14];
+const REPEAT: Rect = [212, 90, 28, 14];
+const BOLT: Rect = [251, 90, 15, 15];
+/// A gold bolt (lit `y`, shaded `o`) outlined in black (`k`) over a grey plate (`p`, edge `q`).
 const BOLT_ART: [&str; 15] = [
-    ".........gl..",
-    "........ggl..",
-    ".......ggl.s.",
-    "......ggl.sss",
-    ".s...ggl.sss.",
-    "ss..gggllll..",
-    "s..ggggggl.s.",
-    "....gggl..ss.",
-    ".s.gggggl..s.",
-    "..ggggl..s...",
-    ".....gl.sss..",
-    ".ss.gl.sss...",
-    "ss.gl.sss....",
-    "..gl.........",
-    "..g..........",
+    ".......q....kkk",
+    "......ppp..kyo.",
+    ".....pppqkyyok.",
+    "....pppkyyyok..",
+    "...pppkyyyok...",
+    "..pppkyyyookkk.",
+    ".ppqkyyyoooook.",
+    "qpkkyyyooookkpq",
+    ".kyyyyooookqpp.",
+    ".kkkyooookppp..",
+    "...kooookppp...",
+    "..kooookppp....",
+    ".koookqppp.....",
+    ".ook..ppp......",
+    "kkk....q.......",
 ];
+const PREV_ART: [&str; 9] = ["###......#", "###.....##", "###....###", "###...####", "###..#####", "###...####", "###....###", "###.....##", "###......#"];
+const PLAY_ART: [&str; 9] = ["##", "####", "######", "########", "##########", "########", "######", "####", "##"];
+const PAUSE_ART: [&str; 9] = ["####...####"; 9];
+const STOP_ART: [&str; 9] = ["##########"; 9];
+const NEXT_ART: [&str; 9] = ["#......###", "##.....###", "###....###", "####...###", "#####..###", "####...###", "###....###", "##.....###", "#......###"];
+const EJECT_ART: [&str; 9] = [".....#", "....###", "...#####", "..#######", ".#########", "", "###########", "###########", "###########"];
+/// Its own lettering: the pixel font's cells are too wide for this button.
+const SHUFFLE_ART: [&str; 5] = [
+    ".###.#..#.#..#.###.###.#...###",
+    "#....#..#.#..#.#...#...#...#..",
+    ".##..####.#..#.##..##..#...##.",
+    "...#.#..#.#..#.#...#...#...#..",
+    "###..#..#..##..#...#...###.###",
+];
+const LOOP_ART: [&str; 7] = ["..#######.", ".#.......#", "...#.....#", "..##.....#", ".########.", "..##......", "...#......"];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Transport {
@@ -131,7 +146,9 @@ pub struct View {
     pub equalizer: bool,
     pub playlist: bool,
     pub shuffle: bool,
-    pub repeat: Option<&'static str>,
+    pub repeat: bool,
+    /// Repeats the one track; a `1` stands by the arrow.
+    pub repeat_one: bool,
     pub down: Option<Hit>,
 }
 
@@ -231,6 +248,7 @@ pub fn draw(v: &View) -> Art {
         return a;
     }
     a.body(W, H);
+    a.panel(W, H);
     a.title(W, "ORBIS", 33, !v.focused);
     for (h, r, icon) in TITLE_KEYS {
         a.title_key(r, icon, v.down == Some(h));
@@ -305,40 +323,49 @@ pub fn draw(v: &View) -> Art {
     a.label_key(EQ, "EQ", Some(v.equalizer), v.down == Some(Hit::Equalizer));
     a.label_key(PL, "PL", Some(v.playlist), v.down == Some(Hit::Playlist));
     let [sx, sy, sw, sh] = SEEK;
-    a.fill(sx, sy, sw, sh, SHADE_FILL);
-    a.frame([sx - 1, sy - 1, sw + 2, sh + 2], EDGE, 0x5a_5a7c);
+    a.fill(sx, sy, sw, sh, 0x2c_2c44);
+    a.frame([sx, sy, sw, sh], SHADE, LIGHT);
+    a.fill(sx + 1, sy + 1, sw - 2, 1, SHADE);
     if let Some(at) = v.seek {
         let x = sx + (at.clamp(0.0, 1.0) * (sw - SEEK_THUMB) as f32).round() as i32;
-        let (top, bottom) = if v.down == Some(Hit::Seek) { (0xc8_a040, 0xf0_d890) } else { (0xf4_e4b0, 0xb0_8a3c) };
+        let (lit, dark) = if v.down == Some(Hit::Seek) { (0xa0_8038, 0xf0_d890) } else { (0xe8_d0a0, 0x8c_7034) };
+        // A gold bar with a groove cut into its face.
         a.fill(x, sy, SEEK_THUMB, sh, EDGE);
-        a.grad([x + 1, sy + 1, SEEK_THUMB - 2, sh - 2], top, bottom);
-        a.frame([x + 3, sy + 3, SEEK_THUMB - 6, sh - 6], 0x7a_5c20, 0xff_f4d0);
+        a.fill(x, sy, SEEK_THUMB - 1, sh - 1, 0xc8_ac68);
+        a.frame([x, sy, SEEK_THUMB - 1, sh - 1], lit, dark);
+        a.frame([x + 1, sy + 1, SEEK_THUMB - 3, sh - 3], 0x78_5c24, lit);
+        a.fill(x + 3, sy + 3, SEEK_THUMB - 7, 1, 0xff_ffff);
+        a.fill(x + 3, sy + 4, SEEK_THUMB - 7, 1, 0x78_5c24);
+        a.fill(x + 3, sy + 5, SEEK_THUMB - 7, 1, 0xf4_e4b8);
     }
     // Transport row.
-    for (h, r) in TRANSPORT {
+    for ((h, r), art) in TRANSPORT.into_iter().zip([PREV_ART, PLAY_ART, PAUSE_ART, STOP_ART, NEXT_ART, EJECT_ART]) {
         let down = v.down == Some(h);
         a.key(r, down);
         let d = i32::from(down);
-        transport_icon(&mut a, h, r[0] + (r[2] - 6) / 2 + d, r[1] + (r[3] - 7) / 2 + d, GLYPH);
+        a.engrave(r[0] + if matches!(h, Hit::Pause | Hit::Eject) { 5 } else { 6 } + d, r[1] + (r[3] - 10) / 2 + d, &art, down);
     }
-    a.label_key(SHUFFLE, "SHUFFLE", Some(v.shuffle), v.down == Some(Hit::Shuffle));
-    a.label_key(REPEAT, v.repeat.unwrap_or("REP"), Some(v.repeat.is_some()), v.down == Some(Hit::Repeat));
-    for (y, row) in BOLT_ART.iter().enumerate() {
-        for (x, c) in row.bytes().enumerate() {
-            let c = match c {
-                b's' => 0x8c_8ca0,
-                b'l' => 0xff_e8b0,
-                b'g' if v.down == Some(Hit::Library) => 0xff_c860,
-                b'g' => 0xd8_922e,
-                _ => continue,
-            };
-            a.fill(BOLT[0] + x as i32, BOLT[1] + y as i32, 1, 1, c);
+    for (h, r, on, art) in [(Hit::Shuffle, SHUFFLE, v.shuffle, &SHUFFLE_ART[..]), (Hit::Repeat, REPEAT, v.repeat, &LOOP_ART[..])] {
+        let down = v.down == Some(h);
+        let (d, ink) = (i32::from(down), if down { EDGE } else { GLYPH });
+        a.key(r, down);
+        a.lamp(r, on, down);
+        a.pixels(r[0] + if h == Hit::Repeat { 10 } else { 11 } + d, r[1] + (r[3] - art.len() as i32) / 2 + d, art, |c| (c == b'#').then_some(ink));
+        if h == Hit::Repeat && v.repeat_one {
+            a.text(r[0] + 20 + d, r[1] + 4 + d, "1", ink);
         }
     }
+    let (lit, dark) = if v.down == Some(Hit::Library) { (0xff_d870, 0xf0_9830) } else { (0xe0_a83c, 0xb4_6a1c) };
+    a.pixels(BOLT[0], BOLT[1], &BOLT_ART, |c| match c {
+        b'y' => Some(lit),
+        b'o' => Some(dark),
+        b'k' => Some(0x24_1c1c),
+        b'p' => Some(0xb2_b2ba),
+        b'q' => Some(0x70_707e),
+        _ => None,
+    });
     a
 }
-
-const SHADE_FILL: u32 = 0x1a_1a2a;
 
 /// Pixel text cut at `w`.
 fn clipped_text(a: &mut Art, x: i32, y: i32, w: i32, text: &str) {

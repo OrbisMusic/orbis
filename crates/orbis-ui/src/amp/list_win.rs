@@ -210,7 +210,7 @@ pub fn draw(v: &View) -> Art {
     let [sx, sy, sw, sh] = g.scroll();
     a.fill(sx, sy, sw, sh, SHADE);
     let at = if g.max_top() == 0 { 0 } else { (g.top.min(g.max_top()) as f64 / g.max_top() as f64 * f64::from(sh - 18)).round() as i32 };
-    a.key([sx, sy + at, sw, 18], v.down == Some(Hit::Scroll));
+    a.thumb([sx, sy + at, sw, 18], v.down == Some(Hit::Scroll));
     for i in 0..3 {
         a.fill(sx + 2, sy + at + 6 + i * 2, 4, 1, super::art::GLYPH);
     }

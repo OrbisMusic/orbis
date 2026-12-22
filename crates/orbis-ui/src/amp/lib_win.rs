@@ -169,7 +169,7 @@ pub fn draw(g: &Geometry, focused: bool, down: Option<Hit>) -> Art {
         a.fill(bx, by, bw, bh, 0x23_2338);
         if g.max_top(p) > 0 && bh > THUMB {
             let at = (g.top[p as usize].min(g.max_top(p)) as f64 / g.max_top(p) as f64 * f64::from(bh - THUMB)).round() as i32;
-            a.key([bx, by + at, bw, THUMB], down == Some(Hit::Scroll(p)));
+            a.thumb([bx, by + at, bw, THUMB], down == Some(Hit::Scroll(p)));
             for i in 0..3 {
                 a.fill(bx + 4, by + at + 11 + i * 2, bw - 8, 1, GLYPH);
             }

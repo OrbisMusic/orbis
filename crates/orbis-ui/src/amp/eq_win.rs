@@ -82,7 +82,7 @@ fn fader(a: &mut Art, x: i32, db: f64, down: bool) {
     a.fill(x + 5, TOP + 1, 1, TRAVEL - 2, 0xff_f0b0);
     a.fill(x + 6, TOP + 1, 3, TRAVEL - 2, heat_at);
     let y = TOP + thumb_y(db);
-    a.key([x + 1, y, 12, THUMB], down);
+    a.thumb([x + 1, y, 12, THUMB], down);
     a.fill(x + 4, y + 4, 6, 1, super::art::GLYPH);
     a.fill(x + 4, y + 6, 6, 1, super::art::GLYPH);
 }
@@ -97,6 +97,7 @@ pub fn draw(v: &View) -> Art {
     if v.shade {
         return a;
     }
+    a.panel(W, H);
     a.label_key(KEYS[0].1, "ON", Some(v.on), v.down == Some(Hit::On));
     // The core recalls the EQ of each output device by itself.
     a.label_key(KEYS[1].1, "AUTO", Some(true), v.down == Some(Hit::Auto));

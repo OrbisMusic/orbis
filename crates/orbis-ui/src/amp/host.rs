@@ -481,11 +481,8 @@ impl AmpWindow {
             equalizer: app.amp.is_open(Win::Eq),
             playlist: app.amp.is_open(Win::List),
             shuffle: app.session.shuffle,
-            repeat: match app.session.repeat {
-                RepeatMode::Off => None,
-                RepeatMode::Queue => Some("ALL"),
-                RepeatMode::One => Some("ONE"),
-            },
+            repeat: app.session.repeat != RepeatMode::Off,
+            repeat_one: app.session.repeat == RepeatMode::One,
             down: self.down.and_then(|d| if let Press::Main(h) = d { Some(h) } else { None }),
             ..Default::default()
         };

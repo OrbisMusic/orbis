@@ -27,12 +27,14 @@ pub const GREEN: u32 = 0x00_e800;
 pub const GREEN_DIM: u32 = 0x00_4a00;
 pub const SELECT: u32 = 0x00_00c6;
 pub const LABEL: u32 = 0xd6_dae4;
-const FACE_TOP: u32 = 0xe2_e8ee;
-const FACE_BOTTOM: u32 = 0xa9_b4c1;
-const FACE_DOWN: u32 = 0x8f_9aa9;
-const FACE_DARK: u32 = 0x4b_5768;
-pub const GLYPH: u32 = 0x3c_4858;
-const GOLD: u32 = 0xc9_ab5e;
+const FACE: u32 = 0xbe_ced7;
+const FACE_LIP: u32 = 0xac_b1c7;
+const FACE_MID: u32 = 0x7c_8797;
+const FACE_DARK: u32 = 0x49_596a;
+const FACE_LIT: u32 = 0xf2_ffff;
+const FACE_DOWN: u32 = 0x7d_8d9c;
+pub const GLYPH: u32 = 0x2c_3550;
+const GOLD: u32 = 0xec_c574;
 const GOLD_DARK: u32 = 0x6b_5527;
 
 fn mix(a: u32, b: u32, t: f32) -> u32 {
@@ -80,6 +82,12 @@ impl Art {
         self.frame([1, 1, w - 2, h - 2], LIGHT, SHADE);
     }
 
+    /// The ridge around the controls, under the title bar.
+    pub fn panel(&mut self, w: i32, h: i32) {
+        self.frame([5, 13, w - 10, h - 16], SHADE, SHADE);
+        self.frame([6, 14, w - 12, h - 18], 0x6e_6e82, 0x6e_6e82);
+    }
+
     /// Sunken black panel.
     pub fn well(&mut self, [x, y, w, h]: Rect) {
         self.frame([x - 1, y - 1, w + 2, h + 2], SHADE, LIGHT);
@@ -96,43 +104,91 @@ impl Art {
         }
     }
 
-    /// Raised silver button face.
+    /// Raised button: a flat face inside a two-step bevel. It leaves the last row and column of `r` open and moves into them
+    /// while pressed.
     pub fn key(&mut self, [x, y, w, h]: Rect, down: bool) {
+        if down {
+            self.fill(x, y, w, h, EDGE);
+            self.fill(x + 1, y + 1, w - 1, h - 1, FACE_DOWN);
+            self.frame([x + 1, y + 1, w - 1, h - 1], FACE_LIP, FACE_MID);
+            return;
+        }
+        let (w, h) = (w - 1, h - 1);
+        self.fill(x, y, w, h, FACE);
+        self.frame([x + 1, y + 1, w - 3, h - 3], FACE_LIT, FACE_LIP);
+        self.frame([x, y, w, h], FACE_LIP, FACE_DARK);
+        self.fill(x + 1, y + h - 2, w - 2, 1, FACE_MID);
+        self.fill(x + w - 2, y + 1, 1, h - 2, FACE_MID);
+    }
+
+    /// Thumb of a slider or scroll bar: shaded silver in a black outline.
+    pub fn thumb(&mut self, [x, y, w, h]: Rect, down: bool) {
         self.fill(x, y, w, h, EDGE);
         let inner = [x + 1, y + 1, w - 2, h - 2];
-        if down {
-            self.grad(inner, FACE_DOWN, FACE_BOTTOM);
-            self.frame(inner, FACE_DARK, FACE_TOP);
-        } else {
-            self.grad(inner, FACE_TOP, FACE_BOTTOM);
-            self.frame(inner, 0xff_ffff, FACE_DARK);
+        let (top, bottom) = if down { (FACE_MID, FACE_LIP) } else { (0xe2_e8ee, 0x9a_a6b4) };
+        self.grad(inner, top, bottom);
+        self.frame(inner, if down { FACE_DARK } else { FACE_LIT }, FACE_DARK);
+    }
+
+    /// The shape marked `#` in `rows`, engraved in a button's face: dark along its top and left, lit along its bottom and right.
+    pub fn engrave(&mut self, x: i32, y: i32, rows: &[&str], down: bool) {
+        let at = |i: i32, j: i32| i >= 0 && j >= 0 && rows.get(j as usize).and_then(|r| r.as_bytes().get(i as usize)) == Some(&b'#');
+        let (dark, mid, lit) = if down { (EDGE, FACE_DARK, FACE_LIP) } else { (FACE_DARK, 0x99_a8ba, FACE_LIT) };
+        for (j, row) in rows.iter().enumerate() {
+            for i in 0..row.len() as i32 {
+                let j = j as i32;
+                let c = match () {
+                    () if !at(i, j) => continue,
+                    () if !at(i, j - 1) => dark,
+                    () if !at(i, j + 1) => lit,
+                    () if !at(i - 1, j) => dark,
+                    () if !at(i + 1, j) => lit,
+                    () => mid,
+                };
+                self.fill(x + i, y + j, 1, 1, c);
+            }
         }
+    }
+
+    /// Coloured pixels: `color` gives each letter of `rows` its colour, `None` leaves a hole.
+    pub fn pixels(&mut self, x: i32, y: i32, rows: &[&str], color: impl Fn(u8) -> Option<u32>) {
+        for (j, row) in rows.iter().enumerate() {
+            for (i, c) in row.bytes().enumerate() {
+                if let Some(c) = color(c) {
+                    self.fill(x + i as i32, y + j as i32, 1, 1, c);
+                }
+            }
+        }
+    }
+
+    /// The sunken on/off lamp of a toggle in the corner of its button `r`.
+    pub fn lamp(&mut self, [x, y, ..]: Rect, on: bool, down: bool) {
+        let (x, y) = (x + 4 + i32::from(down), y + 3 + i32::from(down));
+        self.frame([x, y, 5, 4], if down { EDGE } else { FACE_DARK }, if down { FACE_LIP } else { 0xd8_dcf4 });
+        self.fill(x + 1, y + 1, 3, 2, if on { 0x00_dc00 } else { 0x0c_5c0c });
     }
 
     /// Button with a caption; `led` draws the on/off lamp of a toggle.
     pub fn label_key(&mut self, r: Rect, text: &str, led: Option<bool>, down: bool) {
         self.key(r, down);
-        let [x, y, w, h] = r;
-        let d = i32::from(down);
-        let lamp = if led.is_some() { 6 } else { 0 };
         if let Some(on) = led {
-            self.fill(x + 3 + d, y + 3 + d, 4, 3, if on { 0x00_c800 } else { 0x4a_6a52 });
-            self.fill(x + 3 + d, y + 3 + d, 4, 1, if on { 0x90_ff90 } else { 0x6a_8a72 });
+            self.lamp(r, on, down);
         }
-        let tx = x + lamp + (w - lamp - text_w(text) + 1) / 2;
-        self.text(tx + d, y + (h - 5) / 2 + d, text, GLYPH);
+        let [x, y, w, h] = r;
+        let left = if led.is_some() { 10 } else { 2 };
+        let d = i32::from(down);
+        self.text(x + left + (w - 3 - left - text_w(text) + 1) / 2 + d, y + (h - 6) / 2 + d, text, if down { EDGE } else { GLYPH });
     }
 
     /// Title bar: gold ribs either side of the caption (`dim` when another window has the focus).
     pub fn title(&mut self, w: i32, text: &str, right: i32, dim: bool) {
         let tw = text_w(text) + text.len() as i32;
         let tx = (w - tw) / 2;
-        let (hi, lo) = if dim { (0x7c_7c8e, 0x3a_3a4c) } else { (GOLD, GOLD_DARK) };
+        let ribs = if dim { [0x7c_7c8e, 0x9a_9aac, 0x4a_4a5c, 0x3a_3a4c, 0x7c_7c8e] } else { [GOLD, 0xff_fbf0, 0x5e_584e, 0x3c_3428, GOLD] };
         for (x0, x1) in [(17, tx - 5), (tx + tw + 4, w - right)] {
-            for y in [4, 8] {
-                self.fill(x0, y, x1 - x0, 1, hi);
-                self.fill(x0, y + 1, x1 - x0, 1, mix(hi, lo, 0.5));
-                self.fill(x0, y + 2, x1 - x0, 1, lo);
+            self.fill(x0 - 1, 4, x1 - x0 + 2, 7, EDGE);
+            for (y, c) in ribs.into_iter().enumerate() {
+                self.fill(x0, 5 + y as i32, x1 - x0, 1, c);
             }
         }
         // Bold: each letter twice, one pixel apart, over its shadow.
@@ -145,29 +201,26 @@ impl Art {
         }
     }
 
-    /// 9x9 title-bar button.
+    /// 9x9 title-bar button: a bare gold shape, on a gold plate while pressed.
     pub fn title_key(&mut self, [x, y, w, h]: Rect, icon: TitleIcon, down: bool) {
-        self.fill(x, y, w, h, if down { GOLD_DARK } else { SHADE });
-        self.frame([x, y, w, h], GOLD_DARK, EDGE);
-        let c = if down { 0xff_f0c0 } else { GOLD };
-        match icon {
-            TitleIcon::Menu => {
-                for (dx, dy) in [(1, 5), (2, 3), (3, 2), (4, 4), (5, 6), (6, 5), (7, 3)] {
-                    self.fill(x + dx, y + dy, 1, 2, c);
-                }
-            }
-            TitleIcon::Minimize => self.fill(x + 2, y + 5, 5, 2, c),
-            TitleIcon::Shade => {
-                self.fill(x + 2, y + 2, 5, 2, c);
-                self.fill(x + 2, y + 6, 5, 1, c);
-            }
-            TitleIcon::Close => {
-                for i in 0..5 {
-                    self.fill(x + 2 + i, y + 2 + i, 1, 1, c);
-                    self.fill(x + 6 - i, y + 2 + i, 1, 1, c);
-                }
-            }
+        if down {
+            self.fill(x, y, w, h, 0xa8_9058);
         }
+        // Brown to cream, `a` to `e`.
+        let ramp = |c: u8| {
+            if icon == TitleIcon::Menu {
+                return (c != b'.').then_some(if down { EDGE } else { GOLD });
+            }
+            let c = c.checked_sub(b'a')?;
+            Some(mix(0x4e_4424, 0xf6_f8e8, f32::from(c) / 4.0))
+        };
+        let rows: &[&str] = match icon {
+            TitleIcon::Menu => &["", "..d......", ".dcd.....", ".d.d...d.", "dc.d..dcd", "...d..d.d", "...dcd...", "....d....", ""],
+            TitleIcon::Minimize => &["", "..aaaaa..", ".aaaaaaa.", ".bbbbbbb.", ".ccccccc.", ".ddddddd.", ".eeeeeee.", "..eeeee..", ""],
+            TitleIcon::Shade => &["", "..eeeee..", ".eeeeeee.", ".ccccccc.", ".bbbbbbb.", ".bbbbbbb.", ".bbbbbbb.", "..aaaaa..", ""],
+            TitleIcon::Close => &["", ".cbaaabc.", ".bdbabdb.", ".abdbdba.", ".aabebaa.", ".abdbdba.", ".bdbabdb.", ".cbaaabc.", ""],
+        };
+        self.pixels(x, y, rows, ramp);
     }
 
     /// Pixel text in the 5x5 cell font; characters it lacks leave a gap (see [`has_glyphs`]).
@@ -204,10 +257,16 @@ impl Art {
 
     /// Horizontal groove with a thumb; `at` is the thumb's left edge inside the groove.
     pub fn slider(&mut self, [x, y, w, h]: Rect, color: u32, at: i32, down: bool) {
-        self.fill(x, y + h / 2 - 2, w, 5, EDGE);
-        self.fill(x + 1, y + h / 2 - 1, w - 2, 1, mix(color, 0xff_ffff, 0.35));
-        self.fill(x + 1, y + h / 2, w - 2, 2, color);
-        self.key([x + at, y + 1, 14, 11], down);
+        // A sunken rounded groove, darker towards its top.
+        let top = y + h / 2 - 3;
+        self.fill(x + 1, top, w - 2, 6, EDGE);
+        self.fill(x, top + 1, w, 4, EDGE);
+        self.fill(x + 2, top + 6, w - 3, 1, LIGHT);
+        self.fill(x + 2, top + 1, w - 4, 1, mix(color, 0, 0.45));
+        self.fill(x + 1, top + 2, w - 2, 1, mix(color, 0, 0.2));
+        self.fill(x + 1, top + 3, w - 2, 2, color);
+        self.fill(x + 2, top + 5, w - 4, 1, mix(color, 0, 0.1));
+        self.thumb([x + at, y + 1, 14, 11], down);
         for i in 0..3 {
             self.fill(x + at + 4 + i * 2, y + 4, 1, 5, GLYPH);
         }
