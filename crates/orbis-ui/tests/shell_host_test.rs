@@ -9,8 +9,8 @@ use orbis_ui::state::ActiveNav;
 use serde_json::json;
 
 #[test]
-fn all_25_native_slots_map_to_a_renderer_surface() {
-    assert_eq!(NativeSlot::ALL.len(), 25);
+fn all_26_native_slots_map_to_a_renderer_surface() {
+    assert_eq!(NativeSlot::ALL.len(), 26);
     for slot in NativeSlot::ALL {
         let name = serde_json::to_value(slot).unwrap();
         assert_eq!(name, json!(slot.as_str()));

@@ -22,7 +22,7 @@ mod macos {
     const IGNORES_CYCLE: u64 = 1 << 6;
     const OCCLUSION_VISIBLE: u64 = 1 << 1;
 
-    fn ns_window(window: &gpui::Window) -> Option<id> {
+    pub(crate) fn ns_window(window: &gpui::Window) -> Option<id> {
         let handle = HasWindowHandle::window_handle(window).ok()?;
         let RawWindowHandle::AppKit(h) = handle.as_raw() else { return None };
         let view = h.ns_view.as_ptr() as id;
@@ -94,6 +94,9 @@ mod macos {
         })
     }
 }
+
+#[cfg(target_os = "macos")]
+pub(crate) use macos::ns_window;
 
 /// Puts a widget window on the desktop layer (`level_offset` -1 for the edit overlay under widgets).
 pub fn pin_to_desktop(window: &Window, level_offset: i64) {

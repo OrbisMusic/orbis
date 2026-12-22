@@ -31,8 +31,13 @@ fn rel(root: &Path, path: &Path) -> Option<String> {
 /// Raw `cx.notify()` calls on the app root: each redraws every view (D6-R2).
 const MAX_RAW_APP_NOTIFY: usize = 0;
 /// Code whose `cx.notify()` notifies another entity than the app root.
-const OTHER_ENTITIES: [&str; 4] =
-    ["crates/orbis-ui/src/desktop_widgets/", "crates/orbis-ui/src/spotlight/view", "crates/orbis-ui/src/region_views/", "crates/orbis-ui/src/tooltip.rs"];
+const OTHER_ENTITIES: [&str; 5] = [
+    "crates/orbis-ui/src/amp/host",
+    "crates/orbis-ui/src/desktop_widgets/",
+    "crates/orbis-ui/src/spotlight/view",
+    "crates/orbis-ui/src/region_views/",
+    "crates/orbis-ui/src/tooltip.rs",
+];
 
 /// `(path, source)` of every orbis-ui source file.
 fn ui_sources() -> Vec<(String, String)> {

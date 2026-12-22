@@ -15,6 +15,8 @@ impl OrbisApp {
         if cmd.starts_with("theme.") || cmd == "app.reset" {
             // Keep the View ▸ Layout tick in sync however the theme changed.
             crate::app_menus::set_localized_menus(cx, self.session.locale);
+            // The root render does it too, but the main window may be hidden behind the skin's small ones.
+            self.amp_sync(cx);
         }
         if cmd.starts_with("widgets.") {
             self.flush_widget_sync(cx);

@@ -180,6 +180,9 @@ impl OrbisApp {
         if self.engine_ui.tag_inspector.open && self.engine_ui.tag_inspector.focus.is_some() {
             return self.engine_ui.tag_inspector.active_buf_mut();
         }
+        if self.amp_typing() {
+            return Some(&mut self.amp.library.search);
+        }
         if self.page_table_mut().is_some_and(|tv| tv.popover == Some(crate::tracks::TracksPopover::FormatSelect)) {
             return self.page_table_mut().map(|tv| &mut tv.format_search);
         }
@@ -233,6 +236,7 @@ impl OrbisApp {
             None if self.engine_ui.tag_inspector.open && self.engine_ui.tag_inspector.focus.is_some() => {
                 self.engine_ui.tag_inspector.preview = None;
             }
+            None if self.amp_typing() => self.amp.library.relist(),
             None => {
                 if self.nav == ActiveNav::Settings
                     && self.ai_ui.active_field.is_some_and(|f| !matches!(f, AiInputField::ApiKey | AiInputField::AcoustIdKey | AiInputField::DiscogsToken))

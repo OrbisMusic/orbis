@@ -139,6 +139,7 @@ impl OrbisApp {
     pub(crate) fn invalidate(&mut self, d: Dirty, cx: &mut Context<'_, Self>) {
         // A page that opened or closed a detail on its own moved the titlebar's arrows and bookmark star (and history).
         let moved = matches!(d, Dirty::Local(_) | Dirty::Pages | Dirty::Library | Dirty::Layer(_)) && !self.nav_history.is_current(&self.current_location());
+        self.amp_follow(&d, cx);
         let r = self.dirty_regions(d) | if moved { self.dirty_regions(Dirty::Nav) } else { Region::NONE };
         self.notify_region(r, cx);
     }

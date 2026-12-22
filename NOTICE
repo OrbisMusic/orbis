@@ -7,6 +7,8 @@ This product includes vendored and bundled third-party software:
   See `vendor/gpui/LICENSE-APACHE` and `.github/licenses/LICENSE-GPUI`.
 - Taffy 0.9.0 (DioxusLabs and Taffy Contributors) — MIT
   See `.github/licenses/LICENSE-TAFFY`.
+- MacAmp (AlexReL) — MIT; window layout and snapping rules of the Classic Amp skin
+  See `.github/licenses/LICENSE-MACAMP`.
 - Lucide Icons (Lucide Icons and Contributors; Feather-derived icons MIT, Cole Bemis) — ISC
   See `.github/licenses/LICENSE-LUCIDE`.
 

@@ -1,0 +1,116 @@
+//! Hit-testing against the drawings, slider maths, and the skin switched on in a headless app.
+#![allow(clippy::unwrap_used)]
+
+use super::art::Art;
+use super::{eq_win, lib_win, list_win, main_win};
+use crate::region_views::Dirty;
+use crate::state::test_boot::{headless, settle};
+use gpui::TestAppContext;
+use orbis_deck::{LayoutTree, shipped_bytes, studio_reference_layout_v2};
+
+fn inside_window(a: &Art, w: i32, h: i32) {
+    assert!(!a.0.is_empty());
+    let out: Vec<_> = a.0.iter().filter(|r| r.x < 0 || r.y < 0 || r.x + r.w > w || r.y + r.h > h).collect();
+    assert!(out.is_empty(), "drawn outside {w}x{h}: {out:?}");
+}
+
+#[test]
+fn every_window_draws_inside_its_frame() {
+    let full = main_win::View {
+        transport: main_win::Transport::Playing,
+        secs: 5999.0,
+        countdown: true,
+        title: main_win::marquee(&"W".repeat(80), 7),
+        kbps: Some(9216),
+        khz: Some(192),
+        bars: [main_win::LEVELS; main_win::BARS],
+        peaks: [main_win::LEVELS; main_win::BARS],
+        volume: 100,
+        seek: Some(1.0),
+        repeat: Some("ONE"),
+        ..Default::default()
+    };
+    inside_window(&main_win::draw(&full), main_win::W, main_win::H);
+    inside_window(&main_win::draw(&main_win::View { shade: true, ..full }), main_win::W, main_win::SHADE_H);
+    let bands = (0..10).map(|i| (f64::from(20 << i), if i % 2 == 0 { 15.0 } else { -15.0 })).collect();
+    inside_window(&eq_win::draw(&eq_win::View { on: true, preamp: -24.0, bands, ..Default::default() }), main_win::W, main_win::H);
+    for menu in [list_win::Menu::Add, list_win::Menu::Rem, list_win::Menu::List] {
+        let geo = list_win::Geometry { w: 275, h: 116, len: 1_000_000, top: 999_999, menu: Some(menu), ..Default::default() };
+        let v = list_win::View { geo, ..Default::default() };
+        inside_window(&list_win::draw(&v), 275, 116);
+        inside_window(&list_win::draw_menu(&v), 275, 116);
+    }
+    for (w, h) in [(760, 520), (1165, 860)] {
+        inside_window(&lib_win::draw(&lib_win::Geometry { w, h, len: [9, 1_000_000, 50, 1_000_000], top: [0; 4] }, true, None), w, h);
+    }
+}
+
+#[test]
+fn sliders_reach_both_ends_and_rest_on_zero() {
+    assert_eq!((main_win::volume_at(0), main_win::volume_at(141), main_win::volume_at(300)), (0, 50, 100));
+    assert_eq!((main_win::seek_at(0, false), main_win::seek_at(264, false)), (0.0, 1.0));
+    assert_eq!((eq_win::gain_at(0), eq_win::gain_at(69), eq_win::gain_at(200)), (12.0, 0.0, -12.0));
+    assert_eq!((eq_win::freq_label(31.0), eq_win::freq_label(1000.0), eq_win::freq_label(2500.0)), ("31".into(), "1K".into(), "2.5K".into()));
+}
+
+#[test]
+fn the_playlist_hits_rows_menus_and_corner() {
+    use list_win::{Geometry, Hit, Item, Menu, snap_size};
+    let g = Geometry { w: 275, h: 232, len: 3, ..Default::default() };
+    assert_eq!((g.hit(20, 21), g.hit(20, 20 + 13 * 2), g.hit(20, 120)), (Some(Hit::Row(0)), Some(Hit::Row(2)), Some(Hit::Blank)));
+    assert_eq!((g.hit(50, 205), g.hit(270, 228)), (Some(Hit::Menu(Menu::Rem)), Some(Hit::Grip)));
+    let open = Geometry { menu: Some(Menu::Rem), ..g };
+    assert_eq!((open.hit(50, 170), open.hit(50, 205)), (Some(Hit::Item(Item::RemoveAll)), Some(Hit::Item(Item::RemoveSelected))));
+    let long = Geometry { len: 1_000_000, ..g };
+    assert_eq!((long.top_at(0), long.top_at(300)), (0, long.max_top()));
+    assert_eq!((snap_size(0, 0), snap_size(290, 131)), ((275, 116), (300, 145)));
+}
+
+#[test]
+fn the_library_hits_panes_columns_and_buttons() {
+    use lib_win::{Geometry, Hit, Pane};
+    let g = Geometry { w: 900, h: 600, top: [0, 10, 0, 0], len: [4, 500, 20, 2] };
+    let [x, y, w, _] = g.body(Pane::Artists);
+    assert_eq!(g.hit(x + 5, y + 1), Some(Hit::Row(Pane::Artists, 10)));
+    assert_eq!(g.hit(x + w + 2, y + 1), Some(Hit::Scroll(Pane::Artists)));
+    let [x, y, ..] = g.body(Pane::Tracks);
+    assert_eq!((g.hit(x + 5, y - 5), g.hit(x + 5, y + 40)), (Some(Hit::Head(0)), None));
+    assert_eq!((g.hit(895, 5), g.hit(400, 5)), (Some(Hit::Close), Some(Hit::Title)));
+}
+
+#[test]
+fn a_long_title_scrolls_and_a_short_one_stands_still() {
+    assert_eq!(main_win::marquee("short", 9), "short");
+    let long = "a".repeat(40);
+    assert!(main_win::marquee(&long, 40).starts_with("  ***  a"));
+}
+
+#[gpui::test]
+fn the_skin_opens_its_windows_with_the_layout_and_closes_them_after(cx: &mut TestAppContext) {
+    let (window, core) = headless(cx);
+    let layout = |cx: &mut TestAppContext, l: LayoutTree| {
+        window
+            .update(cx, |app, _, cx| {
+                app.shell.workspace.layout = l;
+                app.invalidate(Dirty::All, cx);
+            })
+            .unwrap();
+        settle(cx, &core);
+    };
+    layout(cx, serde_json::from_slice(shipped_bytes("layouts/classic-amp.json").unwrap()).unwrap());
+    assert_eq!(cx.windows().len(), 4);
+    let songs = |cx: &mut TestAppContext| window.update(cx, |app, _, _| (app.amp.views.len(), app.pages.tracks.total())).unwrap();
+    assert_eq!(songs(cx), (3, Some(200)), "three small windows, and the library lists every track");
+    window
+        .update(cx, |app, _, cx| {
+            app.amp.library.typing = true;
+            app.active_text_buf().expect("the search box has the keys").push_str("zzz no such song");
+            app.on_text_field_edited(cx);
+            app.repaint_text_field(cx);
+        })
+        .unwrap();
+    settle(cx, &core);
+    assert_eq!(songs(cx).1, Some(0));
+    layout(cx, studio_reference_layout_v2());
+    assert_eq!(cx.windows().len(), 1);
+}

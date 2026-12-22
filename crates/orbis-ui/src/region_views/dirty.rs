@@ -7,12 +7,12 @@ use gpui::SharedString;
 use orbis_deck::NativeSlot;
 use std::ops::{BitOr, BitOrAssign};
 
-// Bits 0..25 are the native slots in `NativeSlot` order, then the root, the player bar and its four parts, the ten
+// Bits 0..26 are the native slots in `NativeSlot` order, then the root, the player bar and its four parts, the ten
 // layers, and one bit for every mod block.
-const ROOT: u32 = 25;
-const PLAYER_BAR: u32 = 26;
-const LAYER0: u32 = 31;
-const MODS: u32 = 41;
+const ROOT: u32 = 26;
+const PLAYER_BAR: u32 = 27;
+const LAYER0: u32 = 32;
+const MODS: u32 = 42;
 const _: () = assert!(NativeSlot::ALL.len() == ROOT as usize, "one region bit per native slot");
 
 /// A set of views ([`ViewKey`]s), one bit each.
@@ -52,10 +52,11 @@ impl Region {
         Self(self.0 & !other.0)
     }
 
-    /// Every slot that shows a page: the stage router, the fixed pages and the playlist.
+    /// Every slot that shows a page: the stage router, the fixed pages, the playlist and the Classic Amp library.
     #[must_use]
     pub fn stage() -> Self {
-        let page = |s: &&NativeSlot| matches!(classify_slot(**s), SlotSurface::Stage | SlotSurface::Page(_) | SlotSurface::Playlist);
+        let page =
+            |s: &&NativeSlot| matches!(classify_slot(**s), SlotSurface::Stage | SlotSurface::Page(_) | SlotSurface::Playlist) || **s == NativeSlot::ClassicAmp;
         NativeSlot::ALL.iter().filter(page).fold(Self::NONE, |r, s| r | Self::of(&ViewKey::Slot(*s)))
     }
 

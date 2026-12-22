@@ -8,6 +8,10 @@ use orbis_deck::NativeSlot;
 
 impl OrbisApp {
     pub(super) fn handle_escape_key(&mut self) -> bool {
+        if self.modal.is_none() && self.amp_typing() {
+            self.amp.library.stop_typing();
+            return true;
+        }
         let has_overlay = self.modal.is_some()
             || self.karaoke_open
             || self.visualizer.open

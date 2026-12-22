@@ -1,4 +1,4 @@
-//! Embedded `defaults/` (Default + Classic Amp themes, layouts, and the classic-amp mod) synced into the config home.
+//! Embedded `defaults/` (the Default and Classic Amp themes and layouts) synced into the config home.
 
 use crate::shipped_sync::ShippedAsset;
 
@@ -12,14 +12,8 @@ macro_rules! shipped {
 }
 
 /// Every file under `defaults/`, keyed by its path relative to `~/.config/orbis-music/`.
-pub static SHIPPED_ASSETS: &[ShippedAsset] = shipped![
-    "layouts/studio-reference.json",
-    "layouts/classic-amp.json",
-    "themes/studio-reference.json",
-    "themes/classic-amp.json",
-    "mods/classic-amp/mod.json",
-    "mods/classic-amp/main.js",
-];
+pub static SHIPPED_ASSETS: &[ShippedAsset] =
+    shipped!["layouts/studio-reference.json", "layouts/classic-amp.json", "themes/studio-reference.json", "themes/classic-amp.json",];
 
 /// Shipped theme slugs in display order.
 pub const SHIPPED_THEMES: [&str; 2] = ["studio-reference", "classic-amp"];

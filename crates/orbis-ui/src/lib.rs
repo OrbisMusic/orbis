@@ -6,6 +6,7 @@ pub mod album_detail;
 pub mod album_logic;
 pub mod albums;
 pub mod alpha_bar;
+pub mod amp;
 pub mod app_launch;
 pub mod app_menus;
 pub mod artists;

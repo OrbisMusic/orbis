@@ -168,6 +168,7 @@ impl OrbisApp {
             rating_hover: None,
             mini_player: MiniPlayerState::default(),
             spotlight: Default::default(),
+            amp: Default::default(),
             desktop_widgets: Default::default(),
             queue_ui: QueueUiState::default(),
             queue,

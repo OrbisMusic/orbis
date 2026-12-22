@@ -190,6 +190,8 @@ pub struct OrbisApp {
     pub rating_hover: Option<(String, u8)>,
     pub mini_player: MiniPlayerState,
     pub spotlight: crate::spotlight::SpotlightState,
+    /// The Classic Amp skin's windows and library.
+    pub amp: crate::amp::AmpState,
     pub desktop_widgets: crate::desktop_widgets::DesktopWidgets,
     pub queue_ui: QueueUiState,
     /// The core-owned queue as the UI sees it (see `queue::view`).

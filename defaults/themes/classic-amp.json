@@ -30,7 +30,5 @@
   },
   "typography": { "ui_font": "Tahoma", "mono_font": "Menlo", "base_size": 12 },
   "chrome": { "corner_radius": 0, "border_width": 1, "vibrancy_opacity": 1.0, "window_blur": false },
-  "layout": "classic-amp",
-  "mini_player": { "mod": "classic-amp", "props": { "role": "main" }, "size": [300, 120] },
-  "mods": { "enable": ["classic-amp"] }
+  "layout": "classic-amp"
 }
