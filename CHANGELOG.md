@@ -3,6 +3,22 @@
 All notable changes to Orbis Music are documented in this file.
 Update the top version heading here (`## [X.Y.Z] - YYYY-MM-DD`) to update the version across the app, CLI, macOS bundle, and update checker automatically.
 
+## [0.9.28] - 2026-12-22
+
+### Added
+- **Karaoke by the real time of each word (`orbis-mcp`, `orbis-types`)**: LRCLIB has word times for a part of its songs, and Orbis now reads them: each word lights up when it is sung, and the last one of a line ends when the singing does. Lyrics timed by line work as before, with the time of a line shared out over its words.
+
+### Changed
+- **Lyrics that can run as karaoke come first (`orbis-mcp`, `orbis-ui`)**: lyrics timed by word are taken before those timed by line, and untimed ones only when there is nothing else. Word times are used only when the recording is as long as your file, within 2 seconds.
+  - Untimed lyrics inside a file or beside it give way to a timed version of the same words. The file itself is not changed.
+  - Tracks saved with untimed lyrics, or with lyrics written by an AI, are looked up again: an album left with untimed lyrics is asked for again after 30 days. Background lookups never put untimed lyrics in the place of timed ones.
+- **Songs are found under messy file names (`orbis-mcp`)**: track numbers, `Artist - Title`, video ids, `(Official MV)`, guests and the names of download sites no longer hide a song from LRCLIB, and neither does a missing artist. A song found by its title alone must be as long as the file, within 2 seconds.
+- **One more look at your library (`orbis-db`)**: albums already looked up are queued once more after the update, so their tracks get the better lyrics too. This needs "Auto-fetch metadata on scan" in Settings › Library to be on.
+- **LRCLIB (`orbis-mcp`)**: it is asked at most three times a second and left alone for a while when it refuses, like the other catalogs.
+
+### Fixed
+- **Lyrics (`orbis-mcp`)**: LRCLIB answers over 256 KB, common for well-known songs, are no longer thrown away.
+
 ## [0.9.27] - 2026-12-22
 
 ### Added
