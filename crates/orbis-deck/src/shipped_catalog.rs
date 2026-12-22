@@ -1,4 +1,4 @@
-//! Embedded `defaults/` (the Default, Classic Amp, Float Amp and Mini Player themes and layouts) synced into the config home.
+//! Embedded `defaults/` (the Default, Classic Amp, Float Amp and Steel Amp themes and layouts) synced into the config home.
 
 use crate::shipped_sync::ShippedAsset;
 
@@ -16,15 +16,15 @@ pub static SHIPPED_ASSETS: &[ShippedAsset] = shipped![
     "layouts/studio-reference.json",
     "layouts/classic-amp.json",
     "layouts/float-amp.json",
-    "layouts/mini-player.json",
+    "layouts/steel-amp.json",
     "themes/studio-reference.json",
     "themes/classic-amp.json",
     "themes/float-amp.json",
-    "themes/mini-player.json",
+    "themes/steel-amp.json",
 ];
 
 /// Shipped theme slugs in display order.
-pub const SHIPPED_THEMES: [&str; 4] = ["studio-reference", "classic-amp", "float-amp", "mini-player"];
+pub const SHIPPED_THEMES: [&str; 4] = ["studio-reference", "classic-amp", "float-amp", "steel-amp"];
 
 /// Raw bytes of a shipped asset, e.g. `shipped_bytes("themes/classic-amp.json")`.
 #[must_use]

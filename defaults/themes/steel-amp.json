@@ -1,9 +1,9 @@
 {
-  "id": "mini-player",
-  "name": "Mini Player",
+  "id": "steel-amp",
+  "name": "Steel Amp",
   "author": "Orbis",
   "version": "1.0.0",
   "mode": "adaptive",
   "takeover": true,
-  "layout": "mini-player"
+  "layout": "steel-amp"
 }

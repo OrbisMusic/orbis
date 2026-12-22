@@ -51,11 +51,11 @@ fn the_button_opens_the_mini_layout_and_goes_back_to_the_one_before(cx: &mut Tes
         settle(cx, &core);
         window.update(cx, |app, _, _| (app.shell.settings.theme.clone(), app.mini_player.active)).unwrap()
     };
-    assert_eq!(press(cx), ("mini-player".into(), true), "saved like any layout, so it is there after a restart");
+    assert_eq!(press(cx), ("steel-amp".into(), true), "saved like any layout, so it is there after a restart");
     assert_eq!(press(cx), ("studio-reference".into(), false));
     window.update(cx, |app, _, cx| app.run_ws_command("theme.switch", serde_json::json!({ "id": "float-amp" }), cx)).unwrap();
     settle(cx, &core);
-    assert_eq!(press(cx), ("mini-player".into(), true));
+    assert_eq!(press(cx), ("steel-amp".into(), true));
     assert_eq!(press(cx), ("float-amp".into(), false));
     let _ = std::fs::remove_dir_all(&root);
 }

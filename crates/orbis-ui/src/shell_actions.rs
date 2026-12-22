@@ -27,9 +27,9 @@ impl OrbisApp {
     pub(crate) fn shell_palette(&self) -> Palette {
         if self.shell.home.is_some() {
             let resolved = Palette::from_resolved(&self.shell.workspace.theme);
-            // The default look and the mini player are coloured by the user's palette pick (avatar ▸ Theme / Settings); skins with
+            // The default look and Steel Amp are coloured by the user's palette pick (avatar ▸ Theme / Settings); skins with
             // their own look (e.g. classic-amp) keep their pack colours. Sizes/fonts always come from the pack.
-            if matches!(self.shell.workspace.theme.id.as_str(), "studio-reference" | "mini-player") {
+            if matches!(self.shell.workspace.theme.id.as_str(), "studio-reference" | "steel-amp") {
                 return Palette { m: resolved.m, ..Palette::from_theme(self.session.theme, self.session.color_mode) };
             }
             return resolved;

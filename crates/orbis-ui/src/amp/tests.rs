@@ -162,7 +162,7 @@ fn the_skin_opens_its_windows_with_the_layout_and_closes_them_after(cx: &mut Tes
     assert_eq!((skin, pictures, same, cx.windows().len()), (Skin::Float, Some(Sprite::all().len()), true, 4));
     // The mini player takes the skin's place, and the skin comes back after it.
     let mini = |cx: &mut TestAppContext| (window.update(cx, |app, _, _| app.mini_player.active).unwrap(), cx.windows().len());
-    layout(cx, serde_json::from_slice(shipped_bytes("layouts/mini-player.json").unwrap()).unwrap());
+    layout(cx, serde_json::from_slice(shipped_bytes("layouts/steel-amp.json").unwrap()).unwrap());
     assert_eq!(mini(cx), (true, 1));
     layout(cx, serde_json::from_slice(shipped_bytes("layouts/float-amp.json").unwrap()).unwrap());
     assert_eq!(mini(cx), (false, 4));

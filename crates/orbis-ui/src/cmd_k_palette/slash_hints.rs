@@ -17,7 +17,7 @@ const SLASH_HINTS: &[SlashHint] = &[
     SlashHint { cmd: "/theme ", needs_arg: true, desc: "Switch theme by ID (/theme <id>)" },
     SlashHint { cmd: "/settings", needs_arg: false, desc: "Open Settings" },
     SlashHint { cmd: "/ai", needs_arg: false, desc: "Open AI Engine settings" },
-    SlashHint { cmd: "/mini", needs_arg: false, desc: "Toggle Mini Player" },
+    SlashHint { cmd: "/mini", needs_arg: false, desc: "Toggle Steel Amp" },
     SlashHint { cmd: "/widgets", needs_arg: false, desc: "Toggle desktop widget edit mode" },
     SlashHint { cmd: "/lens", needs_arg: false, desc: "Open Facet Lens" },
     SlashHint { cmd: "/orbit", needs_arg: false, desc: "Start Orbit Radio from current track" },

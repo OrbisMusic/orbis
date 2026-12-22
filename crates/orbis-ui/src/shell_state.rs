@@ -130,7 +130,7 @@ impl ShellHostState {
     }
 }
 
-/// Every mod mount required by `ws`: layout blocks, floating nodes, auto-docks, Mini Player.
+/// Every mod mount required by `ws`: layout blocks, floating nodes, auto-docks.
 pub fn mount_specs(ws: &ComposedWorkspace) -> Vec<ModMountSpec> {
     let spec = |key: String, name: &str, props: &Value| ModMountSpec { mount_key: key, mod_name: name.to_string(), props: props.clone() };
     let mut out = Vec::new();

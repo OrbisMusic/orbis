@@ -9,7 +9,7 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-const THEMES: [&str; 4] = ["studio-reference", "classic-amp", "float-amp", "mini-player"];
+const THEMES: [&str; 4] = ["studio-reference", "classic-amp", "float-amp", "steel-amp"];
 
 fn synced_home(tag: &str) -> (PathBuf, OrbisHome) {
     let root = std::env::temp_dir().join(format!("orbis-shipped-{tag}-{}", std::process::id()));
@@ -70,7 +70,7 @@ fn studio_reference_matches_builtin() {
 #[test]
 fn the_players_are_takeover_themes_on_their_native_slots() {
     let (root, home) = synced_home("players");
-    for (id, slot) in [("classic-amp", NativeSlot::ClassicAmp), ("float-amp", NativeSlot::FloatAmp), ("mini-player", NativeSlot::MiniPlayer)] {
+    for (id, slot) in [("classic-amp", NativeSlot::ClassicAmp), ("float-amp", NativeSlot::FloatAmp), ("steel-amp", NativeSlot::MiniPlayer)] {
         let settings = UserSettings { theme: id.into(), ..UserSettings::default() };
         let ws = resolve_workspace(&home, &settings, false, &BTreeMap::new(), None);
         assert_eq!(ws.theme.id, id);

@@ -140,7 +140,7 @@ fn mini_player_clock_ticks_without_player_bar(cx: &mut TestAppContext) {
     let (window, core) = playing(ActiveNav::Albums, 9.9, cx);
     window
         .update(cx, |app, _, cx| {
-            app.shell.workspace.layout = serde_json::from_slice(orbis_deck::shipped_bytes("layouts/mini-player.json").expect("shipped")).expect("layout");
+            app.shell.workspace.layout = serde_json::from_slice(orbis_deck::shipped_bytes("layouts/steel-amp.json").expect("shipped")).expect("layout");
             app.invalidate(Dirty::All, cx);
         })
         .expect("window open");

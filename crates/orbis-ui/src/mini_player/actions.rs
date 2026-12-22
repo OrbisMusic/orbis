@@ -18,13 +18,13 @@ impl OrbisApp {
         }
     }
 
-    /// Switches to the mini player layout, or from it to the one before.
+    /// Switches to the mini player layout (Steel Amp), or from it to the one before.
     pub(crate) fn toggle_mini_player(&mut self, cx: &mut Context<'_, Self>) {
         let id = if self.mini_player.active {
             // shortcut: the layout before is not saved, so after a restart this is Default; save it with the settings if that is missed.
             self.mini_player.back.clone().unwrap_or_else(|| "studio-reference".into())
         } else {
-            "mini-player".into()
+            "steel-amp".into()
         };
         self.run_ws_command("theme.switch", serde_json::json!({ "id": id }), cx);
     }

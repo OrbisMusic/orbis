@@ -1,6 +1,6 @@
 {
-  "id": "mini-player",
-  "name": "Mini Player",
+  "id": "steel-amp",
+  "name": "Steel Amp",
   "titlebar": "none",
   "root": { "kind": "block", "id": "mini", "content": { "native": "mini_player" } }
 }
