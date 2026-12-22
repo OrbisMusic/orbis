@@ -34,7 +34,7 @@ fn classify_and_check_json(home: &OrbisHome, target: &Path, bytes: &[u8]) -> Che
     };
 
     if let Some(obj) = val.as_object() {
-        const LAYOUT_KEYS: &[&str] = &["root", "floating", "titlebar", "traffic_lights", "window_blur", "toast_mod", "context_menu_mod"];
+        const LAYOUT_KEYS: &[&str] = &["root", "floating", "titlebar", "traffic_lights", "window_blur", "window", "toast_mod", "context_menu_mod"];
         if LAYOUT_KEYS.iter().any(|k| obj.contains_key(*k)) {
             return check_layout_bytes(bytes);
         }

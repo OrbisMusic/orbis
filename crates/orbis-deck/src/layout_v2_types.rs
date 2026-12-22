@@ -240,6 +240,16 @@ pub enum TitlebarMode {
     None,
 }
 
+/// The size of a player that is its own small window, in unzoomed points.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]
+pub struct WindowSpec {
+    pub width: f32,
+    pub height: f32,
+    /// No frame, shadow or backdrop: the window has the outline of what the layout draws.
+    #[serde(default)]
+    pub shaped: bool,
+}
+
 pub(crate) fn default_empty_object() -> Value {
     Value::Object(Default::default())
 }

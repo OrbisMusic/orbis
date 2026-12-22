@@ -35,7 +35,7 @@ pub(crate) fn render_content(h: &HostCtx<'_>, content: &BlockContent, key: &str,
         BlockContent::Native { native } => h.app.slot_element(*native, h.p, cx).or_else(|| render_native_slot(h.app, *native, h.p, h.meter, cx)),
         BlockContent::Mod { .. } => {
             let tree = h.app.shell.trees.get(key)?;
-            let mc = MatCtx { app: h.app, p: h.p, meter: h.meter, key };
+            let mc = MatCtx::new(h.app, h.p, h.meter, key);
             Some(materialize_ui_node(&mc, tree, "0", cx))
         }
     }

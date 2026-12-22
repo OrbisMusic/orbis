@@ -160,7 +160,7 @@ fn root_mouse_move(this: &mut OrbisApp, ev: &MouseMoveEvent, zoom: f32, window: 
         this.invalidate(Dirty::Layer(LayerKind::VizOverlay), cx);
     }
     if !this.shell.listeners.is_empty() {
-        let pos = serde_json::json!({ "x": f32::from(ev.position.x), "y": f32::from(ev.position.y) });
+        let pos = shell_materializer::pointer_json(ev.position, ev.modifiers, 0, zoom);
         this.shell_window_event(None, "window_mouse_move", pos);
     }
     if this.shell.drag_divider_to(f32::from(ev.position.x), f32::from(ev.position.y)) {
@@ -324,7 +324,7 @@ impl Render for OrbisApp {
         let here = self.current_location();
         self.nav_history.record(here);
         let live_meter = self.audio.meter_snapshot();
-        let mini_active = self.mini_player.active;
+        let mini_active = self.mini_player.is_native();
 
         self.sync_key_bindings(cx);
         // `editing` lets caret/clipboard chords (⌘←, ⌘C…) reach the focused field instead of their shortcut.
@@ -352,6 +352,7 @@ impl Render for OrbisApp {
                         window.on_mouse_event(move |ev: &gpui::MouseDownEvent, phase, _, cx| {
                             down.update(cx, |this, cx| match (phase, ev.button) {
                                 (gpui::DispatchPhase::Capture, _) => {
+                                    this.shell.press_taken = false;
                                     let had_input = this.shell.input.take().is_some();
                                     // Mod blocks draw the focused input's caret in their own views.
                                     if this.shell.focused_mod.take().is_some() || had_input {
@@ -404,6 +405,20 @@ impl Render for OrbisApp {
             views.begin_frame();
             root.child(views.tick_view(cx))
         };
+        if self.mini_player.page {
+            // The player keeps its size and place; Settings and what opens from it stay in the panel under it.
+            let (w, h) = self.mini_player.look.window_size();
+            let player =
+                if mini_active { self.layer_element(LayerKind::MiniPlayer, p, cx) } else { render_shell_window(self, p, &live_meter, cx).into_any_element() };
+            let panel = div().relative().mt(p.px(mini_player::page::GAP)).w(p.px(mini_player::page::W)).h(p.px(mini_player::page::H)).flex_shrink_0();
+            let layers = self
+                .open_layers(false, true)
+                .into_iter()
+                .filter(|(l, open)| *open && matches!(l, LayerKind::SettingsModal | LayerKind::Menus | LayerKind::Modal | LayerKind::Toast));
+            return root
+                .child(div().relative().w(gpui::px(w)).h(gpui::px(h)).flex_shrink_0().flex().flex_col().child(player))
+                .child(panel.children(layers.map(|(l, _)| self.layer_element(l, p, cx))));
+        }
         if mini_active {
             return root.child(self.layer_element(LayerKind::MiniPlayer, p, cx));
         }

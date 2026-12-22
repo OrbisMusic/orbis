@@ -65,6 +65,11 @@ fn frame_loop_is_0hz_idle_and_120hz_only_with_live_motion() {
     spinner.anims.push(AnimSpec::Spin { period_ms: 900 });
     tree.children.push(spinner);
     assert_eq!(tree_motion(&tree), (true, true, 300));
+    // What follows the music moves only while it plays.
+    let mut lamp = UiNodeSpec::new(UiNodeKind::Div);
+    let (prop, source) = (orbis_shell::AnimProp::Height, orbis_shell::LevelSource::Left);
+    lamp.anims.push(AnimSpec::Level { prop, source, from: 0.0, to: 9.0, band: 0, of: 0, steps: 0 });
+    assert_eq!(tree_motion(&lamp), (false, true, 0));
 }
 
 #[test]

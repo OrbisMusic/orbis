@@ -16,11 +16,22 @@ declare module "orbis-ui" {
     spawn(task: () => Promise<void> | void): void;
     readonly timer: OrbisTimer;
   }
-  export interface MouseEvent { x: number; y: number; button: number; shift: boolean; cmd: boolean; }
+  /** `x`, `y`: the pointer in the window, in the points a mod lays out in. `clicks`: 2 for a double click. */
+  export interface MouseEvent { x: number; y: number; clicks: number; shift: boolean; cmd: boolean; alt: boolean; ctrl: boolean; }
   export interface KeyEvent { key: string; shift: boolean; cmd: boolean; alt: boolean; ctrl: boolean; }
   export interface ScrollEvent { deltaX: number; deltaY: number; }
   export interface SizeEvent { width: number; height: number; }
   export interface LoopAnimOpts { from: number; to: number; period: number; }
+  /** What an element follows: a channel's level (`speaker_*` jumps with the bass, like a cone), or the loudest of band
+   *  `band` when the spectrum is cut into `of` bands (`band` 0 of 8 = the bass). */
+  export interface LevelOpts {
+    source: "left" | "right" | "speaker_left" | "speaker_right" | "band";
+    /** The value in silence and at full level. */
+    from: number; to: number;
+    band?: number; of?: number;
+    /** Moves in this many steps, like the lamps of an LED meter; smooth when left out. */
+    steps?: number;
+  }
   export interface TransitionOpts { prop: string; duration: number; }
   export interface AudioVizOpts { height?: number; color?: string; label?: string; bins?: number; }
   export interface CoverArtOpts { size?: number; radius?: number; }
@@ -37,6 +48,9 @@ declare module "orbis-ui" {
     p(px: number): this; px(px: number): this; py(px: number): this;
     pt(px: number): this; pb(px: number): this; pl(px: number): this; pr(px: number): this;
     m(px: number): this; mx(px: number): this; my(px: number): this;
+    /** Places the element inside its parent by `left`, `top`, `right` and `bottom`; later children are drawn on top. */
+    position_absolute(): this; left(px: number): this; top(px: number): this; right(px: number): this; bottom(px: number): this;
+    size_full(): this; flex_shrink(v: number): this; font_family(name: string): this;
     bg(color: string): this; bg_gradient(from: string, to: string, angle?: number): this;
     border(px: number): this; border_color(color: string): this;
     rounded(px: number): this; rounded_full(): this; shadow(preset?: string): this; opacity(v: number): this;
@@ -59,6 +73,10 @@ declare module "orbis-ui" {
     spin(periodMs: number): this;
     loop_anim(prop: string, opts: LoopAnimOpts): this;
     transition(opts: TransitionOpts): this;
+    /** Moves `prop` with the music, without running JavaScript. Give it once per property. */
+    level(prop: "opacity" | "w" | "h" | "left" | "top", opts: LevelOpts): this;
+    /** Pressing this element moves the window, except on children that take clicks themselves. */
+    window_drag(): this;
   }
 
   export class View<P = Record<string, unknown>> {
@@ -79,8 +97,13 @@ declare module "orbis-ui" {
   export function h_flex(): UiElement;
   export function v_flex(): UiElement;
   export function text(content: string): UiElement;
+  /** One of the app's own icons ("icons/play-fill.svg"), tinted by `text_color`. */
   export function svg(path: string): UiElement;
+  /** A picture in the mod's folder ("case.svg", "art/knob.png"; at most 1024 px a side, SVG at any size) or an absolute path. */
   export function image(path: string): UiElement;
+  /** Draws SVG elements in full colour in a `w` x `h` box: any shape, gradient or rotation.
+   *  drawing(40, 40, `<circle cx="20" cy="20" r="18" fill="silver"/>`) */
+  export function drawing(w: number, h: number, svgElements: string): UiElement;
   export function input(state: InputState): UiElement;
   export function button(label?: string): UiElement;
   export function scroll_area(handle?: ScrollHandle): UiElement;

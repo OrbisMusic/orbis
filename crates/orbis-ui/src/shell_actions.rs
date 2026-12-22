@@ -13,6 +13,7 @@ use crate::toast::ToastKind;
 use gpui::{Context, CursorStyle, Window};
 use orbis_deck::{NativeSlot, TitlebarMode};
 use orbis_shell::{ModActionRequest, ShellRequest};
+use orbis_types::{ColorMode, DeckThemeId};
 use serde_json::{Value, json};
 
 /// Per-frame layout facts the window body needs.
@@ -27,16 +28,25 @@ impl OrbisApp {
     pub(crate) fn shell_palette(&self) -> Palette {
         if self.shell.home.is_some() {
             let resolved = Palette::from_resolved(&self.shell.workspace.theme);
-            // The default look and the small players are coloured by the user's palette pick (avatar ▸ Theme / Settings); skins with
-            // their own look (e.g. classic-amp) keep their pack colours. Sizes/fonts always come from the pack.
-            if matches!(self.shell.workspace.theme.id.as_str(), "studio-reference" | "steel-amp" | "boombox-amp" | "pocket-amp") {
-                return Palette { m: resolved.m, ..Palette::from_theme(self.session.theme, self.session.color_mode) };
-            }
-            return resolved;
+            // The default look is coloured by the user's palette pick (avatar ▸ Theme / Settings), and so is Steel Amp, on its black
+            // screen; the two silver players are silver all through. Skins with their own look (e.g. classic-amp) keep their pack
+            // colours. Sizes/fonts always come from the pack.
+            let (theme, mode) = match self.shell.workspace.theme.id.as_str() {
+                "studio-reference" => (self.session.theme, self.session.color_mode),
+                "steel-amp" => (self.session.theme, ColorMode::Dark),
+                "boombox-amp" | "pocket-amp" => (DeckThemeId::GraphiteStudio, ColorMode::Light),
+                _ => return resolved,
+            };
+            return Palette { m: resolved.m, ..Palette::from_theme(theme, mode) };
         }
         let base = Palette::from_theme(self.session.theme, self.session.color_mode);
         let light = self.session.color_mode.is_light();
         apply_deck_theme(base, &self.active_deck_id, &self.engine_ui.deck_bundle.theme, light)
+    }
+
+    /// Settings stands in the frame of a skin or a small player, which has the title and the way out.
+    pub(crate) fn settings_framed(&self) -> bool {
+        self.mini_player.page || (self.amp.is_on() && settings_as_modal(&self.shell.workspace.layout))
     }
 
     /// Syncs traffic lights, re-renders dirty mod trees, and keeps frames coming while animating.
@@ -51,7 +61,7 @@ impl OrbisApp {
             has_titlebar: tree_has_slot(&tree.root, NativeSlot::Titlebar),
             settings_modal: settings_as_modal(tree) && self.nav == ActiveNav::Settings,
         };
-        let lights = tree.titlebar != TitlebarMode::None && !self.mini_player.active;
+        let lights = tree.titlebar != TitlebarMode::None && !self.mini_player.is_native() && !self.mini_player.is_shaped();
         if self.shell.traffic_lights != Some(lights) {
             self.shell.traffic_lights = Some(lights);
             if !cfg!(test) {
@@ -65,7 +75,8 @@ impl OrbisApp {
         self.shell.send_snapshot(&snap);
         self.shell.snap_cache = Some(snap);
         let vp = window.viewport_size();
-        let size = (f32::from(vp.width), f32::from(vp.height));
+        // The panel under a small player is not the player's.
+        let size = if self.mini_player.page { self.mini_player.look.window_size() } else { (f32::from(vp.width), f32::from(vp.height)) };
         if self.shell.viewport != size {
             self.shell.viewport = size;
             // shortcut: size_change fires on window resize, not per-element bounds changes.
@@ -77,7 +88,7 @@ impl OrbisApp {
     /// The window size mods see in `size_change`, in unzoomed points.
     fn size_payload(&self) -> Value {
         let ((w, h), zoom) = (self.shell.viewport, self.shell.zoom.max(0.1));
-        json!({ "w": w / zoom, "h": h / zoom })
+        json!({ "width": w / zoom, "height": h / zoom })
     }
 
     pub(crate) fn resize_cursor(&self) -> Option<CursorStyle> {
@@ -108,7 +119,7 @@ impl OrbisApp {
         trees || acted
     }
 
-    fn apply_mod_actions(&mut self, actions: Vec<ModActionRequest>, cx: &mut Context<'_, Self>) -> bool {
+    pub(crate) fn apply_mod_actions(&mut self, actions: Vec<ModActionRequest>, cx: &mut Context<'_, Self>) -> bool {
         let dirty = !actions.is_empty();
         let mut ran = 0_usize;
         for action in actions {
@@ -118,7 +129,9 @@ impl OrbisApp {
                     let msg = body.as_ref().map_or(title.clone(), |b| format!("{title}: {b}"));
                     self.toasts.push(kind, msg);
                 }
-                ModActionRequest::RunCommand { name, .. } if mod_may_not_run(&name) => {
+                ModActionRequest::RunCommand { name, .. }
+                    if mod_may_not_run(&name) || (needs_a_press(&name) && !std::mem::take(&mut self.shell.press_taken)) =>
+                {
                     self.toasts.push(ToastKind::Error, crate::i18n::tf(self.session.locale, "shell.cmd_unavailable", &[("name", &name)]));
                 }
                 // Mods get the AI volume cap (+10 per command, no unmute); the user's own volume paths stay direct.
@@ -161,6 +174,11 @@ impl OrbisApp {
 
 /// Commands a mod may run in one tick; the rest are dropped.
 const MAX_MOD_COMMANDS_PER_TICK: usize = 8;
+
+/// Commands a mod runs only for a button the user pressed, once per press: a mod must not close the app each time it starts.
+fn needs_a_press(cmd: &str) -> bool {
+    matches!(cmd, "theme.next" | "theme.back" | "window.close" | "window.minimize" | "app.add_folder")
+}
 
 /// Commands that change which mods run or wipe the user's setup; only the user may trigger them.
 fn mod_may_not_run(cmd: &str) -> bool {

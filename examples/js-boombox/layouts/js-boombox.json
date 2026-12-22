@@ -1,0 +1,7 @@
+{
+  "id": "js-boombox",
+  "name": "JS Boombox",
+  "titlebar": "none",
+  "window": { "width": 654, "height": 324, "shaped": true },
+  "root": { "kind": "block", "id": "boombox", "content": { "mod": "js-boombox" } }
+}

@@ -1,11 +1,16 @@
 #![allow(clippy::unwrap_used)]
 
+use super::Look;
 use super::actions::{knob_turn, pointer_deg, spring_step};
 use super::lcd::marquee_offset;
 use super::lcd::{MARQUEE_GAP, MARQUEE_PAUSE_SECS, MARQUEE_PT_PER_SEC};
+use crate::render_counters::{LayerKind, ViewKey};
 use crate::state::test_boot::{headless, settle};
-use gpui::TestAppContext;
+use crate::state::{ActiveNav, OrbisApp};
+use gpui::{Modifiers, MouseButton, TestAppContext, VisualTestContext, WindowHandle, point, px};
+use orbis_control::CoreFake;
 use orbis_deck::{OrbisHome, SHIPPED_ASSETS, sync_shipped_workspace};
+use std::path::{Path, PathBuf};
 
 #[test]
 fn knob_turns_relative_and_wraps() {
@@ -38,14 +43,130 @@ fn spring_settles_on_target() {
     assert!((x - 80.0).abs() < 0.1 && v.abs() < 1.0, "x={x} v={v}");
 }
 
-#[gpui::test]
-fn the_button_opens_the_mini_layout_and_goes_back_to_the_one_before(cx: &mut TestAppContext) {
-    let root = std::env::temp_dir().join(format!("orbis-mini-layout-{}", std::process::id()));
+/// An app with the shipped layouts and the example player in its own folder.
+fn at_home(tag: &str, cx: &mut TestAppContext) -> (PathBuf, WindowHandle<OrbisApp>, CoreFake) {
+    let root = std::env::temp_dir().join(format!("orbis-mini-{tag}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     let home = OrbisHome::open(root.clone()).unwrap();
     sync_shipped_workspace(&home, SHIPPED_ASSETS).unwrap();
+    let example = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/js-boombox");
+    std::fs::create_dir_all(root.join("mods/js-boombox")).unwrap();
+    for dir in ["mods/js-boombox", "layouts", "themes"] {
+        for file in std::fs::read_dir(example.join(dir)).unwrap().flatten() {
+            std::fs::copy(file.path(), root.join(dir).join(file.file_name())).unwrap();
+        }
+    }
     let (window, core) = headless(cx);
     window.update(cx, |app, _, _| app.shell.home = Some(home)).unwrap();
+    (root, window, core)
+}
+
+fn pick(window: WindowHandle<OrbisApp>, id: &str, core: &CoreFake, cx: &mut TestAppContext) {
+    window.update(cx, |app, _, cx| app.run_ws_command("theme.switch", serde_json::json!({ "id": id }), cx)).unwrap();
+    settle(cx, core);
+}
+
+#[gpui::test]
+fn every_small_player_opens_settings_under_itself(cx: &mut TestAppContext) {
+    let (root, window, core) = at_home("page", cx);
+    // Picked on the Settings page, which stays behind.
+    window.update(cx, |app, _, _| app.open_settings()).unwrap();
+    for id in ["steel-amp", "boombox-amp", "pocket-amp", "js-boombox"] {
+        pick(window, id, &core, cx);
+        let (before, small) = window
+            .update(cx, |app, _, _| {
+                assert!(app.mini_player.active && !app.mini_player.page, "{id}");
+                (app.counters.snapshot(), app.mini_player.window_size(1.0))
+            })
+            .unwrap();
+        window.update(cx, |app, _, cx| app.run_shortcut("nav.settings", cx)).unwrap();
+        settle(cx, &core);
+        window
+            .update(cx, |app, _, _| {
+                assert!(app.mini_player.page && app.settings_framed() && app.mini_player.is_shaped(), "{id}");
+                assert!(app.counters.since(&before).contains_key(&ViewKey::Layer(LayerKind::SettingsModal)), "{id}: the page is drawn");
+                let (w, h) = app.mini_player.window_size(1.0);
+                assert!(w >= 700.0 && h > small.1 + 400.0, "{id}: {w} x {h}");
+            })
+            .unwrap();
+        cx.simulate_keystrokes(window.into(), "escape");
+        settle(cx, &core);
+        window
+            .update(cx, |app, _, _| {
+                assert_eq!((app.mini_player.page, app.mini_player.window_size(1.0), app.nav == ActiveNav::Settings), (false, small, false), "{id}");
+            })
+            .unwrap();
+    }
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[gpui::test]
+fn a_javascript_player_is_drawn_and_its_buttons_and_case_work(cx: &mut TestAppContext) {
+    let (root, window, core) = at_home("js", cx);
+    pick(window, "js-boombox", &core, cx);
+    // Its picture comes from the thread that runs mods.
+    let mut drawn = false;
+    for _ in 0..400 {
+        settle(cx, &core);
+        drawn = window
+            .update(cx, |app, _, cx| {
+                app.on_tick(cx);
+                assert!(app.shell.errors.is_empty(), "{:?}", app.shell.errors);
+                !app.shell.trees.is_empty()
+            })
+            .unwrap();
+        if drawn {
+            break;
+        }
+    }
+    assert!(drawn, "the mod answered");
+    settle(cx, &core);
+    window.update(cx, |app, _, _| assert_eq!(app.mini_player.look, Look::Own { w: 654.0, h: 324.0, shaped: true })).unwrap();
+    let mut vcx = VisualTestContext::from_window(window.into(), cx);
+    let at = |x: f32, y: f32| point(px((x - 3.0) * 1.5), px((y - 8.0) * 1.5));
+    let held = |cx: &mut VisualTestContext, x: f32, y: f32| {
+        cx.simulate_mouse_down(at(x, y), MouseButton::Left, Modifiers::default());
+        let held = window.update(cx, |app, _, _| app.mini_player.grab.is_some()).unwrap();
+        cx.simulate_mouse_up(at(x, y), MouseButton::Left, Modifiers::default());
+        held
+    };
+    assert!(held(&mut vcx, 220.0, 20.0), "the case moves the window");
+    assert!(!held(&mut vcx, 154.0, 171.0), "a knob does not");
+    assert!(!held(&mut vcx, 269.0, 120.0), "nor does a button");
+    // That was SET.
+    let mut open = false;
+    for _ in 0..400 {
+        settle(cx, &core);
+        open = window
+            .update(cx, |app, _, cx| {
+                app.on_tick(cx);
+                app.mini_player.page
+            })
+            .unwrap();
+        if open {
+            break;
+        }
+    }
+    assert!(open, "SET opens Settings");
+    // Leaving the layout takes a press on the mod, and each press counts once.
+    let next = |pressed: bool, cx: &mut TestAppContext| {
+        window
+            .update(cx, |app, _, cx| {
+                app.shell.press_taken = pressed;
+                let ask = || orbis_shell::ModActionRequest::RunCommand { name: "theme.back".into(), args: serde_json::json!({}) };
+                app.apply_mod_actions(vec![ask(), ask()], cx);
+                (app.shell.settings.theme.clone(), app.toasts.is_empty())
+            })
+            .unwrap()
+    };
+    assert_eq!(next(false, cx), ("js-boombox".into(), false));
+    assert_eq!(next(true, cx).0, "studio-reference");
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[gpui::test]
+fn the_button_opens_the_mini_layout_and_goes_back_to_the_one_before(cx: &mut TestAppContext) {
+    let (root, window, core) = at_home("layout", cx);
     let press = |cx: &mut TestAppContext| {
         window.update(cx, |app, _, cx| app.run_shortcut("app.mini_player", cx)).unwrap();
         settle(cx, &core);

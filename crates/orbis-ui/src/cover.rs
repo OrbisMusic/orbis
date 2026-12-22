@@ -1,5 +1,6 @@
 use cache::{CoverSrc, rounded_cover};
-use gpui::{AnyElement, Corners, IntoElement, Pixels, Styled};
+use gpui::{AnyElement, Corners, IntoElement, Pixels, SharedString, Styled};
+use orbis_shell::SvgMarkup;
 use std::borrow::Cow;
 use std::path::{Path as FsPath, PathBuf};
 
@@ -85,14 +86,21 @@ fn cover_fill(cover_path: Option<&FsPath>, seed: &str, radius: Pixels, grayscale
     rounded_cover(src, Corners::all(radius), grayscale).size_full().into_any_element()
 }
 
-/// A mod `image` node: cover-fit with the node's own corner radius.
-pub fn render_cover_image(path: PathBuf, radius: Pixels) -> AnyElement {
+/// A mod `image` node: cover-fit with the node's own corner radius; nothing until it is ready.
+pub fn render_cover_image(path: PathBuf, radius: Pixels) -> Option<AnyElement> {
     // Scaled off the UI thread like every cover: a mod's path is never opened or decoded during paint.
-    let src = match crate::thumb_cache::resolve_thumbnail(&path, true) {
-        Some(thumb) => CoverSrc::File(thumb),
-        None => pattern_src(&path.to_string_lossy(), PATTERN_SIDE),
-    };
-    rounded_cover(src, Corners::all(radius), false).size_full().into_any_element()
+    let thumb = crate::thumb_cache::resolve_thumbnail(&path, true)?;
+    Some(rounded_cover(CoverSrc::File(thumb), Corners::all(radius), false).size_full().into_any_element())
+}
+
+/// A mod `drawing` node. `place` names the element, and `zoom` the UI's scale there.
+pub fn render_drawing(place: SharedString, zoom: f32, svg: &SvgMarkup) -> AnyElement {
+    cache::drawing(place, zoom, svg.clone()).size_full().into_any_element()
+}
+
+/// `true` once after a drawing was finished: the mods must be painted again.
+pub(crate) fn drawings_landed() -> bool {
+    cache::landed()
 }
 
 /// A mix's square artwork: its own cover when it has one, else its bundled backdrop.

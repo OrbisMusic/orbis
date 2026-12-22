@@ -4,7 +4,7 @@ pub use crate::layout_v2_ops::studio_reference_layout_v2;
 use crate::layout_v2_ops::{apply_node_overrides, collect_node_mods, is_stage_or_settings, node_has_stage_or_settings, validate_tree};
 pub use crate::layout_v2_types::{
     BackgroundSpec, BlockContent, BorderSpec, DividerSpec, FloatingAlign, FloatingEdge, NativeSlot, NodePadding, NodeProps, NodeSize, ShadowSpec, StackActive,
-    TitlebarMode,
+    TitlebarMode, WindowSpec,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -118,6 +118,9 @@ pub struct LayoutTree {
     pub traffic_lights: Option<[f32; 2]>,
     #[serde(default)]
     pub window_blur: Option<bool>,
+    /// The window takes this size while the layout is on, and its own back after.
+    #[serde(default)]
+    pub window: Option<WindowSpec>,
     #[serde(default)]
     pub toast_mod: Option<String>,
     #[serde(default)]

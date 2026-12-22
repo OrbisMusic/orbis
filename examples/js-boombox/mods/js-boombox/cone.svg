@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="129" height="129" viewBox="-43 -43 86 86">
+<defs>
+<radialGradient id="cone" cx=".55" cy=".45" r=".55"><stop offset="0" stop-color="#3a3a3a"/><stop offset=".7" stop-color="#404040"/><stop offset=".93" stop-color="#4b4b4b"/><stop offset="1" stop-color="#2b2b2b"/></radialGradient>
+<pattern id="holes" width="3.2" height="5.4" patternUnits="userSpaceOnUse"><circle cx=".8" cy="1.35" r=".95" fill="#fff"/><circle cx="2.4" cy="4.05" r=".95" fill="#fff"/></pattern>
+</defs>
+<circle r="41" fill="url(#cone)"/><circle r="38" fill="url(#holes)" opacity=".1"/>
+<circle r="41" fill="none" stroke="#686868" stroke-width=".9"/><circle r="38.500" fill="none" stroke="#292929" stroke-width="1.500"/>
+</svg>

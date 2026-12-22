@@ -8,7 +8,7 @@ mod dock;
 mod eq_win;
 mod float;
 mod float_art;
-mod float_paint;
+pub(crate) mod float_paint;
 pub(crate) mod host;
 mod lib_win;
 mod library;
@@ -17,7 +17,7 @@ pub(crate) mod main_win;
 #[cfg(test)]
 mod tests;
 
-pub use library::render_library;
+pub use library::{render_library, render_page};
 
 use crate::desktop_widgets::manager::close_deferred;
 use crate::mini_player::WindowFrame;
@@ -119,6 +119,8 @@ pub struct AmpState {
     lib_size: Option<(f64, f64)>,
     /// `amp_room` when last looked at.
     room: (f64, f64),
+    /// The library window came up for a page and goes with it.
+    guest: bool,
     drag: Option<Drag>,
     /// The app window's frame before the skin took it.
     before: Option<WindowFrame>,
@@ -141,6 +143,7 @@ impl Default for AmpState {
             list_size: (list_win::MIN_W, 232),
             lib_size: None,
             room: (0.0, 0.0),
+            guest: false,
             drag: None,
             before: None,
             library: library::Library::default(),
@@ -279,7 +282,9 @@ impl OrbisApp {
         }
         let room = self.amp_room();
         if room != std::mem::replace(&mut self.amp.room, room) {
-            if self.amp.is_open(Win::Library) {
+            if room.0 == 0.0 && std::mem::take(&mut self.amp.guest) {
+                self.amp_show(Win::Library, false, cx);
+            } else if self.amp.is_open(Win::Library) {
                 self.amp_fit(cx);
             } else if room.0 > 0.0 {
                 self.amp_show(Win::Library, true, cx);
@@ -309,6 +314,9 @@ impl OrbisApp {
         let n = self.amp.numbers[win as usize];
         let (now, others): (Vec<_>, Vec<_>) = self.amp.frames().into_iter().partition(|s| s.0 == win);
         let mut moves = Vec::new();
+        if on && win == Win::Library && now.is_empty() {
+            self.amp.guest = self.amp_room().0 > 0.0;
+        }
         if on && win == Win::Library {
             moves.extend(self.amp_dock(false).filter(|_| now.is_empty()).map(|f| (n, f)));
         } else if win != Win::Library && on == now.is_empty() {

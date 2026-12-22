@@ -23,7 +23,7 @@ mod vm_exec;
 pub mod vm_instance;
 mod vm_ops;
 
-pub use anim::{AnimClock, AnimProp, AnimSample, AnimSpec, FRAME_INTERVAL_120HZ, TARGET_REFRESH_HZ, tree_has_live_motion};
+pub use anim::{AnimClock, AnimProp, AnimSample, AnimSpec, AudioLevels, FRAME_INTERVAL_120HZ, LevelSource, TARGET_REFRESH_HZ, tree_has_live_motion};
 pub use capabilities::{CapError, CapabilityEnforcer, is_shipped_mod_verified};
 pub use checker::{CheckReport, check_path};
 pub use error::{Error, Result};
@@ -36,6 +36,6 @@ pub use module_loader::{JS_PRELUDE_ORBIS, JS_PRELUDE_UI, ModModuleLoader, ModMod
 pub use runtime::{ModMountSpec, ShellRuntime};
 pub use runtime_thread::{ShellReply, ShellRequest, ShellThread};
 pub use shell_budget::{CPU_CAP, CPU_WINDOW, MAX_LIVE_VMS, TOTAL_HEAP_LIMIT_BYTES};
-pub use spec::{EventSpec, UiNodeKind, UiNodeSpec};
+pub use spec::{EventSpec, SvgMarkup, UiNodeKind, UiNodeSpec};
 pub use style::{GradientSpec, StyleSpec, resolve_color};
 pub use vm_instance::{ModVmInstance, SHELL_CLOSE_BUDGET_MS, SHELL_HEAP_LIMIT_BYTES, SHELL_RENDER_BUDGET_MS};

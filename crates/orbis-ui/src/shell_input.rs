@@ -41,7 +41,13 @@ impl OrbisApp {
     /// `on_key_down` handlers. Returns `true` only when a mod input consumed the key.
     pub(crate) fn handle_mod_input_key(&mut self, ev: &KeyDownEvent, cx: &mut Context<'_, Self>) -> bool {
         let key = ev.keystroke.key.clone();
-        let payload = |value: Option<&str>| json!({ "key": key, "chord": keystroke_chord(&ev.keystroke), "value": value });
+        let payload = |value: Option<&str>| {
+            let m = &ev.keystroke.modifiers;
+            json!({
+                "key": key, "chord": keystroke_chord(&ev.keystroke), "value": value,
+                "shift": m.shift, "cmd": m.platform, "alt": m.alt, "ctrl": m.control,
+            })
+        };
         let m = &ev.keystroke.modifiers;
         if m.platform || m.control {
             return false;

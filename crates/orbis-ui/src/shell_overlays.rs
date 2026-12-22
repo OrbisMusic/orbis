@@ -89,6 +89,12 @@ pub(crate) fn render_mod_overlays(h: &HostCtx<'_>, cx: &mut Context<'_, OrbisApp
 
 /// Settings in a native modal for layouts that mount neither `stage` nor `settings`.
 pub fn render_settings_modal(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
+    if app.mini_player.page {
+        return crate::mini_player::page::render(app, p, cx);
+    }
+    if app.amp.is_on() {
+        return crate::amp::render_page(app, p, cx);
+    }
     div()
         .id("settings-modal-backdrop")
         .occlude()

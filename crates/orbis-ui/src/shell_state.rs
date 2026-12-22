@@ -6,7 +6,7 @@ use orbis_deck::{
 };
 use orbis_shell::{ModMountSpec, ShellThread, UiNodeSpec};
 use serde_json::{Value, json};
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 use std::time::Instant;
@@ -72,6 +72,10 @@ pub struct ShellHostState {
     pub drag: Option<DividerDrag>,
     pub(crate) traffic_lights: Option<bool>,
     pub shared_rev: u64,
+    /// The last press was on a control of a mod, not on its `window_drag` element (see `needs_a_press`).
+    pub(crate) press_taken: bool,
+    /// The levels mods last drew, and when (`fall_back`).
+    levels: Cell<Option<([[f32; 2]; 2], Instant)>>,
     pub(crate) snap_cache: Option<orbis_shell::OrbisHostSnapshot>,
     /// (tracks_rev, track count, liked_rev) the cached snapshot's library list was built for.
     pub(crate) snap_tracks_key: (u64, usize, u64),
@@ -107,6 +111,8 @@ impl ShellHostState {
             drag: None,
             traffic_lights: None,
             shared_rev: 0,
+            press_taken: false,
+            levels: Cell::new(None),
             snap_cache: None,
             snap_tracks_key: (0, 0, 0),
         }
@@ -119,6 +125,18 @@ impl ShellHostState {
 
     pub fn mount_error(&self, key: &str) -> Option<&str> {
         self.errors.get(key).map(String::as_str)
+    }
+
+    /// The levels to draw: up at once, back over a few frames, like a needle or a cone on its spring.
+    pub(crate) fn fall_back(&self, levels: [[f32; 2]; 2], now: Instant) -> [[f32; 2]; 2] {
+        let mut out = levels;
+        if let Some((last, at)) = self.levels.get() {
+            // 0.86 a frame at 120 Hz, however often it is asked.
+            let keep = 0.86_f32.powf(now.saturating_duration_since(at).as_secs_f32() * 120.0);
+            out.iter_mut().flatten().zip(last.iter().flatten()).for_each(|(v, last)| *v = v.max(last * keep));
+        }
+        self.levels.set(Some((out, now)));
+        out
     }
 
     pub fn elapsed_ms(&self) -> u64 {

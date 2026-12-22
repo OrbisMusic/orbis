@@ -1,18 +1,20 @@
 //! Persistent per-mod QuickJS VM instance with heap cap, interrupt budgets, and retained `View`.
 
+mod art;
 mod state;
 
 use crate::error::Result;
 use crate::host_bridge::{HostBridgeState, ModVmServices, OrbisHostSnapshot};
 use crate::module_loader::{ModModuleLoader, ModModuleResolver};
-use crate::spec::UiNodeSpec;
+use crate::spec::{UiNodeKind, UiNodeSpec};
 use crate::vm_bindings::register_host_bindings;
 use crate::vm_exec::{call_view_init, instantiate_view, js_err, run_with_budget};
 use orbis_deck::ModManifest;
 use rquickjs::function::This;
 use rquickjs::{Context, Function, Module, Object, Persistent, Runtime, Value};
 use std::cell::RefCell;
-use std::path::Path;
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
@@ -38,6 +40,9 @@ pub struct ModVmInstance {
     pub(crate) rt: Runtime,
     pub(crate) bridge: Rc<RefCell<HostBridgeState>>,
     pub(crate) last_tree: UiNodeSpec,
+    mod_dir: PathBuf,
+    /// The mod's own pictures by the name it calls them; a reload makes a new VM, and so reads them again.
+    art: HashMap<String, UiNodeKind>,
     pub(crate) last_rendered_revision: Option<u64>,
     pub(crate) tripped: bool,
     pub(crate) shut_down: bool,
@@ -100,6 +105,7 @@ impl ModVmInstance {
         };
 
         let mut vm = Self::empty(rt, Some(ctx), bridge);
+        vm.mod_dir = mod_dir.to_path_buf();
         vm.initialize_module();
         Ok(vm)
     }
@@ -111,6 +117,8 @@ impl ModVmInstance {
             rt,
             bridge,
             last_tree: UiNodeSpec::default(),
+            mod_dir: PathBuf::new(),
+            art: HashMap::new(),
             last_rendered_revision: None,
             tripped: false,
             shut_down: false,
@@ -176,7 +184,7 @@ impl ModVmInstance {
         // The tree is rebuilt natively every frame, outside the JS time budget.
         let parsed = parsed.and_then(|t| match t.node_count() {
             n if n > MAX_UI_NODES => Err(format!("render returned {n} nodes (max {MAX_UI_NODES})")),
-            _ => Ok(t),
+            _ => self.find_art(t),
         });
         match parsed {
             Ok(tree) => {

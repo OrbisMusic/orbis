@@ -2,8 +2,10 @@ use crate::anim::AnimSpec;
 use crate::style::StyleSpec;
 use orbis_deck::NativeSlot;
 use serde::{Deserialize, Serialize};
+use std::hash::{DefaultHasher, Hash, Hasher};
+use std::sync::Arc;
 
-/// All 17 declarative UI element kinds emitted by the `"orbis-ui"` QuickJS DSL.
+/// All 18 declarative UI element kinds emitted by the `"orbis-ui"` QuickJS DSL.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum UiNodeKind {
@@ -20,6 +22,10 @@ pub enum UiNodeKind {
         path: String,
         #[serde(default)]
         fit: Option<String>,
+    },
+    /// The mod's own SVG, in full colour.
+    Drawing {
+        svg: SvgMarkup,
     },
     Input {
         state_id: String,
@@ -77,6 +83,40 @@ pub enum UiNodeKind {
     },
 }
 
+/// SVG text with its hash, made once: the UI looks a drawing up in every frame that shows it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(from = "String", into = "String")]
+pub struct SvgMarkup {
+    text: Arc<str>,
+    hash: u64,
+}
+
+impl SvgMarkup {
+    #[must_use]
+    pub fn text(&self) -> &Arc<str> {
+        &self.text
+    }
+
+    #[must_use]
+    pub fn hash(&self) -> u64 {
+        self.hash
+    }
+}
+
+impl From<String> for SvgMarkup {
+    fn from(text: String) -> Self {
+        let mut h = DefaultHasher::new();
+        text.hash(&mut h);
+        Self { hash: h.finish(), text: text.into() }
+    }
+}
+
+impl From<SvgMarkup> for String {
+    fn from(svg: SvgMarkup) -> Self {
+        svg.text.as_ref().into()
+    }
+}
+
 /// Optional JS callback handler IDs registered on a [`UiNodeSpec`] element.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(default)]
@@ -89,6 +129,8 @@ pub struct EventSpec {
     pub window_mouse_move: Option<u32>,
     pub window_mouse_up: Option<u32>,
     pub size_change: Option<u32>,
+    /// Pressing the element moves the window.
+    pub window_drag: bool,
 }
 
 /// Serializable virtual UI node tree produced by QuickJS `View::render` and rendered by `orbis-ui`.

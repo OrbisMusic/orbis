@@ -74,7 +74,7 @@ fn render_region(app: &OrbisApp, key: &ViewKey, cx: &mut Context<'_, OrbisApp>) 
         ViewKey::Slot(slot) => render_native_slot(app, *slot, p, &app.audio.meter_snapshot(), cx).into_iter().collect(),
         ViewKey::Mod(k) => {
             let meter = app.audio.meter_snapshot();
-            let mc = MatCtx { app, p, meter: &meter, key: k.as_str() };
+            let mc = MatCtx::new(app, p, &meter, k.as_str());
             app.shell.trees.get(k.as_str()).map(|tree| materialize_ui_node(&mc, tree, "0", cx)).into_iter().collect()
         }
         ViewKey::Layer(l) => crate::layers::render_layer(app, *l, p, cx),

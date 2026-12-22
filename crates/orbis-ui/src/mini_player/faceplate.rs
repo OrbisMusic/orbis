@@ -2,7 +2,7 @@ use super::ROW_H;
 use crate::assets::icon_svg;
 use crate::i18n::t;
 use crate::region_views::Dirty;
-use crate::state::OrbisApp;
+use crate::state::{OrbisApp, SettingsTab};
 use crate::theme::Palette;
 use crate::tooltip::IconTip;
 use gpui::{
@@ -199,6 +199,11 @@ pub(super) fn render_fx_row(app: &OrbisApp, p: Palette, cx: &mut Context<'_, Orb
                 .flex_1()
                 .min_w(p.px(0.0))
                 .border_r_0()
+                .cursor_pointer()
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.open_settings_tab(SettingsTab::Audio);
+                    this.invalidate(Dirty::Nav, cx);
+                }))
                 .text_color(if eq_on { on_ink } else { off_ink })
                 .child(icon_svg("power", 13.0 * p.m.zoom, if eq_on { on_ink } else { off_ink }))
                 .child(div().flex_1().min_w(p.px(0.0)).truncate().child(eq_label))

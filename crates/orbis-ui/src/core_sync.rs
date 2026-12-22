@@ -261,6 +261,9 @@ impl OrbisApp {
         if crate::thumb_cache::take_ready() {
             self.invalidate_each([Dirty::Library, Dirty::Track], cx);
         }
+        if crate::cover::drawings_landed() {
+            self.notify_region(crate::region_views::Region::MOD_ALL, cx);
+        }
         // The preset name shows in the titlebar and in the Settings browser.
         if self.viz_poll() {
             let changed = [Dirty::Layer(LayerKind::VizOverlay), Dirty::Layer(LayerKind::Titlebar), Dirty::Local(ViewKey::Slot(NativeSlot::Settings))];

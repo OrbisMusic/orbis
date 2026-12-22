@@ -17,21 +17,24 @@ pub type Sprites = Arc<HashMap<Sprite, Arc<RenderImage>>>;
 
 /// Rasterises every picture (about 7 MB); `render` is gpui's SVG renderer. Slow, so not on the UI thread.
 pub fn rasterize(render: impl Fn(Image) -> anyhow::Result<Arc<RenderImage>>) -> Sprites {
-    let one = |s: Sprite| {
-        let img = render(Image::from_bytes(ImageFormat::Svg, s.svg(SCALE).into_bytes())).ok()?;
-        let (size, mut px) = (img.size(0), img.as_bytes(0)?.to_vec());
-        // The renderer answers premultiplied RGBA; gpui paints straight BGRA.
-        for p in px.chunks_exact_mut(4) {
-            p.swap(0, 2);
-            let a = u16::from(p[3]).max(1);
-            for c in &mut p[..3] {
-                *c = (u16::from(*c) * 255 / a).min(255) as u8;
-            }
-        }
-        let img = image::RgbaImage::from_raw(size.width.0 as u32, size.height.0 as u32, px)?;
-        Some((s, Arc::new(RenderImage::new([image::Frame::new(img)]))))
-    };
+    let one = |s: Sprite| Some((s, render_svg(s.svg(SCALE), &render)?));
     Arc::new(Sprite::all().into_iter().filter_map(one).collect())
+}
+
+/// One picture at the size it names.
+pub(crate) fn render_svg(svg: String, render: impl Fn(Image) -> anyhow::Result<Arc<RenderImage>>) -> Option<Arc<RenderImage>> {
+    let img = render(Image::from_bytes(ImageFormat::Svg, svg.into_bytes())).ok()?;
+    let (size, mut px) = (img.size(0), img.as_bytes(0)?.to_vec());
+    // The renderer answers premultiplied RGBA; gpui paints straight BGRA.
+    for p in px.chunks_exact_mut(4) {
+        p.swap(0, 2);
+        let a = u16::from(p[3]).max(1);
+        for c in &mut p[..3] {
+            *c = (u16::from(*c) * 255 / a).min(255) as u8;
+        }
+    }
+    let img = image::RgbaImage::from_raw(size.width.0 as u32, size.height.0 as u32, px)?;
+    Some(Arc::new(RenderImage::new([image::Frame::new(img)])))
 }
 
 /// Draws `art` at `scale`; pictures are left out until they are ready.

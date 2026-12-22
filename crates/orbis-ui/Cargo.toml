@@ -12,6 +12,8 @@ blake3.workspace = true
 dirs.workspace = true
 futures-util.workspace = true
 gpui.workspace = true
+# The size of a mod's SVG; the same parser GPUI draws with.
+usvg = { version = "0.45", default-features = false }
 image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
 orbis-catalog = { path = "../orbis-catalog" }
 orbis-control = { path = "../orbis-control" }
@@ -37,8 +39,6 @@ default = ["visualizer"]
 visualizer = ["dep:lactea", "dep:wgpu", "dep:reqwest"]
 
 [dev-dependencies]
-# Parses the generated cover patterns in tests with the same SVG parser GPUI uses.
-usvg = { version = "0.45", default-features = false }
 # VisualTestContext (draw + debug_bounds) for layout regression tests.
 gpui = { workspace = true, features = ["test-support"] }
 # `orbis_control::detached` for the headless app harness.

@@ -20,7 +20,7 @@ impl OrbisApp {
         if self.handle_mod_input_key(ev, cx) {
             return;
         }
-        if self.mini_player.active {
+        if self.mini_player.is_native() && !self.mini_player.page {
             if self.dispatch_bound_key(ev, true, cx) {
                 return;
             }

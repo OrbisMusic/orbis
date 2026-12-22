@@ -1,26 +1,34 @@
 use super::boombox::Grab;
 use super::window_ctl::SavedWindowState;
-use orbis_deck::{BlockContent, LayoutNodeV2, NativeSlot};
+use orbis_deck::{BlockContent, LayoutNodeV2, LayoutTree, NativeSlot};
 use std::time::{Duration, Instant};
 
 /// Which of the small players the layout shows.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub enum Look {
     #[default]
     Steel,
     Boombox,
     Pocket,
+    /// A layout with its own `window`, drawn by mods: the size of its window on screen.
+    Own {
+        w: f32,
+        h: f32,
+        shaped: bool,
+    },
 }
 
 impl Look {
     /// The player that is the whole layout.
-    pub fn of(root: &LayoutNodeV2) -> Option<Self> {
-        let LayoutNodeV2::Block { content: BlockContent::Native { native }, .. } = root else { return None };
+    pub fn of(tree: &LayoutTree, zoom: f32) -> Option<Self> {
+        let native = if let LayoutNodeV2::Block { content: BlockContent::Native { native }, .. } = &tree.root { Some(*native) } else { None };
         match native {
-            NativeSlot::MiniPlayer => Some(Self::Steel),
-            NativeSlot::BoomboxAmp => Some(Self::Boombox),
-            NativeSlot::PocketAmp => Some(Self::Pocket),
-            _ => None,
+            Some(NativeSlot::MiniPlayer) => Some(Self::Steel),
+            Some(NativeSlot::BoomboxAmp) => Some(Self::Boombox),
+            Some(NativeSlot::PocketAmp) => Some(Self::Pocket),
+            // The amp skins have windows of their own.
+            Some(NativeSlot::ClassicAmp | NativeSlot::FloatAmp) => None,
+            _ => tree.window.map(|w| Self::Own { w: w.width * zoom, h: w.height * zoom, shaped: w.shaped }),
         }
     }
 
@@ -29,6 +37,7 @@ impl Look {
             Self::Steel => (MINI_WIDTH, MINI_HEIGHT),
             Self::Boombox => (654.0, 324.0),
             Self::Pocket => (255.0, 297.0),
+            Self::Own { w, h, .. } => (w, h),
         }
     }
 }
@@ -40,10 +49,12 @@ const KNOB_LABEL_TTL: Duration = Duration::from_millis(1200);
 
 #[derive(Debug, Clone, Default)]
 pub struct MiniPlayerState {
-    /// The layout in use is the mini player and the window has its size (`OrbisApp::mini_sync`).
+    /// The layout in use is a small player, native or a mod's, and the window has its size (`OrbisApp::mini_sync`).
     pub active: bool,
     /// The player shown while `active`.
     pub look: Look,
+    /// Settings is open under the player, in a window grown for it (`page`).
+    pub page: bool,
     /// What the pointer holds on the Boombox and Pocket players.
     pub grab: Option<Grab>,
     /// Their clock shows the time played instead of the time left.
@@ -83,9 +94,19 @@ pub struct MiniPlayerState {
 }
 
 impl MiniPlayerState {
-    /// The window has the outline of its picture.
+    /// The window has the outline of what is drawn in it.
     pub fn is_shaped(&self) -> bool {
-        self.active && self.look != Look::Steel
+        self.active && (self.page || !matches!(self.look, Look::Steel | Look::Own { shaped: false, .. }))
+    }
+
+    pub fn window_size(&self, zoom: f32) -> (f32, f32) {
+        let (w, h) = self.look.window_size();
+        if self.page { (w.max(super::page::W * zoom), h + (super::page::GAP + super::page::H) * zoom) } else { (w, h) }
+    }
+
+    /// The app's own small player is all there is on screen.
+    pub fn is_native(&self) -> bool {
+        self.active && !matches!(self.look, Look::Own { .. })
     }
 
     pub fn saved_behavior(&self) -> Option<u64> {

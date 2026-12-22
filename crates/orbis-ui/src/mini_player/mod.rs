@@ -2,12 +2,14 @@ mod actions;
 mod boombox;
 mod faceplate;
 mod lcd;
+pub(crate) mod page;
 mod state;
 #[cfg(test)]
 mod tests;
 mod widgets;
 mod window_ctl;
 
+pub(crate) use boombox::cone_push;
 pub use state::{Look, MINI_HEIGHT, MINI_WIDTH, MiniPlayerState};
 pub use window_ctl::{WindowFrame, resize_main_window, set_traffic_lights_visible};
 

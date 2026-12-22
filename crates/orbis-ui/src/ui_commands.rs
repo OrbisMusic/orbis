@@ -11,7 +11,10 @@ use serde_json::{Value, json};
 impl OrbisApp {
     /// Validates and runs a catalog command; returns `{ok, result}` or `{ok: false, error}`.
     pub fn execute_ui_command(&mut self, cmd: &str, args: Value, cx: &mut Context<'_, Self>) -> Value {
-        let out = validate_command_call(cmd, &args).and_then(|()| self.run_command(cmd, &args));
+        let out = validate_command_call(cmd, &args).and_then(|()| match self.run_app_command(cmd, cx) {
+            true => Ok(Value::Null),
+            false => self.run_command(cmd, &args),
+        });
         if cmd.starts_with("theme.") || cmd == "app.reset" {
             // Keep the View ▸ Layout tick in sync however the theme changed.
             crate::app_menus::set_localized_menus(cx, self.session.locale);
@@ -27,6 +30,23 @@ impl OrbisApp {
             Ok(result) => json!({ "ok": true, "result": result }),
             Err(error) => json!({ "ok": false, "error": error }),
         }
+    }
+
+    /// The commands that need more than the app's own state; `false` for the rest.
+    fn run_app_command(&mut self, cmd: &str, cx: &mut Context<'_, Self>) -> bool {
+        match cmd {
+            "theme.next" => self.switch_layout_from_menu(None, cx),
+            "theme.back" => {
+                if self.mini_player.active {
+                    self.toggle_mini_player(cx);
+                }
+            }
+            "app.add_folder" => self.add_library_folders(cx),
+            "window.minimize" => cx.hide(),
+            "window.close" => cx.quit(),
+            _ => return false,
+        }
+        true
     }
 
     fn run_command(&mut self, cmd: &str, a: &Value) -> Result<Value, String> {
@@ -93,6 +113,9 @@ impl OrbisApp {
                     self.toggle_play();
                 }
             }
+            "playback.stop" => self.stop_playback(),
+            "dsp.toggle_eq" => self.toggle_eq(),
+            "window.pin" => self.toggle_mini_sticky(),
             "playback.next" => self.move_track(1, false),
             "playback.prev" => self.move_track(-1, false),
             "playback.seek" => {
@@ -151,7 +174,8 @@ impl OrbisApp {
             }
             "window.resize" => {
                 let w = num("width").ok_or("window.resize: missing width")?;
-                crate::mini_player::resize_main_window(w as f32, num("height").unwrap_or(0.0) as f32);
+                let zoom = f64::from(self.shell.zoom);
+                crate::mini_player::resize_main_window((w * zoom) as f32, (num("height").unwrap_or(0.0) * zoom) as f32);
             }
             _ => return Err(format!("unknown command: {cmd}")),
         }

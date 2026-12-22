@@ -154,11 +154,29 @@ impl Geometry {
     }
 }
 
-pub fn draw(g: &Geometry, focused: bool, down: Option<Hit>) -> Art {
+/// Where a page stands that is open over a `w` x `h` library: all but the title bar, the edges and the corner.
+pub fn page_well(w: i32, h: i32) -> Rect {
+    [8, TITLE_H + 2, w - 16, h - TITLE_H - 20]
+}
+
+fn case(w: i32, h: i32, title: &str, focused: bool, down: Option<Hit>) -> Art {
     let mut a = Art::default();
-    a.body(g.w, g.h);
-    a.title(g.w, "ORBIS LIBRARY", 18, !focused);
-    a.title_key([g.w - 14, 4, 9, 9], TitleIcon::Close, down == Some(Hit::Close));
+    a.body(w, h);
+    a.title(w, title, 18, !focused);
+    a.title_key([w - 14, 4, 9, 9], TitleIcon::Close, down == Some(Hit::Close));
+    a
+}
+
+/// The window around Settings.
+pub fn draw_page(w: i32, h: i32, down: Option<Hit>) -> Art {
+    let mut a = case(w, h, "ORBIS SETTINGS", true, down);
+    a.well(page_well(w, h));
+    a.grip(w, h);
+    a
+}
+
+pub fn draw(g: &Geometry, focused: bool, down: Option<Hit>) -> Art {
+    let mut a = case(g.w, g.h, "ORBIS LIBRARY", focused, down);
     for p in Pane::ALL.into_iter().filter(|p| g.pane(*p)[3] > 0) {
         a.well(g.pane(p));
         let ([x, y, w, _], [bx, by, bw, bh]) = (g.pane(p), g.bar(p));

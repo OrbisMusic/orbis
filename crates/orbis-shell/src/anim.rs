@@ -24,10 +24,82 @@ pub enum AnimProp {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum AnimSpec {
-    Frames { frames: Vec<String>, period_ms: u32 },
-    Spin { period_ms: u32 },
-    Loop { prop: AnimProp, from: f32, to: f32, period_ms: u32 },
-    Transition { prop: AnimProp, duration_ms: u32 },
+    Frames {
+        frames: Vec<String>,
+        period_ms: u32,
+    },
+    Spin {
+        period_ms: u32,
+    },
+    Loop {
+        prop: AnimProp,
+        from: f32,
+        to: f32,
+        period_ms: u32,
+    },
+    Transition {
+        prop: AnimProp,
+        duration_ms: u32,
+    },
+    /// Follows the music from `from` (silence) to `to` (full level), in `steps` steps (0 = smooth).
+    Level {
+        prop: AnimProp,
+        source: LevelSource,
+        from: f32,
+        to: f32,
+        #[serde(default)]
+        band: u8,
+        #[serde(default)]
+        of: u8,
+        #[serde(default)]
+        steps: u8,
+    },
+}
+
+/// What an [`AnimSpec::Level`] follows.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum LevelSource {
+    Left,
+    Right,
+    SpeakerLeft,
+    SpeakerRight,
+    /// The loudest part of band `band` when the spectrum is cut into `of` bands.
+    Band,
+}
+
+/// The music at this moment; everything but the spectrum (0..=255) is 0..=1.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct AudioLevels<'a> {
+    pub channels: [f32; 2],
+    pub speakers: [f32; 2],
+    pub spectrum: &'a [u8],
+}
+
+impl AudioLevels<'_> {
+    fn read(&self, source: LevelSource, band: u8, of: u8) -> f32 {
+        match source {
+            LevelSource::Left => self.channels[0],
+            LevelSource::Right => self.channels[1],
+            LevelSource::SpeakerLeft => self.speakers[0],
+            LevelSource::SpeakerRight => self.speakers[1],
+            LevelSource::Band => {
+                let (band, of, n) = (usize::from(band), usize::from(of.max(1)), self.spectrum.len());
+                let (a, b) = (band * n / of, (band + 1) * n / of);
+                f32::from(self.spectrum.get(a..b.max(a + 1)).and_then(|s| s.iter().max()).copied().unwrap_or(0)) / 255.0
+            }
+        }
+    }
+
+    /// Where a [`AnimSpec::Level`] stands now; `None` for the animations that follow the clock.
+    #[must_use]
+    pub fn sample(&self, anim: &AnimSpec) -> Option<AnimSample> {
+        let AnimSpec::Level { prop, source, from, to, band, of, steps } = *anim else { return None };
+        let v = self.read(source, band, of);
+        let v = if v.is_finite() { v.clamp(0.0, 1.0) } else { 0.0 };
+        let v = if steps == 0 { v } else { (v * f32::from(steps)).floor() / f32::from(steps) };
+        Some(AnimSample::Scalar { prop, value: from + (to - from) * v })
+    }
 }
 
 /// Deterministic sampled output produced by [`AnimClock::sample`].
@@ -50,6 +122,8 @@ impl AnimClock {
             AnimSpec::Spin { period_ms } => sample_spin(*period_ms, elapsed_ms),
             AnimSpec::Loop { prop, from, to, period_ms } => sample_loop(*prop, *from, *to, *period_ms, elapsed_ms),
             AnimSpec::Transition { prop, duration_ms } => sample_transition(*prop, *duration_ms, elapsed_ms),
+            // The clock does not move it: at rest, as in silence.
+            AnimSpec::Level { prop, from, .. } => AnimSample::Scalar { prop: *prop, value: *from },
         }
     }
 }

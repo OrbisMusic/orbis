@@ -1,4 +1,7 @@
+mod drawing;
+
 use super::thumbs::Thumbs;
+pub(super) use drawing::{drawing, landed};
 use gpui::{App, Bounds, Canvas, Corners, Pixels, RenderImage, Window, WindowId, canvas};
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -16,6 +19,8 @@ pub(super) enum CoverSrc {
         canvas: u32,
         side: u32,
     },
+    /// A mod's own SVG, by the hash of its text (see `drawing`).
+    Drawing(u64),
 }
 
 /// Decoded sources are kept briefly so a window resize (new aspect each frame) only re-crops.
@@ -35,6 +40,7 @@ struct CropCache {
     pending: std::collections::HashSet<CoverSrc>,
     /// Per window: each window's atlas releases only its own sprites.
     crops: HashMap<WindowId, Thumbs<(CoverSrc, u32)>>,
+    drawings: drawing::Drawings,
 }
 
 /// Files decoded by the background executor, waiting for the UI thread's next paint to adopt them.
@@ -60,6 +66,7 @@ fn load_source(src: &CoverSrc, cx: &App) -> Option<Arc<image::RgbaImage>> {
         &CoverSrc::Pattern { idx, accent, canvas, side } => {
             return crate::cover_pattern::rasterize(idx, accent, canvas, side, cx).map(Arc::new);
         }
+        CoverSrc::Drawing(_) => return None,
     };
     decode_bytes(&bytes)
 }

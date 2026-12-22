@@ -135,6 +135,16 @@ class UiElement {
     });
     return this;
   }
+  level(prop, opts = {}) {
+    const whole = (v) => Math.max(0, Math.min(255, Math.floor(Number(v) || 0)));
+    this._node.anims.push({
+      kind: "level", prop: normProp(prop), source: String(opts.source ?? "left"),
+      from: Number(opts.from ?? 0), to: Number(opts.to ?? 1),
+      band: whole(opts.band), of: whole(opts.of), steps: whole(opts.steps),
+    });
+    return this;
+  }
+  window_drag() { this._node.events.window_drag = true; return this; }
   transition(opts = {}) {
     this._node.anims.push({
       kind: "transition", prop: normProp(opts.prop),
@@ -191,6 +201,10 @@ export const v_flex = () => make({ kind: "v_flex" });
 export const text = (content) => make({ kind: "text", value: content == null ? "" : String(content) });
 export const svg = (path) => make({ kind: "svg", path: String(path ?? "") });
 export const image = (path, fit = null) => make({ kind: "image", path: String(path ?? ""), fit });
+export const drawing = (w, h, body) => make({
+  kind: "drawing",
+  svg: `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${Number(w)}" height="${Number(h)}" viewBox="0 0 ${Number(w)} ${Number(h)}">${body ?? ""}</svg>`,
+}).w(w).h(h);
 export const input = (s) => make({
   kind: "input", state_id: s?._id ?? String(s ?? "input"),
   placeholder: s?._placeholder ?? null, value: s?._value ?? null,

@@ -1,0 +1,9 @@
+{
+  "id": "js-boombox",
+  "name": "JS Boombox",
+  "author": "Orbis",
+  "version": "1.0.0",
+  "mode": "adaptive",
+  "takeover": true,
+  "layout": "js-boombox"
+}

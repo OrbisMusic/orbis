@@ -253,7 +253,7 @@ fn draw(v: &Display) -> Art {
 }
 
 /// How far each speaker's cone is out: its own channel's level, and more of it the more bass there is.
-fn cone_push(peak: [f32; 2], spectrum: &[u8]) -> [f32; 2] {
+pub(crate) fn cone_push(peak: [f32; 2], spectrum: &[u8]) -> [f32; 2] {
     let bass = f32::from(spectrum.iter().take(8).copied().max().unwrap_or(0)) / 255.0;
     peak.map(|p| if p.is_finite() { (p.clamp(0.0, 1.0) * (0.35 + 0.65 * bass)).min(1.0) } else { 0.0 })
 }
@@ -464,6 +464,12 @@ impl OrbisApp {
         }
     }
 
+    /// The window follows the pointer until the button is let go.
+    pub(crate) fn grab_window(&mut self, window: &Window) {
+        self.amp_drag_window(window);
+        self.mini_player.grab = Some(Grab(Held::Case));
+    }
+
     /// Moves what the pointer holds.
     pub(crate) fn boombox_drag(&mut self, ev: &MouseMoveEvent, cx: &mut Context<'_, Self>) {
         // A child can swallow the mouse-up; nothing follows a released mouse.
@@ -538,12 +544,7 @@ impl OrbisApp {
             Key::Prev => self.move_track(-1, false),
             Key::Eject => self.add_library_folders(cx),
             Key::Layout => self.switch_layout_from_menu(None, cx),
-            Key::Settings => {
-                // Settings need the full window; the amp skins hide theirs when they open.
-                self.mini_player.back.take_if(|id| matches!(id.as_str(), "classic-amp" | "float-amp"));
-                self.toggle_mini_player(cx);
-                self.open_settings();
-            }
+            Key::Settings => return self.run_shortcut("nav.settings", cx),
             Key::Eq => self.toggle_eq(),
             Key::Time => self.mini_player.count_up ^= true,
             Key::Unshade => return self.boombox_flip(cx),

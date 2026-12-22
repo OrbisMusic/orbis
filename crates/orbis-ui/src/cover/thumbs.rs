@@ -49,6 +49,10 @@ impl<K: Clone + Eq + Hash> Thumbs<K> {
         due
     }
 
+    pub(super) fn bytes(&self) -> usize {
+        self.bytes
+    }
+
     fn over_cap(&self) -> bool {
         self.map.len() > THUMB_TEXTURES || self.bytes > MAX_CROP_BYTES
     }

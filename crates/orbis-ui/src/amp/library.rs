@@ -1,7 +1,7 @@
 //! The skin's library, drawn in the app's main window (`Skin::slot`). Every list is paged from the catalog.
 
 use super::art::Rect;
-use super::lib_win::{Geometry, Hit, Pane, ROW_H, draw};
+use super::lib_win::{Geometry, Hit, Pane, ROW_H, draw, draw_page, page_well};
 use super::{Skin, Win, float, float_paint, paint};
 use crate::i18n::t;
 use crate::library_view::after_render;
@@ -246,6 +246,11 @@ impl OrbisApp {
             return;
         }
         match down {
+            // The page over the library closes first.
+            Hit::Close if self.amp_room().0 > 0.0 => {
+                self.go_home();
+                self.invalidate(Dirty::All, cx);
+            }
             Hit::Close => self.amp_show(Win::Library, false, cx),
             Hit::Play => self.amp_play(true, cx),
             Hit::PlayAll => self.amp_play(false, cx),
@@ -284,6 +289,36 @@ fn line([x, y, w, h]: Rect, s: impl Into<gpui::SharedString>, color: u32, p: Pal
     let at = |v: i32| p.px(v as f32);
     let el = div().absolute().left(at(x)).top(at(y)).w(at(w)).h(at(h)).line_height(at(h));
     el.text_color(rgb(color)).truncate().child(s.into())
+}
+
+/// Settings in the frame of the library window. Its title bar, close mark and corner are the library's, which get the mouse there.
+pub fn render_page(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
+    let (g, down) = (app.amp_geometry(), app.amp.library.down);
+    let at = |v: i32| p.px(v as f32);
+    let [x, y, w, h] = page_well(g.w, g.h);
+    div()
+        .id("amp-page")
+        .absolute()
+        .inset_0()
+        .child(match app.amp.skin {
+            Skin::Classic => paint(draw_page(g.w, g.h, down), p.m.zoom).into_any_element(),
+            Skin::Float => float_paint::paint(float::page(g.w, g.h, down), p.m.zoom, app.amp.sprites.clone()).into_any_element(),
+        })
+        // The library's keys are under the bottom edge.
+        .child(div().occlude().absolute().left_0().right(at(20)).bottom_0().h(at(20)))
+        .child(
+            div()
+                .occlude()
+                .absolute()
+                .left(at(x))
+                .top(at(y))
+                .w(at(w))
+                .h(at(h))
+                .px(p.px(16.0))
+                .overflow_hidden()
+                .child(crate::settings::render_settings_page(app, p, cx)),
+        )
+        .into_any_element()
 }
 
 pub fn render_library(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {

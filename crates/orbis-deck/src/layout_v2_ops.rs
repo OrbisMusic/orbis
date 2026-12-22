@@ -18,6 +18,11 @@ pub(crate) fn validate_tree(tree: &mut LayoutTree) -> Result<()> {
             bail!("invalid mod slug {slug:?} in layout root");
         }
     }
+    if let Some(w) = tree.window
+        && !((240.0..=8192.0).contains(&w.width) && (88.0..=8192.0).contains(&w.height))
+    {
+        bail!("window must be 240..=8192 wide and 88..=8192 high, not {} x {}", w.width, w.height);
+    }
     let mut nodes = tree.floating.len();
     walk_mut(&mut tree.root, &mut |node| {
         nodes += 1;
@@ -156,6 +161,7 @@ pub fn studio_reference_layout_v2() -> LayoutTree {
         titlebar: TitlebarMode::default(),
         traffic_lights: None,
         window_blur: None,
+        window: None,
         toast_mod: None,
         context_menu_mod: None,
         preview: None,

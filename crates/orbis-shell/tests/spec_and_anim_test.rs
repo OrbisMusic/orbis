@@ -8,7 +8,7 @@ fn s(v: &str) -> Option<String> {
 }
 
 #[test]
-fn round_trips_nested_ui_node_spec_and_all_17_kinds() {
+fn round_trips_nested_ui_node_spec_and_all_18_kinds() {
     let all_kinds = [
         K::Div,
         K::HFlex,
@@ -16,6 +16,7 @@ fn round_trips_nested_ui_node_spec_and_all_17_kinds() {
         K::Text { value: "Title".into() },
         K::Svg { path: "play.svg".into() },
         K::Image { path: "bg.png".into(), fit: s("cover") },
+        K::Drawing { svg: "<svg/>".to_string().into() },
         K::Input { state_id: "q".into(), placeholder: s("Filter"), value: None },
         K::Button { label: s("Apply") },
         K::ScrollArea { handle_id: s("s1"), axis: None },
@@ -61,6 +62,7 @@ fn round_trips_nested_ui_node_spec_and_all_17_kinds() {
             window_mouse_move: Some(6),
             window_mouse_up: Some(7),
             size_change: Some(8),
+            window_drag: true,
         },
         anims: vec![AnimSpec::Transition { prop: AnimProp::Opacity, duration_ms: 150 }],
         children: all_kinds.into_iter().map(UiNodeSpec::new).collect(),
@@ -68,7 +70,7 @@ fn round_trips_nested_ui_node_spec_and_all_17_kinds() {
     let json = serde_json::to_string(&root).expect("serialize UiNodeSpec");
     let decoded: UiNodeSpec = serde_json::from_str(&json).expect("deserialize UiNodeSpec");
     assert_eq!(decoded, root);
-    assert_eq!(decoded.children.len(), 17);
+    assert_eq!(decoded.children.len(), 18);
 }
 
 #[test]

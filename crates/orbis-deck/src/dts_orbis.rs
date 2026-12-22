@@ -22,7 +22,8 @@ declare module "orbis" {
   export interface AlbumFilter { query?: string; artist?: string; limit?: number; }
   export interface PlaylistInfo { id: string; name: string; trackIds: string[]; }
   export interface LedgerEntry { stage: string; detail: string; status: "ok" | "warn" | "bypass"; }
-  export interface DspSnapshot { profileId: string | null; crossfeed: boolean; headroomDb: number; }
+  export interface EqBand { freq: number; gain: number; q: number; enabled: boolean; }
+  export interface DspSnapshot { profileId: string | null; crossfeed: boolean; headroomDb: number; preamp: number; bands: EqBand[]; }
   export interface OutputTarget { id: string; name: string; active: boolean; exclusiveHog: boolean; }
   export interface ThemeSnapshot { id: string; name: string; mode: "dark" | "light" | "adaptive"; takeover: boolean; colors: Record<string, string>; }
   export interface ThemeSummary { id: string; name: string; author: string; version: string; }

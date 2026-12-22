@@ -3,7 +3,7 @@
 use crate::theme::{Palette, parse_hex_rgba};
 use gpui::{CursorStyle, Div, FontWeight, Rgba, Styled, linear_color_stop, linear_gradient, px, relative};
 use orbis_deck::{BackgroundSpec, NodePadding, NodeProps, SemanticColors, ShadowSpec};
-use orbis_shell::{AnimClock, AnimProp, AnimSample, AnimSpec, StyleSpec, resolve_color};
+use orbis_shell::{AnimClock, AnimProp, AnimSample, AnimSpec, AudioLevels, StyleSpec, resolve_color};
 
 /// Resolves a semantic token (`surface`, `$accent`) or hex literal to a color.
 pub fn color(value: &str, colors: &SemanticColors) -> Option<Rgba> {
@@ -196,11 +196,17 @@ pub fn flex_weight<E: Styled>(mut el: E, weight: f32) -> E {
 }
 
 /// Samples native animations: scalar props apply to `el`; returns (frame text, rotation deg).
-pub fn apply_anims(el: &mut gpui::Stateful<gpui::Div>, anims: &[AnimSpec], elapsed_ms: u64, p: Palette) -> (Option<String>, Option<f32>) {
+pub fn apply_anims(
+    el: &mut gpui::Stateful<gpui::Div>,
+    anims: &[AnimSpec],
+    elapsed_ms: u64,
+    levels: &AudioLevels<'_>,
+    p: Palette,
+) -> (Option<String>, Option<f32>) {
     let (mut frame, mut rot) = (None, None);
     for anim in anims {
         let transition = matches!(anim, AnimSpec::Transition { .. });
-        match AnimClock::sample(anim, elapsed_ms) {
+        match levels.sample(anim).unwrap_or_else(|| AnimClock::sample(anim, elapsed_ms)) {
             AnimSample::Frame(s) => frame = Some(s),
             AnimSample::RotationDeg(d) => rot = Some(d),
             AnimSample::Scalar { prop, value } => {

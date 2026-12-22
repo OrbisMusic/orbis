@@ -49,7 +49,7 @@ impl OrbisApp {
             u64::from(s.dsp.crossfeed_enabled),
             s.dsp.preamp_db.to_bits(),
         ];
-        for n in nums.into_iter().chain(s.dsp.bands.iter().map(|b| b.gain_db.to_bits())) {
+        for n in nums.into_iter().chain(s.dsp.bands.iter().flat_map(|b| [b.gain_db.to_bits(), u64::from(b.enabled)])) {
             h = fnv(h, &n.to_le_bytes());
         }
         fnv(h, s.dsp.preset_name.as_bytes())

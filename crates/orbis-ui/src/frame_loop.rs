@@ -41,6 +41,7 @@ pub fn tree_motion(root: &UiNodeSpec) -> (bool, bool, u32) {
             match *a {
                 AnimSpec::Frames { period_ms, .. } | AnimSpec::Spin { period_ms } | AnimSpec::Loop { period_ms, .. } => anims |= period_ms > 0,
                 AnimSpec::Transition { duration_ms, .. } => transition_ms = transition_ms.max(duration_ms),
+                AnimSpec::Level { .. } => meters = true,
             }
         }
         meters |= matches!(n.kind, UiNodeKind::VuMeter { .. } | UiNodeKind::Spectrum { .. } | UiNodeKind::Waveform { .. });
@@ -55,7 +56,7 @@ impl OrbisApp {
         let native_meter = [NativeSlot::VuRack, NativeSlot::Spectrum, NativeSlot::Waveform].into_iter().any(|s| tree_has_slot(root, s));
         FrameDemand {
             playing: self.is_playing() || self.audio.preview_active,
-            meter_visible: native_meter || self.shell.tree_meters || self.mini_player.active,
+            meter_visible: native_meter || self.shell.tree_meters || self.mini_player.is_native(),
             // Transitions are sampled from the shell's start (`apply_anims`).
             native_anim: self.shell.tree_anims || self.shell.started.elapsed().as_millis() < u128::from(self.shell.tree_transition_ms),
             transient,

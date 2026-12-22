@@ -1,7 +1,8 @@
 use super::state::Look;
-use super::window_ctl;
+use super::window_ctl::{self, SavedWindowState};
 use crate::i18n::t;
-use crate::state::OrbisApp;
+use crate::shell_logic::settings_as_modal;
+use crate::state::{ActiveNav, OrbisApp};
 use gpui::{Context, Pixels, ScrollWheelEvent, px};
 use orbis_types::format_clock;
 use std::time::Instant;
@@ -9,8 +10,13 @@ use std::time::Instant;
 impl OrbisApp {
     /// Gives the window the mini player's size while the layout is one of the small players, and its own back after.
     pub(crate) fn mini_sync(&mut self) {
-        let want = Look::of(&self.shell.workspace.layout.root).filter(|_| !self.wizard.active);
+        let want = Look::of(&self.shell.workspace.layout, self.shell.zoom).filter(|_| !self.wizard.active);
         if want == self.mini_player.active.then_some(self.mini_player.look) {
+            let page = self.mini_player.active && self.nav == ActiveNav::Settings && settings_as_modal(&self.shell.workspace.layout);
+            if page != std::mem::replace(&mut self.mini_player.page, page) {
+                self.shell.traffic_lights = None;
+                self.fit_mini_window();
+            }
             return;
         }
         self.shell.traffic_lights = None; // the window's frame can come or go, and its buttons with it
@@ -46,19 +52,29 @@ impl OrbisApp {
         self.karaoke_open = false;
         self.spectro_drawer.set_open(false);
         let was_active = std::mem::replace(&mut self.mini_player.active, true);
+        // The page the layout was picked on stays with the layout before; from one small player to another it stays open.
+        if !was_active && self.nav == ActiveNav::Settings {
+            self.go_home();
+        }
         self.mini_player.look = look;
         self.mini_player.grab = None;
         self.mini_player.knob_vis = if self.session.muted { 0.0 } else { f32::from(self.session.volume) };
-        let (w, h) = look.window_size();
-        let before = window_ctl::enter_mini_window(w, h, self.mini_player.sticky, self.mini_player.is_shaped());
+        let before = self.fit_mini_window();
         // From one small player to another, the window to go back to stays the full one.
         if !was_active {
             self.mini_player.saved_window = before;
         }
     }
 
+    /// Gives the window the size and frame of what the player shows now; answers what it was before.
+    fn fit_mini_window(&self) -> Option<SavedWindowState> {
+        let (w, h) = self.mini_player.window_size(self.shell.zoom);
+        window_ctl::enter_mini_window(w, h, self.mini_player.sticky, self.mini_player.is_shaped())
+    }
+
     fn exit_mini_player(&mut self) {
         self.mini_player.active = false;
+        self.mini_player.page = false;
         self.mini_player.hud_text = None;
         self.mini_player.hud_until = None;
         self.wave_dragging = false;
@@ -154,7 +170,7 @@ impl OrbisApp {
     /// One physics step per frame: fling with friction, then a slightly under-damped spring draws the knob.
     /// Returns true while anything is still moving (keeps frames coming).
     pub fn step_mini_knob(&mut self, now: Instant) -> bool {
-        if !self.mini_player.active {
+        if !self.mini_player.is_native() {
             self.mini_player.knob_step_at = None;
             return false;
         }

@@ -89,7 +89,7 @@ impl OrbisApp {
 
     /// Whether any of Home's hero shows: not covered by an overlay, and not scrolled away.
     pub(crate) fn hero_in_view(&self) -> bool {
-        let covered = self.karaoke_open || self.visualizer.open || self.modal.is_some() || self.mini_player.active || self.wizard.active;
+        let covered = self.karaoke_open || self.visualizer.open || self.modal.is_some() || self.mini_player.is_native() || self.wizard.active;
         let p = self.render_palette();
         let h = p.px(hero_height(self, true, p));
         self.nav == ActiveNav::Home

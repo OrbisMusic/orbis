@@ -46,7 +46,12 @@ pub fn render_settings_page(app: &OrbisApp, p: Palette, cx: &mut Context<'_, Orb
     // top is the header height: 42 + 58 + 22.
     let max_scroll = f32::from(page_scroll.max_offset().height).max(0.0);
     let scrolled = (-f32::from(page_scroll.offset().y)).clamp(0.0, max_scroll);
-    let nav_pin = if stacked { 0.0 } else { (scrolled - (122.0 - 56.0) * p.m.zoom).max(0.0) };
+    let framed = app.settings_framed();
+    let nav_pin = match (stacked, framed) {
+        (true, _) => 0.0,
+        (_, true) => scrolled,
+        _ => (scrolled - (122.0 - 56.0) * p.m.zoom).max(0.0),
+    };
     let nav_items: Vec<_> = tabs
         .into_iter()
         .map(|(id, ico, key, tab)| {
@@ -104,7 +109,8 @@ pub fn render_settings_page(app: &OrbisApp, p: Palette, cx: &mut Context<'_, Orb
         .on_scroll_wheel(cx.listener(|this, _, _, cx| this.invalidate_each(Dirty::settings(), cx)))
         .flex()
         .flex_col()
-        .child(
+        .when(framed, |el| el.pt(p.px(14.0)))
+        .children((!framed).then(|| {
             div()
                 .flex_shrink_0()
                 .mt(p.px(42.0))
@@ -145,8 +151,8 @@ pub fn render_settings_page(app: &OrbisApp, p: Palette, cx: &mut Context<'_, Orb
                                 cx,
                             );
                         })),
-                ),
-        )
+                )
+        }))
         .child(
             div()
                 .w_full()

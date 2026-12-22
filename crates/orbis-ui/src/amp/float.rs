@@ -145,6 +145,13 @@ impl Float {
         self.framed(area, (area[3] / 2.0, area[3] / 2.0), 0x0c_1724, 0x11_2438, Some((0x7d_8a97, 0.5)));
     }
 
+    /// Sunken dark panel.
+    fn well(&mut self, [x, y, w, h]: Area, r: f32) {
+        self.fill([x - 1.0, y - 1.0, w + 2.0, h + 2.2], r + 1.0, 0x5c_6a79, 0xff_ffff);
+        self.fill([x - 0.4, y - 0.3, w + 0.8, h + 0.8], r + 0.4, 0x05_0d17, 0x05_0d17);
+        self.fill([x, y, w, h], r, DARK, DARK);
+    }
+
     /// The silver top edge with its slits, whose title is `text`.
     fn top(&mut self, w: i32, text: &str, focused: bool) {
         let (w, title) = (w as f32, ((w - 100) / 2) as f32);
@@ -434,25 +441,33 @@ pub fn list_menu(v: &list_win::View) -> Float {
     f
 }
 
-pub fn library(g: &lib_win::Geometry, down: Option<lib_win::Hit>) -> Float {
-    use lib_win::{FOOT_H, HEAD_H, Hit, KEYS, Pane};
+fn library_case(w: i32, h: i32, title: &str, down: Option<lib_win::Hit>) -> Float {
     let mut f = Float::default();
-    let (w, h, foot) = (g.w as f32, g.h as f32, FOOT_H as f32);
-    f.top(g.w, "LIBRARY", true);
+    f.top(w, title, true);
+    let (w, h, foot) = (w as f32, h as f32, lib_win::FOOT_H as f32);
     // The body carries on from the top edge: a grey rim, a light line and the silver.
     for (d, c) in [(1.0, 0x80_92a4), (2.0, 0xf3_f8ff), (2.65, SILVER)] {
         f.framed([d, 16.0, w - 2.0 * d, h - 16.0 - d], (0.0, 14.0 - d), c, c, None);
     }
     f.framed([2.65, h - foot, w - 5.3, foot - 2.65], (0.0, 11.35), SILVER, 0x9a_abbc, None);
-    f.mark(TitleIcon::Close, (w - 9.125, 8.5), true, down == Some(Hit::Close));
-    let well = |f: &mut Float, [x, y, w, h]: Area, r: f32| {
-        f.fill([x - 1.0, y - 1.0, w + 2.0, h + 2.2], r + 1.0, 0x5c_6a79, 0xff_ffff);
-        f.fill([x - 0.4, y - 0.3, w + 0.8, h + 0.8], r + 0.4, 0x05_0d17, 0x05_0d17);
-        f.fill([x, y, w, h], r, DARK, DARK);
-    };
+    f.mark(TitleIcon::Close, (w - 9.125, 8.5), true, down == Some(lib_win::Hit::Close));
+    f.sprite(Sprite::Corner, w - 19.0, h - 18.0);
+    f
+}
+
+/// The window around Settings.
+pub fn page(w: i32, h: i32, down: Option<lib_win::Hit>) -> Float {
+    let mut f = library_case(w, h, "SETTINGS", down);
+    f.well(area(lib_win::page_well(w, h)), 3.0);
+    f
+}
+
+pub fn library(g: &lib_win::Geometry, down: Option<lib_win::Hit>) -> Float {
+    use lib_win::{HEAD_H, Hit, KEYS, Pane};
+    let mut f = library_case(g.w, g.h, "LIBRARY", down);
     for p in Pane::ALL.into_iter().filter(|p| g.pane(*p)[3] > 0) {
         let ([x, y, pw, ph], [bx, by, bw, bh]) = (area(g.pane(p)), area(g.bar(p)));
-        well(&mut f, [x, y, pw, ph], 3.0);
+        f.well([x, y, pw, ph], 3.0);
         if p != Pane::Tree {
             let head = HEAD_H as f32 - 1.0;
             f.framed([x, y, pw, head], (3.0, 0.0), 0x2c_4056, 0x16_263a, None);
@@ -469,7 +484,7 @@ pub fn library(g: &lib_win::Geometry, down: Option<lib_win::Hit>) -> Float {
     for (cx, _) in g.columns().into_iter().skip(1) {
         f.fill([x + cx as f32 - 0.5, y + 3.0, 0.5, HEAD_H as f32 - 7.0], 0.0, 0x56_6d86, 0x56_6d86);
     }
-    well(&mut f, area(g.search()), 8.0);
+    f.well(area(g.search()), 8.0);
     for (i, (hit, _, _, label)) in KEYS.into_iter().enumerate() {
         let ([x, y, w, h], on) = (area(g.key(i)), down == Some(hit));
         f.fill([x - 0.5, y - 0.3, w + 1.0, h + 1.2], 8.0, 0x51_606e, 0xff_ffff);
@@ -477,6 +492,5 @@ pub fn library(g: &lib_win::Geometry, down: Option<lib_win::Hit>) -> Float {
         f.framed([x, y, w, h], (h / 2.0, h / 2.0), top, bottom, Some((0x7d_8a97, 0.4)));
         f.caption(x + w / 2.0, y + h / 2.0, label, 7.2, INK_RGB);
     }
-    f.sprite(Sprite::Corner, w - 19.0, h - 18.0);
     f
 }

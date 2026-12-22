@@ -109,7 +109,8 @@ pub fn validate_command_call(name: &str, args: &Value) -> Result<(), String> {
                 _ => Err(format!("{name}: 'step' must be a positive number")),
             },
         },
-        "queue.shuffle" | "queue.repeat" => Ok(()),
+        "queue.shuffle" | "queue.repeat" | "playback.stop" | "dsp.toggle_eq" | "theme.next" | "theme.back" | "window.pin" | "window.minimize"
+        | "window.close" | "app.add_folder" => Ok(()),
         "window.resize" => {
             let w = req_num(obj, name, "width")?;
             if !(240.0..=8192.0).contains(&w) {

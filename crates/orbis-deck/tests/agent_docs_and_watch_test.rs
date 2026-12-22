@@ -86,7 +86,8 @@ fn agents_md_and_dts_cover_every_command_slot_and_spec_rule() {
         div( h_flex( v_flex( text( svg( image( input( button( scroll_area( virtual_list( \
         native( vu_meter( spectrum( waveform( cover_art( peq_canvas( frames( spin( \
         loop_anim( transition( on_click( on_mouse_down( on_hover( on_key_down( \
-        on_scroll_wheel( on_window_mouse_move( on_window_mouse_up( on_size_change( NativeSlot";
+        on_scroll_wheel( on_window_mouse_move( on_window_mouse_up( on_size_change( NativeSlot \
+        drawing( level( window_drag( position_absolute( left( top(";
     for sig in ui_sigs.split_whitespace() {
         assert!(ui_dts.contains(sig), "ORBIS_UI_DTS missing {sig}");
     }

@@ -41,8 +41,8 @@ pub use keymap_file::{KeyBindingAction, KeyScope, KeymapConfig, is_escape_hatch,
 pub use layout_tree::{DeckLayout, DockSide, LayoutNode, SlotKind, SplitDir, sanitize_slug};
 pub use layout_v2::{
     BackgroundSpec, BlockContent, BorderSpec, DividerSpec, FloatingAlign, FloatingEdge, FloatingNode, LayoutClickBaseline, LayoutClickState, LayoutNodeV2,
-    LayoutTree, NativeSlot, NodePadding, NodeProps, NodeSize, ShadowSpec, StackActive, TitlebarMode, load_layout_click_state, save_layout_click_state,
-    studio_reference_layout_v2,
+    LayoutTree, NativeSlot, NodePadding, NodeProps, NodeSize, ShadowSpec, StackActive, TitlebarMode, WindowSpec, load_layout_click_state,
+    save_layout_click_state, studio_reference_layout_v2,
 };
 pub use mod_manifest::{CapabilitySpec, FsAccess, ModManifest, ModPlace, OverlayKind, OverlaySpec, PaletteEntry, load_mod_manifest};
 pub use presets::{DeckBundle, DeckStore, builtin_decks, studio_reference_layout};

@@ -1,6 +1,7 @@
 //! Materializes `orbis-shell` `UiNodeSpec` trees into native GPUI elements.
 
 use crate::cover::{render_cover_fill, render_track_cover};
+use crate::mini_player::cone_push;
 use crate::native_slots::{render_native_slot, render_waveform};
 use crate::peq_canvas::render_peq_canvas;
 use crate::shell_input::render_input;
@@ -9,20 +10,35 @@ use crate::state::OrbisApp;
 use crate::theme::Palette;
 use crate::vu_spectrum_canvas::{render_analog_vu_card, render_retro_lcd_strip, render_spectrum_canvas};
 use gpui::{
-    AnyElement, Context, CursorStyle, FontWeight, InteractiveElement, IntoElement, MouseButton, MouseDownEvent, ParentElement, ScrollWheelEvent, SharedString,
-    StatefulInteractiveElement, Styled, Transformation, div, px, radians, svg,
+    AnyElement, ClickEvent, Context, CursorStyle, FontWeight, InteractiveElement, IntoElement, Modifiers, MouseButton, MouseDownEvent, ParentElement, Pixels,
+    Point, ScrollWheelEvent, SharedString, StatefulInteractiveElement, Styled, Transformation, div, px, radians, svg,
 };
-use orbis_shell::{UiNodeKind, UiNodeSpec};
+use orbis_shell::{AudioLevels, UiNodeKind, UiNodeSpec};
 use orbis_types::MeterTapSnapshot;
-use serde_json::json;
+use serde_json::{Value, json};
 use std::path::PathBuf;
+use std::time::Instant;
 
 /// Shared inputs for materializing one mounted mod tree.
 pub struct MatCtx<'a> {
     pub app: &'a OrbisApp,
     pub p: Palette,
     pub meter: &'a MeterTapSnapshot,
+    levels: AudioLevels<'a>,
     pub key: &'a str,
+}
+
+impl<'a> MatCtx<'a> {
+    pub fn new(app: &'a OrbisApp, p: Palette, meter: &'a MeterTapSnapshot, key: &'a str) -> Self {
+        let levels = if app.is_playing() {
+            let now = [meter.peak_linear, cone_push(meter.peak_linear, &meter.spectrum_64)];
+            let [channels, speakers] = app.shell.fall_back(now, Instant::now());
+            AudioLevels { channels, speakers, spectrum: &meter.spectrum_64 }
+        } else {
+            AudioLevels::default()
+        };
+        Self { app, p, meter, levels, key }
+    }
 }
 
 /// Renders `node` (and children) as GPUI elements; events go to the mod VMs on the `orbis-shell` thread.
@@ -36,7 +52,7 @@ pub fn materialize_ui_node(c: &MatCtx<'_>, node: &UiNodeSpec, path: &str, cx: &m
     if let Some(h) = node.style.hover.as_deref() {
         el = el.hover(|s| apply_style(s, h, colors, p));
     }
-    let (text_frame, rotation) = apply_anims(&mut el, &node.anims, c.app.shell.elapsed_ms(), p);
+    let (text_frame, rotation) = apply_anims(&mut el, &node.anims, c.app.shell.elapsed_ms(), &c.levels, p);
     el = wire_events(el, node, c.key, cx);
     if path == "0" {
         let key = c.key.to_string();
@@ -71,8 +87,9 @@ pub fn materialize_ui_node(c: &MatCtx<'_>, node: &UiNodeSpec, path: &str, cx: &m
         UiNodeKind::Image { path, .. } => {
             // Same radius the node's box gets in apply_style; the box itself can't clip children round.
             let radius = if node.style.rounded_full == Some(true) { px(9999.0) } else { p.px(node.style.rounded.unwrap_or(0.0)) };
-            Some(crate::cover::render_cover_image(PathBuf::from(path), radius))
+            crate::cover::render_cover_image(PathBuf::from(path), radius)
         }
+        UiNodeKind::Drawing { svg } => Some(crate::cover::render_drawing(id, p.m.zoom, svg)),
         UiNodeKind::Input { state_id, placeholder, value } => {
             let (next, leaf) = render_input(el, c, state_id, placeholder, value, node.events.key_down, cx);
             el = next;
@@ -111,29 +128,55 @@ pub fn materialize_ui_node(c: &MatCtx<'_>, node: &UiNodeSpec, path: &str, cx: &m
     el.children(leaf).children(children).into_any_element()
 }
 
+/// A pointer event as the mod sees it, in the unzoomed points it lays out in.
+pub(crate) fn pointer_json(at: Point<Pixels>, m: Modifiers, clicks: usize, zoom: f32) -> Value {
+    let zoom = zoom.max(0.1);
+    json!({
+        "x": f32::from(at.x) / zoom, "y": f32::from(at.y) / zoom, "clicks": clicks,
+        "shift": m.shift, "cmd": m.platform, "alt": m.alt, "ctrl": m.control,
+    })
+}
+
 fn wire_events(mut el: gpui::Stateful<gpui::Div>, node: &UiNodeSpec, key: &str, cx: &mut Context<'_, OrbisApp>) -> gpui::Stateful<gpui::Div> {
     let ev = &node.events;
+    if ev.window_drag {
+        el = el.on_mouse_down(
+            MouseButton::Left,
+            cx.listener(|this, _, window, _| {
+                if !this.shell.press_taken {
+                    this.shell.press_taken = true;
+                    this.grab_window(window);
+                }
+            }),
+        );
+    }
     if let Some(id) = ev.click {
         let key = key.to_string();
-        el = el.on_click(cx.listener(move |this, _, _, _| this.shell_dispatch(&key, id, json!({}))));
+        // Children hear the press first, so a button on a `window_drag` element does not move the window.
+        el = el.on_mouse_down(MouseButton::Left, cx.listener(|this, _, _, _| this.shell.press_taken = true)).on_click(cx.listener(
+            move |this, e: &ClickEvent, _, _| {
+                let at = pointer_json(e.position(), e.modifiers(), e.click_count(), this.shell.zoom);
+                this.shell_dispatch(&key, id, at);
+            },
+        ));
     }
     if let Some(id) = ev.mouse_down {
         let key = key.to_string();
         let listener = cx.listener(move |this, e: &MouseDownEvent, _, _| {
-            let pos = json!({ "x": f32::from(e.position.x), "y": f32::from(e.position.y) });
-            this.shell_dispatch(&key, id, pos);
+            this.shell.press_taken = true;
+            this.shell_dispatch(&key, id, pointer_json(e.position, e.modifiers, e.click_count, this.shell.zoom));
         });
         el = el.on_mouse_down(MouseButton::Left, listener);
     }
     if let Some(id) = ev.hover {
         let key = key.to_string();
-        el = el.on_hover(cx.listener(move |this, hovered: &bool, _, _| this.shell_dispatch(&key, id, json!({ "hovered": *hovered }))));
+        el = el.on_hover(cx.listener(move |this, hovered: &bool, _, _| this.shell_dispatch(&key, id, json!(*hovered))));
     }
     if let Some(id) = ev.scroll_wheel {
         let key = key.to_string();
         el = el.on_scroll_wheel(cx.listener(move |this, e: &ScrollWheelEvent, _, _| {
             let d = e.delta.pixel_delta(gpui::px(16.0));
-            this.shell_dispatch(&key, id, json!({ "dx": f32::from(d.x), "dy": f32::from(d.y) }));
+            this.shell_dispatch(&key, id, json!({ "deltaX": f32::from(d.x), "deltaY": f32::from(d.y) }));
         }));
     }
     // key_down / window_mouse_* / size_change are window-level: see `shell_input`.

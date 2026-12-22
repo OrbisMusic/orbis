@@ -109,6 +109,22 @@ pub fn render_mini_titlebar(app: &OrbisApp, hud_label: Option<String>, p: Palett
                         })),
                 ),
         )
+        .child(
+            div()
+                .id("mini-settings-btn")
+                .icon_tip(t(app.session.locale, "shortcut.settings"), p)
+                .size(p.px(18.0))
+                .flex_shrink_0()
+                .rounded(p.r(4.0))
+                .flex()
+                .items_center()
+                .justify_center()
+                .cursor_pointer()
+                .hover(|s| s.bg(rgba(0x0000001a)))
+                .child(icon_svg("settings", 12.0 * p.m.zoom, ink))
+                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                .on_click(cx.listener(|this, _, _, cx| this.run_shortcut("nav.settings", cx))),
+        )
         .into_any_element()
 }
 
