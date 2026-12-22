@@ -3,6 +3,23 @@
 All notable changes to Orbis Music are documented in this file.
 Update the top version heading here (`## [X.Y.Z] - YYYY-MM-DD`) to update the version across the app, CLI, macOS bundle, and update checker automatically.
 
+## [0.9.26] - 2026-12-22
+
+### Added
+- **Classic Amp (`orbis-ui`)**: the Classic Amp theme is now a native skin instead of a JavaScript mod, with a main window, an equalizer, a playlist and a library in windows of their own that snap together, move as one and can be shaded.
+  - It opens as the main window with the playlist docked under it. The library and the equalizer start hidden: the lightning bolt, `EQ` and `PL` (or `Alt+L`, `Alt+G`, `Alt+E`) show and hide the windows.
+  - The library docks beside the main window at the height of the windows there; the grip in its bottom right corner resizes it and snaps to their edges.
+  - Known limits: window positions and sizes last until the app quits; the balance slider and `AUTO` are drawn but do nothing.
+
+### Changed
+- **Home hero (`orbis-ui`)**: the hero runs edge to edge behind the page title and moves on by itself every 4 seconds; it rests while hovered, dragged, covered or scrolled away, while another app is in front, and under the macOS Reduce Motion setting. Light pages get their own light artwork.
+
+### Fixed
+- **Home hero (`orbis-ui`)**: every slide has the same height, so a mix with a long name no longer makes the page jump.
+
+### Removed
+- The JavaScript `classic-amp` mod that shipped with the app.
+
 ## [0.9.25] - 2026-12-12
 
 ### Fixed
