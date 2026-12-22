@@ -57,6 +57,7 @@ mod mac {
     const NULL_RECT: CGRect = CGRect([f64::INFINITY, f64::INFINITY, 0.0, 0.0]);
     const INCLUDING_WINDOW: u32 = 1 << 3;
     const BOUNDS_IGNORE_FRAMING: u32 = 1;
+    const ALPHA_MASK: u32 = 0x1F;
     const BYTE_ORDER_MASK: u32 = 0x7000;
     const BYTE_ORDER_32_LITTLE: u32 = 2 << 12;
 
@@ -129,7 +130,12 @@ mod mac {
             return Err("shot: window has no 32-bit frame yet".into());
         }
         // SAFETY: `img` is the non-null CGImage from `capture_own_window`, released only after `to_rgba` returns.
-        let little = unsafe { CGImageGetBitmapInfo(img) } & BYTE_ORDER_MASK == BYTE_ORDER_32_LITTLE;
+        let info = unsafe { CGImageGetBitmapInfo(img) };
+        // Premultiplied last, last, none-skip-last: window captures have alpha first, and that is all that is read below.
+        if matches!(info & ALPHA_MASK, 1 | 3 | 5) {
+            return Err("shot: the pixels have alpha last".into());
+        }
+        let little = info & BYTE_ORDER_MASK == BYTE_ORDER_32_LITTLE;
         // SAFETY: `img` is the non-null CGImage from `capture_own_window`, released only after `to_rgba` returns.
         let data = unsafe { CGDataProviderCopyData(CGImageGetDataProvider(img)) };
         if data.is_null() {
@@ -147,7 +153,6 @@ mod mac {
         let mut rgba = Vec::with_capacity(w * h * 4);
         for row in 0..h {
             for px in src[row * stride..].as_chunks::<4>().0.iter().take(w) {
-                // shortcut: assumes alpha-first (window captures are premultiplied-first BGRA/ARGB).
                 let [r, g, b, a] = if little { [px[2], px[1], px[0], px[3]] } else { [px[1], px[2], px[3], px[0]] };
                 rgba.extend_from_slice(&[r, g, b, a]);
             }

@@ -6,8 +6,7 @@ use orbis_types::library_query::PAGE_ROWS;
 use orbis_types::{Playlist, RepeatMode, Track};
 use serde_json::{Value, json};
 
-// shortcut: mods see the first page of the Tracks table's current listing (its filter and sort), not the library; page via
-// tracks(filter) when mods need more.
+// `tracks()` is the first page of the Tracks table's current listing (its filter and sort); `library()` reads the rest.
 
 fn fnv(h: u64, bytes: &[u8]) -> u64 {
     bytes.iter().fold(h, |h, b| (h ^ u64::from(*b)).wrapping_mul(0x100_0000_01b3))

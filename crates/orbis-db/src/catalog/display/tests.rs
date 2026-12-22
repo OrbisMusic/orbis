@@ -82,9 +82,12 @@ fn a_file_shows_once_and_its_older_row_returns_when_the_newer_is_removed() {
     store(&w, StoreWrite::UserTracks(vec![track("old", "", "/m/song.flac")]));
     store(&w, StoreWrite::UserTracks(vec![track("new", "", "/m/song.flac")]));
     assert_eq!(shown(&w.conn), ["new"]);
+    let works = |c: &Connection| c.query_row("SELECT COUNT(*) FROM track_works WHERE track_id = 'new'", [], |r| r.get::<_, i64>(0)).unwrap();
+    assert_eq!(works(&w.conn), 1);
     let mut out = Refreshed::default();
     crate::writer_ops::exec_remove_tracks(&mut w.conn, &["new".to_string()], true, &mut out).unwrap();
     assert!(out.changed);
+    assert_eq!(works(&w.conn), 0, "nothing is left of it in the classical index");
     assert_eq!(shown(&w.conn), ["old"]);
     let _ = std::fs::remove_dir_all(dir);
 }

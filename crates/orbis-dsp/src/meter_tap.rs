@@ -64,7 +64,7 @@ impl MeterTap {
     }
 
     /// Appends the stereo frames written since `*cursor` to `out` (newest `PCM_FRAMES` at most) and advances it.
-    /// shortcut: a frame being overwritten mid-copy can tear; harmless for a visualizer, not for audio.
+    /// For a visualizer only, never for audio: a frame being overwritten mid-copy can tear, the price of no lock.
     pub fn read_pcm_since(&self, cursor: &mut u64, out: &mut Vec<f32>) {
         let written = self.pcm_written.load(Ordering::Acquire);
         let start = (*cursor).max(written.saturating_sub(PCM_FRAMES as u64));

@@ -126,15 +126,19 @@ fn element(c: &MatCtx<'_>, node: &UiNodeSpec, d: &Drawn, cx: &mut Context<'_, Or
             None
         }
         UiNodeKind::VirtualList { count, item_height, first, scroll_to, .. } => {
-            follow_scroll_to(&kept, *scroll_to, false, p);
             let (h, end) = (p.px(*item_height), first + node.children.len());
+            let laid = lay_stretch(&kept, *scroll_to, *item_height, *count, p);
             if let Some(handler) = node.events.range {
                 c.ask_rows(&kept, f32::from(h), *count, *first..end, handler);
             }
-            // shortcut: a pixel position is an f32, exact to 1 px up to 16 million px (400,000 rows of 40).
             let blank = |rows: usize| div().h(h * rows as f32).flex_shrink_0();
+            let el = el.overflow_y_scroll();
+            // The list has jumped away from the rows it has: blank until the others come.
+            if *first < laid.start || end > laid.end {
+                return el.child(blank(laid.len()));
+            }
             let rows: Vec<_> = node.children.iter().zip(&d.children).map(|(n, d)| div().h(h).flex_shrink_0().child(element(c, n, d, cx))).collect();
-            return el.overflow_y_scroll().child(blank(*first)).children(rows).child(blank(count.saturating_sub(end)));
+            return el.child(blank(first - laid.start)).children(rows).child(blank(laid.end - end));
         }
         UiNodeKind::NativeSlot { slot } => render_native_slot(c.app, *slot, p, c.meter, cx),
         UiNodeKind::VuMeter { label, style } => Some(match style.as_deref() {
@@ -176,7 +180,8 @@ impl MatCtx<'_> {
         let seen = f32::from(kept.scroll.bounds().size.height);
         // Before its first layout a list may be as tall as the window.
         let view = if seen > 0.0 { seen } else { self.app.shell.viewport.1 };
-        let want = range_to_ask(-f32::from(kept.scroll.offset().y), view, row, count, has).map(|r| (r.start, r.end));
+        let top = kept.base.get() as f32 * row - f32::from(kept.scroll.offset().y);
+        let want = range_to_ask(top, view, row, count, has).map(|r| (r.start, r.end));
         if kept.asked.replace(want) != want
             && let Some((first, last)) = want
         {
@@ -199,6 +204,43 @@ fn range_to_ask(top: f32, view: f32, row: f32, count: usize, has: Range<usize>) 
     let need = rows(spare / 2.0);
     let enough = need.is_empty() || (has.start <= need.start && need.end <= has.end);
     (!enough).then(|| rows(spare))
+}
+
+/// The most px of a list laid out at once: an f32 is exact to a quarter of a px up to here, not at the end of a million rows.
+const STRETCH: f32 = 4_000_000.0;
+
+/// How many rows of `row` px are laid out at once: enough that the rows a mod makes fit in a quarter of them.
+fn stretch_rows(row: f32) -> usize {
+    ((STRETCH / row.max(1.0)) as usize).max(4 * MAX_ROWS as usize)
+}
+
+/// The first row to lay out when the list is `top` px below row `base`: another one only near an end of the stretch.
+fn stretch_base(base: usize, top: f32, row: f32, span: usize, count: usize) -> usize {
+    let (last, at) = (count.saturating_sub(span), (top / row.max(1.0)) as usize);
+    let near_end = (at < span / 4 && base > 0) || (at > span / 4 * 3 && base < last);
+    if near_end { (base + at).saturating_sub(span / 2).min(last) } else { base.min(last) }
+}
+
+/// The rows of a list to lay out. The list scrolls within them, and they move along without a visible jump.
+fn lay_stretch(kept: &Kept, goal: Option<ScrollTo>, item: f32, count: usize, p: Palette) -> Range<usize> {
+    let row = f32::from(p.px(item));
+    let (span, at, old) = (stretch_rows(row), kept.scroll.offset(), kept.base.get());
+    let base = if let Some(ScrollTo { n, to }) = goal
+        && kept.scrolled.replace(n) != n
+    {
+        let base = ((to / item.max(1.0)) as usize).saturating_sub(span / 2).min(count.saturating_sub(span));
+        let within = f64::from(to) - base as f64 * f64::from(item);
+        kept.scroll.set_offset(point(at.x, -p.px(within as f32)));
+        base
+    } else {
+        let base = stretch_base(old, -f32::from(at.y), row, span, count);
+        if base != old {
+            kept.scroll.set_offset(point(at.x, at.y + px((base as f32 - old as f32) * row)));
+        }
+        base
+    };
+    kept.base.set(base);
+    base..count.min(base + span)
 }
 
 /// Carries out `ScrollHandle.scrollTo`, once per call; the layout keeps it within the content.
@@ -357,7 +399,7 @@ pub fn render_error_card(title: &str, detail: &str, p: Palette) -> AnyElement {
 
 #[cfg(test)]
 mod tests {
-    use super::range_to_ask;
+    use super::{range_to_ask, stretch_base, stretch_rows};
 
     #[test]
     fn a_list_asks_for_rows_before_they_are_seen() {
@@ -372,5 +414,21 @@ mod tests {
         // Rows so low that a screen on each side would be more than a mod makes.
         let low = range_to_ask(4000.0, 1000.0, 5.0, 100_000, 0..0).map_or(0, |r| r.len());
         assert!((200..=240).contains(&low), "{low}");
+    }
+
+    #[test]
+    fn a_million_rows_scroll_within_a_stretch_of_them() {
+        let (row, count) = (40.0, 1_000_000);
+        let span = stretch_rows(row);
+        assert_eq!(span, 100_000);
+        let base = |base, at: usize| stretch_base(base, at as f32 * row, row, span, count);
+        assert_eq!(base(0, 50_000), 0, "far from both ends of the stretch");
+        assert_eq!(base(0, 80_000), 30_000, "the same row, now in the middle");
+        assert_eq!(base(30_000, 50_000), 30_000, "and it stays there");
+        assert_eq!(base(30_000, 10_000), 0);
+        assert_eq!(base(880_000, 90_000), 900_000, "the last stretch ends with the list");
+        assert_eq!(base(900_000, 99_990), 900_000);
+        assert_eq!(stretch_base(900_000, 0.0, row, span, 500), 0, "the list became short");
+        assert!(stretch_rows(10_000.0) / 4 >= 240, "very high rows still fit in the margin");
     }
 }

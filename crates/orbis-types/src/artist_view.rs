@@ -36,7 +36,8 @@ pub struct ArtistAlbum {
 }
 
 /// An artist's page: what the hero, the actions and the discography show. The tracks table is a listing of its own.
-/// shortcut: holds the ids of every track of the one artist shown (twice, with the albums'), bounded by that artist.
+/// shortcut: holds the ids of every track of the one artist shown (twice, with the albums'), bounded by that artist; give
+/// Play, Shuffle and Remove a query instead when an artist reaches 100k tracks.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ArtistDetail {
     pub name: String,

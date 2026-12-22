@@ -57,7 +57,6 @@ impl OrbisCore {
             volume_mode: self.volume_mode,
             muted: self.muted,
             current_track: cur,
-            // shortcut: the whole queue is still copied for the UI, which mirrors it until it reads windows (Task 4).
             slot: self.slot as usize,
             active_deck: self.active_deck.clone(),
             dsp: self.dsp.clone(),

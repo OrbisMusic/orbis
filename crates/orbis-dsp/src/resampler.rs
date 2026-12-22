@@ -60,7 +60,7 @@ impl Kernel {
             return Arc::clone(k);
         }
         let k = Arc::new(Self::build(f64::from(src_rate) / f64::from(out_rate)));
-        // shortcut: unbounded only in theory; a session sees a handful of rate pairs. Cap at 16 to be safe.
+        // A session sees a handful of rate pairs; the cap only keeps the list bounded.
         if guard.len() >= 16 {
             guard.remove(0);
         }

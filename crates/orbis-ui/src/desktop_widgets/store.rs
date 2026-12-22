@@ -20,30 +20,29 @@ pub fn save(path: &Path, file: &WidgetsFile) -> anyhow::Result<()> {
     Ok(orbis_deck::config_home::write_atomic(path, serde_json::to_string_pretty(file)?.as_bytes())?)
 }
 
-/// Where each widget shows right now. Widgets of displays that are not connected go to `main`,
-/// re-packed into free cells; the saved layout keeps them keyed to their own display.
-pub fn placement(file: &WidgetsFile, live: &[String], main: &str, cols: u16, rows: u16) -> Vec<(String, WidgetSpec)> {
-    // Keep a widget fully inside the main grid (resolution change, or no free cell left).
-    let clamp = |s: &mut WidgetSpec| {
+/// Where each widget shows right now. `live` holds the connected displays with their columns and rows, the main one
+/// first. Widgets of displays that are not connected go to the main one, re-packed into free cells; the saved layout
+/// keeps them keyed to their own display.
+pub fn placement(file: &WidgetsFile, live: &[(String, u16, u16)]) -> Vec<(String, WidgetSpec)> {
+    let Some(&(ref main, cols, rows)) = live.first() else { return Vec::new() };
+    // Keep a widget fully inside the grid (resolution change, or no free cell left).
+    let clamp = |s: &mut WidgetSpec, cols: u16, rows: u16| {
         let (cw, ch) = s.size.cells();
         s.col = s.col.min(cols.saturating_sub(cw as u16));
         s.row = s.row.min(rows.saturating_sub(ch as u16));
     };
     let mut out: Vec<(String, WidgetSpec)> = Vec::new();
     for (disp, specs) in &file.displays {
-        if live.iter().any(|d| d == disp) {
+        if let Some(&(_, cols, rows)) = live.iter().find(|d| d.0 == *disp) {
             out.extend(specs.iter().map(|s| {
                 let mut s = s.clone();
-                // shortcut: only the main display's grid is known here; other live displays keep saved cells.
-                if disp == main {
-                    clamp(&mut s);
-                }
+                clamp(&mut s, cols, rows);
                 (disp.clone(), s)
             }));
         }
     }
     for (disp, specs) in &file.displays {
-        if live.iter().any(|d| d == disp) {
+        if live.iter().any(|d| d.0 == *disp) {
             continue;
         }
         for s in specs {
@@ -52,7 +51,7 @@ pub fn placement(file: &WidgetsFile, live: &[String], main: &str, cols: u16, row
             match first_free(&on_main, s.size, cols, rows) {
                 Some((c, r)) => (moved.col, moved.row) = (c, r),
                 // Full grid: overlap rather than vanish off-screen.
-                None => clamp(&mut moved),
+                None => clamp(&mut moved, cols, rows),
             }
             out.push((main.to_string(), moved));
         }

@@ -2,8 +2,8 @@
 //! composer a track is credited to) and `track_works` (the work or normalised title a track belongs to, with what the
 //! recording and the text search need). Pages group these in SQL (`listing::composers`, `listing::compositions`); the
 //! rules are the pages' old in-memory grouping (`orbis_types::classical_view`).
-// shortcut: rows of tracks that left the catalog stay (every read joins `tracks`); a library-sized rebuild is never done on
-// the write path, only the track whose title, artist, album, credits or work changed is rewritten.
+// A library-sized rebuild is never done on the write path: only the rows of the track whose title, artist, album, credits
+// or work changed are rewritten, and those of a removed track go with it. Every read joins `tracks`.
 
 use crate::Result;
 use orbis_types::classical_view::{album_without_disc, catalog_norm, clean_composer_name, normalize_composition_title};

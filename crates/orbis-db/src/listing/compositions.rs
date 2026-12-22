@@ -1,7 +1,8 @@
 //! The Compositions list as a listing: one row per work or normalised title (`track_works.key`), kept by "has a liked
 //! track or is a liked work" and a text filter, sorted by title or number of recordings.
 // shortcut: like `composers`, every page, anchor scan and count re-groups the rows of `track_works`; a row's composer and
-// length are read per row of the page (the lead's, and one recording's tracks).
+// length are read per row of the page (the lead's, and one recording's tracks); add them to `track_works` if pages miss
+// 100 ms at 1M.
 
 use super::Order;
 use super::classical::{kept, lead};

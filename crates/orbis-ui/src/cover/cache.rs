@@ -115,6 +115,11 @@ impl CropCache {
                 self.sources.insert(s, (img, tick));
             }
         }
+        // A new window: what was made for windows closed since goes, their textures went with them.
+        if !self.crops.contains_key(&win) {
+            let open = cx.windows();
+            self.crops.retain(|w, _| open.iter().any(|o| o.window_id() == *w));
+        }
         if let Some(img) = self.crops.entry(win).or_default().get(&key) {
             return Some(img);
         }
@@ -148,7 +153,6 @@ impl CropCache {
         let aspect = if bucket == 0 { source.width() as f32 / source.height() as f32 } else { bucket as f32 / ASPECT_STEPS };
         let cropped = crop_to_aspect(&source, aspect, matches!(src, CoverSrc::Pattern { .. }));
         let img = Arc::new(RenderImage::new([image::Frame::new(cropped)]));
-        // shortcut: thumbs of a closed window stay (<= the caps) until the app exits.
         if self.crops.entry(win).or_default().insert(key, Arc::clone(&img)) {
             release_when_idle(window, win);
         }

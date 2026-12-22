@@ -19,7 +19,8 @@ impl OrbisCore {
     pub(crate) fn poll_watcher(&mut self, force_volume_reconcile: bool) {
         let Some(ref mut w) = self.watcher else { return };
         let changed = w.poll_changed_paths();
-        // shortcut: dropped paths are checked for missing files only; new files wait for the next folder scan.
+        // shortcut: dropped paths are checked for missing files only; new files wait for the next folder scan;
+        // start one here if a copy of more than 50,000 files must show at once.
         let overflowed = w.take_overflow();
         let volumes_changed = w.volumes_changed() | force_volume_reconcile;
         let (mut files, mut gone) = (Vec::new(), Vec::new());

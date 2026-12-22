@@ -67,7 +67,7 @@ impl<K: Clone + Eq + Hash> Thumbs<K> {
     }
 
     /// Releases the oldest entries not painted since `mark` until under the cap, each exactly once.
-    /// shortcut: if more than the cap is visible at once they all stay, until a later insert.
+    /// What is on screen is never released, so more than the cap visible at once all stay until a later insert.
     pub(super) fn flush(&mut self, mut release: impl FnMut(Arc<RenderImage>)) {
         self.scheduled = false;
         while self.over_cap() {

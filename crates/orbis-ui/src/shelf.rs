@@ -204,7 +204,7 @@ fn render_card(lead: &Track, live_key: Option<&str>, card_h: f32, app: &OrbisApp
                             if this.current_track().is_some_and(|c| c.cluster_key() == play_key) {
                                 this.toggle_play();
                             } else {
-                                // shortcut: with shuffle on the lead anchors the queue (the old first track, the lead unless it lacks a cover).
+                                // With shuffle on the lead anchors the queue (the old first track, the lead unless it lacks a cover).
                                 let start = this.session.shuffle.then(|| lead_id.clone());
                                 this.start_query_queue(album_tracks_query(&play_key), start, false, album_name.clone());
                             }

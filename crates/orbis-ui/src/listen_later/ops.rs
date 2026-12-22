@@ -118,7 +118,8 @@ impl OrbisApp {
     pub fn play_all_listen_later(&mut self, shuffle: bool) {
         self.listen_later_view.close_menus();
         let source = t(self.session.locale, "later.title").to_string();
-        // shortcut: the union of tracks, albums and artists is one id list (the user's own picks), not a query.
+        // shortcut: the union of tracks, albums and artists is one id list (the user's own picks), not a query;
+        // let the core read it if picks ever add up to 100k tracks.
         self.with_listen_later_ids(&self.session.listen_later.clone(), move |app, ids, _| {
             if shuffle {
                 app.start_shuffled_queue(ids, source, None);

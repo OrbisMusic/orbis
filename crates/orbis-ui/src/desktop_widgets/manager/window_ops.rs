@@ -54,12 +54,15 @@ impl OrbisApp {
             self.desktop_widgets.load_from(path);
         }
         let displays = live_displays(cx);
-        let Some((main, _, mw, mh)) = displays.first().cloned() else { return };
-        let live: Vec<String> = displays.iter().map(|d| d.0.clone()).collect();
-        let (cols, rows) = grid_dims(mw, mh - TOP_INSET);
+        let grids = displays.iter().map(|(id, _, w, h)| {
+            let (cols, rows) = grid_dims(*w, h - TOP_INSET);
+            (id.clone(), cols, rows)
+        });
+        let live: Vec<(String, u16, u16)> = grids.collect();
+        let Some(&(_, cols, rows)) = live.first() else { return };
         self.desktop_widgets.main_grid = (cols, rows);
         self.desktop_widgets.display_sizes = displays.clone();
-        let placed = store::placement(&self.desktop_widgets.file, &live, &main, cols, rows);
+        let placed = store::placement(&self.desktop_widgets.file, &live);
 
         let keep: Vec<String> = placed.iter().map(|(_, s)| s.id.clone()).collect();
         let stale: Vec<String> = self.desktop_widgets.windows.keys().filter(|id| !keep.contains(id)).cloned().collect();
@@ -76,7 +79,7 @@ impl OrbisApp {
                 if *have == want {
                     continue;
                 }
-                // shortcut: gpui 0.2 has no public set_bounds, so a moved/resized widget reopens; fine for edit-time moves.
+                // shortcut: gpui 0.2 has no public set_bounds, so a moved/resized widget reopens; add one to vendor/gpui if the blink bothers.
                 let h = *h;
                 close_deferred(h.into(), cx);
                 self.desktop_widgets.windows.remove(&spec.id);

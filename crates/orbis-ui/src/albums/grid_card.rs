@@ -56,7 +56,7 @@ pub(super) fn render_grid_card(
         if this.current_track().is_some_and(|c| c.cluster_key() == key) {
             this.toggle_play();
         } else {
-            // shortcut: with shuffle on the lead anchors it (the old first track, the lead unless it lacks a cover).
+            // With shuffle on the lead anchors it (the old first track, the lead unless it lacks a cover).
             let start = this.session.shuffle.then(|| lead_id.clone());
             this.start_query_queue(album_tracks_query(&key), start, false, name.clone());
         }

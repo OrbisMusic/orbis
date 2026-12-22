@@ -84,7 +84,6 @@ impl OrbisApp {
         self.shell.send_snapshot(&snap);
         self.shell.snap_cache = Some(snap);
         if resized {
-            // shortcut: size_change fires on window resize, not per-element bounds changes.
             self.shell_window_event(None, "size_change", self.size_payload());
         }
         frame

@@ -44,7 +44,7 @@ impl OrbisDb {
 /// Up to `limit` catalog rows (`row → id`): the seed, `also` (a quarter at most), then the seed's artist (an eighth),
 /// its genre (a quarter), its decade (a quarter) and the whole catalog until `limit`, each pool read from one
 /// pseudo-random row on (`salt` and the seed pick it) and wrapping around to the first row.
-// shortcut: Orbit ranks this sample, not every track, so a better match outside it is never seen (exact while the
+// By design Orbit ranks this sample, not every track, so a better match outside it is never seen (exact while the
 // catalog holds at most `limit` rows: the last pool then reads every row).
 fn candidate_rows(c: &Connection, seed_id: &str, also: &[&str], salt: u64, limit: usize) -> Result<BTreeMap<i64, String>> {
     let mut out = BTreeMap::new();

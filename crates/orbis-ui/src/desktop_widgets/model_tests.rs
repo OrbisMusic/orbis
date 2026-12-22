@@ -92,7 +92,7 @@ fn missing_display_falls_back_without_rewriting() {
     f.displays.insert("MAIN".into(), vec![spec("m", WidgetSize::M, 0, 0)]);
     f.displays.insert("GONE".into(), vec![spec("g", WidgetSize::M, 0, 0)]);
     let before = f.clone();
-    let placed = placement(&f, &["MAIN".to_string()], "MAIN", 16, 9);
+    let placed = placement(&f, &[("MAIN".to_string(), 16, 9)]);
     assert_eq!(f, before, "placement must not mutate the saved layout");
     assert_eq!(placed.len(), 2);
     assert!(placed.iter().all(|(d, _)| d == "MAIN"));
@@ -190,14 +190,17 @@ fn fallback_on_full_grid_stays_on_screen() {
     // Main grid 4x2 is filled by one M widget; a widget from a big external display saved at (30, 12).
     f.displays.insert("MAIN".into(), vec![spec("m", WidgetSize::M, 0, 0)]);
     f.displays.insert("GONE".into(), vec![spec("g", WidgetSize::S, 30, 12)]);
-    let placed = placement(&f, &["MAIN".to_string()], "MAIN", 4, 2);
+    let placed = placement(&f, &[("MAIN".to_string(), 4, 2)]);
     let g = &placed.iter().find(|(_, s)| s.id == "g").unwrap().1;
     assert!(g.col + 2 <= 4 && g.row + 2 <= 2, "fallback left the screen: ({}, {})", g.col, g.row);
     // A widget on a live display that shrank is pulled back inside too.
     let mut f2 = WidgetsFile::default();
     f2.displays.insert("MAIN".into(), vec![spec("x", WidgetSize::L, 20, 10)]);
-    let p2 = placement(&f2, &["MAIN".to_string()], "MAIN", 15, 9);
+    let p2 = placement(&f2, &[("MAIN".to_string(), 15, 9)]);
     assert_eq!((p2[0].1.col, p2[0].1.row), (11, 5));
+    // So is one on a second display, by that display's own size.
+    let p3 = placement(&f2, &[("OTHER".to_string(), 40, 40), ("MAIN".to_string(), 15, 9)]);
+    assert_eq!((p3[0].0.as_str(), p3[0].1.col, p3[0].1.row), ("MAIN", 11, 5));
 }
 
 #[test]

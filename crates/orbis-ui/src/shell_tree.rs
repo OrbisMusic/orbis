@@ -31,6 +31,8 @@ pub(crate) struct Drawn {
 pub(crate) struct Kept {
     /// Also knows the element's box, whether it scrolls or not.
     pub scroll: ScrollHandle,
+    /// The row a long list is laid out from; `scroll` counts from there.
+    pub base: Cell<usize>,
     /// The last `ScrollHandle.scrollTo` carried out.
     pub scrolled: Cell<u32>,
     /// The rows last asked of the mod, until they come.
